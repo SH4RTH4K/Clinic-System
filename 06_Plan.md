@@ -967,6 +967,23 @@
   - Formatted PHP code with Laravel Pint (`vendor/bin/pint --dirty --format agent`).
   - Compiled production frontend assets with Vite (`npm run build`).
 
+### Phase 61: Business Analyst Dashboard Audit & Workflow Integration (`/admin/dashboard`) (`[x] COMPLETED`)
+- [x] **Task 61.1**: RBAC Route Alignment & 403 Trap Elimination (`DashboardController.php`, `Dashboard.jsx`)
+  - Replaced non-existent `queue.create` check with `access.queue_manage` (`queue.manage`), enabling Receptionists and Doctors to see `Issue Token` and `+ Issue First Token` launchers.
+  - Aligned `access.visits_create` (`clinical_records.view` + `visits.create`), `access.reports_access` (4-permission guard), `access.calendar`, and `access.clinic_settings` (`Super Admin` + `clinic_settings.view`) directly with `routes/admin.php`.
+  - Added role-appropriate `Workbench` (`/admin/queue/workbench`), `Cash Register` (`/admin/billing/cash-register`), and `Calendar` (`/admin/calendar`) 1-click launchers with auto-fitting responsive grid (`auto-fit`) so Accountant/Receptionist/Pharmacist layouts never show awkward gaps.
+- [x] **Task 61.2**: Dual-Purpose Medication Telemetry & Data Hygiene (`DashboardController.php`, `PrescriptionItem.php`, `Dashboard.jsx`)
+  - Added `visit()` relation on `PrescriptionItem` and upgraded `top_medicines` to aggregate both homeopathic remedies (`medicine_id`) and conventional pharmaceuticals (`pharmaceutical_id`) over non-cancelled visits, with practice-adaptive titles (`Top Prescribed Remedies` / `Drugs` / `Medications`) and formulary links.
+  - Excluded `cancelled` visits from `upcoming_follow_ups` and `follow_ups_due_today`, and excluded `cancelled` / `waived` invoices from `today_revenue` / `month_revenue`.
+  - Added `today_cash_collected` (from `Payment`), `unbilled_visits_today` (when both billing and visits permitted), and per-doctor `waiting_count` in `doctors_roster`.
+- [x] **Task 61.3**: Operational Attention Strip, Actionable Feeds & Canonical Workflow Sync
+  - Added Operational Attention Strip surfacing draft visits, due follow-ups, unbilled today visits, due invoices, and inventory alerts.
+  - Upgraded Queue, Follow-Ups, Appointments, Doctors Today, and Recent Consultations cards with clickable patient links, 1-tap `tel:` dialing, `+ Visit`, `+ Bill`, and draft resume actions, plus bilingual `locale === 'bn'` clinic naming.
+  - Synchronized `01_PRD.md`, `02_AppFlow.md` (with Role-Based Dashboard Entry Matrix & Mermaid workflow), `03_UI_Spec.md`, and `06_Plan.md`.
+- [x] **Task 61.4**: Automated Testing, Formatting & Build Verification
+  - Expanded `tests/Feature/ExecutiveDashboardTest.php` and `tests/Feature/DashboardAuthorizationTest.php` covering RBAC launcher alignment, dual-purpose top medications, cancelled visit exclusion, cash drawer telemetry, and doctor waiting counts.
+  - Formatted PHP code with Laravel Pint (`vendor/bin/pint --dirty --format agent`) and built production Vite assets (`npm run build`).
+
 
 
 

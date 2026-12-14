@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import usePermission from '@/Components/usePermission';
@@ -93,6 +93,8 @@ export default function Dashboard({
     clinic_status = {},
 }) {
     const can = usePermission();
+    const locale = usePage()?.props?.locale || 'en';
+    const displayClinicName = locale === 'bn' && clinic_name_bn ? clinic_name_bn : clinic_name;
 
     const safeWeeklyVisits = Array.isArray(weekly_visits) ? weekly_visits : [];
     const safeWeeklyRevenue = Array.isArray(weekly_revenue) ? weekly_revenue : [];
@@ -129,16 +131,168 @@ export default function Dashboard({
 
     const practiceBadge = getPracticeBadge();
 
+    const isAllopathyOnly = practice_type === 'allopathy' || practice_type === 'general_practice';
+    const isDualPractice = practice_type === 'integrative_dual' || practice_type === 'dual';
+    const isHomeopathyOnly = !isAllopathyOnly && !isDualPractice;
+
     const lowStockItems = Array.isArray(inventory_metrics?.low_stock_items) ? inventory_metrics.low_stock_items : [];
     const expiringItems = Array.isArray(inventory_metrics?.expiring_items) ? inventory_metrics.expiring_items : [];
-    const totalAlerts = (inventory_metrics?.low_stock_count || 0) + (inventory_metrics?.expiring_soon_count || 0);
+    const totalAlerts = (inventory_metrics?.low_stock_count || 0) + (inventory_metrics?.expiring_soon_count || 0) + (inventory_metrics?.expired_count || 0);
 
     const demoTotal = patient_demographics
         ? (patient_demographics.male || 0) + (patient_demographics.female || 0) + (patient_demographics.other || 0)
         : 0;
 
-    const showCatalogPanel = access.medicines || access.symptoms || access.repertory || access.pharmaceuticals || access.lab_investigations;
+    const canCreateVisit = Boolean(access.visits_create ?? (can('visits.create') && can('clinical_records.view')));
+    const canManageQueue = Boolean(access.queue_manage ?? can('queue.manage'));
+    const canCreatePatient = Boolean(access.patients_create ?? can('patients.create'));
+    const canCreateBilling = Boolean(access.billing_create ?? can('billing.create'));
+    const canCreateAppointment = Boolean(access.appointments_create ?? can('appointments.create'));
+    const canAccessReports = Boolean(access.reports_access ?? (can('reports.view') && can('clinical_records.view') && can('patients.view') && can('visits.view')));
+    const canAccessSettings = Boolean(access.clinic_settings);
+    const canAccessCalendar = Boolean(access.calendar ?? can('calendar.view'));
+
+    const showHomeoCatalog = !isAllopathyOnly && (access.medicines || access.symptoms || access.repertory);
+    const showPharmaCatalog = (isAllopathyOnly || isDualPractice) && (access.pharmaceuticals || access.lab_investigations);
+    const showFallbackCatalog = isHomeopathyOnly && (access.pharmaceuticals || access.lab_investigations);
+    const showCatalogPanel = showHomeoCatalog || showPharmaCatalog || showFallbackCatalog || access.doctors;
     const showPulseSection = access.visits || access.billing || access.appointments || access.doctors;
+
+    const attentionItems = [];
+    if (access.visits && (safeMetrics.draft_visits || 0) > 0) {
+        attentionItems.push({
+            key: 'draft_visits',
+            tone: 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100',
+            text: `📝 ${safeMetrics.draft_visits} unfinalized draft visit(s)`,
+            href: safeRoute('admin.visits.index', { status: 'draft' }),
+        });
+    }
+    if (access.visits && (safeMetrics.follow_ups_due_today || 0) > 0) {
+        attentionItems.push({
+            key: 'follow_ups_today',
+            tone: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+            text: `🔔 ${safeMetrics.follow_ups_due_today} follow-up(s) due today`,
+            href: '#follow-ups-section',
+            anchor: true,
+        });
+    }
+    if (access.billing && access.visits && (safeMetrics.unbilled_visits_today || 0) > 0) {
+        attentionItems.push({
+            key: 'unbilled_visits',
+            tone: 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100',
+            text: `🧾 ${safeMetrics.unbilled_visits_today} finalized visit(s) unbilled today`,
+            href: safeRoute('admin.visits.index'),
+        });
+    }
+    if (access.billing && (safeMetrics.due_invoices_count || 0) > 0) {
+        attentionItems.push({
+            key: 'due_invoices',
+            tone: 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100',
+            text: `💳 ${safeMetrics.due_invoices_count} due invoice(s) (${formatCurrency(safeMetrics.total_due_amount)})`,
+            href: safeRoute('admin.invoices.index', { status: 'due' }),
+        });
+    }
+    if (inventory_metrics && totalAlerts > 0) {
+        attentionItems.push({
+            key: 'stock_alerts',
+            tone: 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100',
+            text: `📦 Stock alerts: ${inventory_metrics.low_stock_count || 0} low · ${inventory_metrics.expiring_soon_count || 0} expiring · ${inventory_metrics.expired_count || 0} expired`,
+            href: safeRoute('admin.inventory.index', inventory_metrics.low_stock_count > 0 ? { stock_level: 'low_stock' } : { expiry_status: '30_days' }),
+        });
+    }
+
+    const launchers = [
+        canCreateVisit && {
+            key: 'new_visit',
+            href: safeRoute('admin.visits.create'),
+            cardClass: 'bg-emerald-50 hover:bg-emerald-100/80 border-emerald-200 text-emerald-800',
+            iconClass: 'bg-emerald-600 text-white',
+            subClass: 'text-emerald-600',
+            icon: '➕',
+            title: 'New Visit',
+            subtitle: 'প্রেসক্রিপশন',
+        },
+        canManageQueue && {
+            key: 'issue_token',
+            href: safeRoute('admin.queue.tokens.create'),
+            cardClass: 'bg-sky-50 hover:bg-sky-100/80 border-sky-200 text-sky-800',
+            iconClass: 'bg-sky-600 text-white',
+            subClass: 'text-sky-600',
+            icon: '🎫',
+            title: 'Issue Token',
+            subtitle: 'টোকেন প্রদান',
+        },
+        access.queue && canCreateVisit && {
+            key: 'workbench',
+            href: safeRoute('admin.queue.workbench'),
+            cardClass: 'bg-teal-50 hover:bg-teal-100/80 border-teal-200 text-teal-800',
+            iconClass: 'bg-teal-600 text-white',
+            subClass: 'text-teal-600',
+            icon: '🩺',
+            title: 'Workbench',
+            subtitle: 'চেম্বার কিউ',
+        },
+        canCreatePatient && {
+            key: 'new_patient',
+            href: safeRoute('admin.patients.create'),
+            cardClass: 'bg-blue-50 hover:bg-blue-100/80 border-blue-200 text-blue-800',
+            iconClass: 'bg-blue-600 text-white',
+            subClass: 'text-blue-600',
+            icon: '👤',
+            title: 'New Patient',
+            subtitle: 'রোগী নিবন্ধন',
+        },
+        canCreateBilling && {
+            key: 'pos_billing',
+            href: safeRoute('admin.invoices.create'),
+            cardClass: 'bg-purple-50 hover:bg-purple-100/80 border-purple-200 text-purple-800',
+            iconClass: 'bg-purple-600 text-white',
+            subClass: 'text-purple-600',
+            icon: '🧾',
+            title: 'POS Billing',
+            subtitle: 'নগদ বিক্রয়',
+        },
+        access.billing && {
+            key: 'cash_register',
+            href: safeRoute('admin.billing.cash_register'),
+            cardClass: 'bg-violet-50 hover:bg-violet-100/80 border-violet-200 text-violet-800',
+            iconClass: 'bg-violet-600 text-white',
+            subClass: 'text-violet-600',
+            icon: '💵',
+            title: 'Cash Register',
+            subtitle: 'দৈনিক ক্যাশ',
+        },
+        canCreateAppointment && {
+            key: 'book_slot',
+            href: safeRoute('admin.appointment_requests.create'),
+            cardClass: 'bg-rose-50 hover:bg-rose-100/80 border-rose-200 text-rose-800',
+            iconClass: 'bg-rose-600 text-white',
+            subClass: 'text-rose-600',
+            icon: '📅',
+            title: 'Book Slot',
+            subtitle: 'অ্যাপয়েন্টমেন্ট',
+        },
+        canAccessCalendar && !canCreateVisit && {
+            key: 'calendar',
+            href: safeRoute('admin.calendar.index'),
+            cardClass: 'bg-cyan-50 hover:bg-cyan-100/80 border-cyan-200 text-cyan-800',
+            iconClass: 'bg-cyan-600 text-white',
+            subClass: 'text-cyan-600',
+            icon: '📆',
+            title: 'Calendar',
+            subtitle: 'ডাক্তার শিডিউল',
+        },
+        canAccessReports && {
+            key: 'reports',
+            href: safeRoute('admin.reports.index'),
+            cardClass: 'bg-indigo-50 hover:bg-indigo-100/80 border-indigo-200 text-indigo-800',
+            iconClass: 'bg-indigo-600 text-white',
+            subClass: 'text-indigo-600',
+            icon: '📊',
+            title: 'Reports',
+            subtitle: 'ক্লিনিক্যাল রিপোর্ট',
+        },
+    ].filter(Boolean);
 
     return (
         <AuthenticatedLayout>
@@ -147,9 +301,9 @@ export default function Dashboard({
             <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
                 {/* RemediQ Standard PageHeader with Live Clinic Status */}
                 <PageHeader
-                    title={`${clinic_name} — Command Center`}
+                    title={`${displayClinicName} — Command Center`}
                     subtitle={
-                        clinic_name_bn
+                        clinic_name_bn && locale !== 'bn'
                             ? `${clinic_name_bn} • Real-time chamber operational flow, patient insights, revenue & clinical readiness`
                             : 'Real-time chamber operational flow, patient insights, revenue, and 1-click clinical launchers'
                     }
@@ -173,7 +327,7 @@ export default function Dashboard({
                             <span className={`px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${practiceBadge.color}`}>
                                 {practiceBadge.label}
                             </span>
-                            {can('clinic_settings.view') && (
+                            {canAccessSettings && (
                                 <Link
                                     href={safeRoute('admin.settings.edit')}
                                     className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center gap-1.5"
@@ -186,112 +340,68 @@ export default function Dashboard({
                 />
 
                 {/* Clinical 1-Click Fast-Launch Action Strip */}
-                <div className="bg-white rounded-xl p-3 border border-gray-200 shadow-2xs">
-                    <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5">
-                            <span>⚡</span> 1-Click Clinical Action Launchers (দ্রুত অ্যাকশন লঞ্চার)
-                        </span>
-                        {clinic_status?.default_fee > 0 && (
-                            <span className="text-[11px] font-semibold text-gray-500 normal-case">
-                                Default Visit Fee: <span className="text-gray-800 font-bold">{formatCurrency(clinic_status.default_fee)}</span>
+                {launchers.length > 0 && (
+                    <div className="bg-white rounded-xl p-3 border border-gray-200 shadow-2xs">
+                        <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1 flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5">
+                                <span>⚡</span> 1-Click Clinical Action Launchers (দ্রুত অ্যাকশন লঞ্চার)
                             </span>
+                            {clinic_status?.default_fee > 0 && (
+                                <span className="text-[11px] font-semibold text-gray-500 normal-case">
+                                    Default Visit Fee: <span className="text-gray-800 font-bold">{formatCurrency(clinic_status.default_fee)}</span>
+                                </span>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(145px,1fr))] gap-2">
+                            {launchers.map((item) => (
+                                <Link
+                                    key={item.key}
+                                    href={item.href}
+                                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-bold transition shadow-2xs group ${item.cardClass}`}
+                                >
+                                    <span className={`w-7 h-7 rounded-md flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition shrink-0 ${item.iconClass}`}>
+                                        {item.icon}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <div className="font-bold truncate">{item.title}</div>
+                                        <div className={`text-[10px] font-normal truncate ${item.subClass}`}>{item.subtitle}</div>
+                                    </div>
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Operational Attention / Bottleneck Strip */}
+                {attentionItems.length > 0 && (
+                    <div className="bg-white rounded-xl px-3.5 py-2.5 border border-amber-200/80 shadow-2xs flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 mr-1">
+                            Action Needed:
+                        </span>
+                        {attentionItems.map((alert) =>
+                            alert.anchor ? (
+                                <a
+                                    key={alert.key}
+                                    href={alert.href}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition ${alert.tone}`}
+                                >
+                                    {alert.text}
+                                </a>
+                            ) : (
+                                <Link
+                                    key={alert.key}
+                                    href={alert.href}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition ${alert.tone}`}
+                                >
+                                    {alert.text} →
+                                </Link>
+                            )
                         )}
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                        {can('visits.create') && (
-                            <Link
-                                href={safeRoute('admin.visits.create')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-emerald-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    ➕
-                                </span>
-                                <div>
-                                    <div className="font-bold">New Visit</div>
-                                    <div className="text-[10px] text-emerald-600 font-normal">প্রেসক্রিপশন</div>
-                                </div>
-                            </Link>
-                        )}
-
-                        {can('queue.create') && (
-                            <Link
-                                href={safeRoute('admin.queue.tokens.create')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-sky-50 hover:bg-sky-100/80 border border-sky-200 text-sky-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-sky-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    🎫
-                                </span>
-                                <div>
-                                    <div className="font-bold">Issue Token</div>
-                                    <div className="text-[10px] text-sky-600 font-normal">টোকেন প্রদান</div>
-                                </div>
-                            </Link>
-                        )}
-
-                        {can('patients.create') && (
-                            <Link
-                                href={safeRoute('admin.patients.create')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-blue-50 hover:bg-blue-100/80 border border-blue-200 text-blue-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-blue-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    👤
-                                </span>
-                                <div>
-                                    <div className="font-bold">New Patient</div>
-                                    <div className="text-[10px] text-blue-600 font-normal">রোগী নিবন্ধন</div>
-                                </div>
-                            </Link>
-                        )}
-
-                        {can('billing.create') && (
-                            <Link
-                                href={safeRoute('admin.invoices.create')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-purple-50 hover:bg-purple-100/80 border border-purple-200 text-purple-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-purple-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    🧾
-                                </span>
-                                <div>
-                                    <div className="font-bold">POS Billing</div>
-                                    <div className="text-[10px] text-purple-600 font-normal">নগদ বিক্রয়</div>
-                                </div>
-                            </Link>
-                        )}
-
-                        {can('appointments.create') && (
-                            <Link
-                                href={safeRoute('admin.appointment_requests.create')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 hover:bg-rose-100/80 border border-rose-200 text-rose-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-rose-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    📅
-                                </span>
-                                <div>
-                                    <div className="font-bold">Book Slot</div>
-                                    <div className="text-[10px] text-rose-600 font-normal">অ্যাপয়েন্টমেন্ট</div>
-                                </div>
-                            </Link>
-                        )}
-
-                        {can('reports.view') && (
-                            <Link
-                                href={safeRoute('admin.reports.index')}
-                                className="flex items-center gap-2 p-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200 text-indigo-800 text-xs font-bold transition shadow-2xs group"
-                            >
-                                <span className="w-7 h-7 rounded-md bg-indigo-600 text-white flex items-center justify-center text-sm shadow-2xs group-hover:scale-105 transition">
-                                    📊
-                                </span>
-                                <div>
-                                    <div className="font-bold">Reports</div>
-                                    <div className="text-[10px] text-indigo-600 font-normal">ক্লিনিক্যাল রিপোর্ট</div>
-                                </div>
-                            </Link>
-                        )}
-                    </div>
-                </div>
+                )}
 
                 {/* Executive 6-Tile Operational Ribbon */}
-                <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" aria-label="Executive Operational Ribbon">
+                <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(165px,1fr))] gap-3" aria-label="Executive Operational Ribbon">
                     {access.queue && (
                         <Link
                             href={safeRoute('admin.queue.index')}
@@ -349,7 +459,7 @@ export default function Dashboard({
 
                     {access.billing && (
                         <Link
-                            href={safeRoute('admin.invoices.index')}
+                            href={safeRoute('admin.invoices.index', (safeMetrics.due_invoices_count || 0) > 0 ? { status: 'due' } : undefined)}
                             className="bg-white p-3.5 rounded-xl border border-purple-200 shadow-2xs hover:shadow-xs transition flex flex-col justify-between"
                         >
                             <div className="text-[11px] font-semibold text-purple-700 uppercase tracking-wider">
@@ -359,7 +469,10 @@ export default function Dashboard({
                                 {formatCurrency(safeMetrics.today_revenue)}
                             </div>
                             <div className="text-[10px] text-purple-700 mt-0.5 leading-tight">
-                                {formatCurrency(safeMetrics.month_revenue)} month · {safeMetrics.due_invoices_count ?? 0} due ({formatCurrency(safeMetrics.total_due_amount)})
+                                {safeMetrics.today_cash_collected > 0 && Number(safeMetrics.today_cash_collected) !== Number(safeMetrics.today_revenue)
+                                    ? `${formatCurrency(safeMetrics.today_cash_collected)} drawer · `
+                                    : `${formatCurrency(safeMetrics.month_revenue)} month · `}
+                                {safeMetrics.due_invoices_count ?? 0} due ({formatCurrency(safeMetrics.total_due_amount)})
                             </div>
                         </Link>
                     )}
@@ -402,9 +515,9 @@ export default function Dashboard({
                     )}
                 </section>
 
-                {/* Clinical Knowledge Base & Practice Summary Strip (when catalog/doctors accessible) */}
-                {(showCatalogPanel || access.doctors) && (
-                    <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" aria-label="Practice Knowledge Base & Readiness">
+                {/* Clinical Knowledge Base & Practice Summary Strip (practice-mode adaptive) */}
+                {showCatalogPanel && (
+                    <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(175px,1fr))] gap-3" aria-label="Practice Knowledge Base & Readiness">
                         {access.doctors && (
                             <Link
                                 href={safeRoute('admin.doctors.index')}
@@ -418,7 +531,7 @@ export default function Dashboard({
                             </Link>
                         )}
 
-                        {access.medicines && (
+                        {!isAllopathyOnly && access.medicines && (
                             <Link
                                 href={safeRoute('admin.medicines.index')}
                                 className="bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-2xs hover:border-primary-300 transition flex items-center justify-between"
@@ -433,7 +546,7 @@ export default function Dashboard({
                             </Link>
                         )}
 
-                        {access.symptoms && (
+                        {!isAllopathyOnly && access.symptoms && (
                             <Link
                                 href={safeRoute('admin.symptoms.index')}
                                 className="bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-2xs hover:border-primary-300 transition flex items-center justify-between"
@@ -448,7 +561,7 @@ export default function Dashboard({
                             </Link>
                         )}
 
-                        {access.repertory && (
+                        {!isAllopathyOnly && access.repertory && (
                             <Link
                                 href={safeRoute('admin.symptom_medicine_map.index')}
                                 className="bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-2xs hover:border-primary-300 transition flex items-center justify-between"
@@ -463,18 +576,30 @@ export default function Dashboard({
                             </Link>
                         )}
 
-                        {(access.pharmaceuticals || access.lab_investigations) && (
+                        {access.pharmaceuticals && (isAllopathyOnly || isDualPractice || (!access.medicines && !access.symptoms)) && (
                             <Link
-                                href={safeRoute(access.pharmaceuticals ? 'admin.pharmaceuticals.index' : 'admin.lab_investigations.index')}
+                                href={safeRoute('admin.pharmaceuticals.index')}
                                 className="bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-2xs hover:border-primary-300 transition flex items-center justify-between"
                             >
                                 <div>
-                                    <p className="text-[11px] font-semibold text-gray-500">
-                                        {access.pharmaceuticals ? 'Pharma & Lab Tests' : 'Lab Investigations'}
-                                    </p>
+                                    <p className="text-[11px] font-semibold text-gray-500">Pharmaceuticals</p>
                                     <p className="text-lg font-bold text-gray-900">
                                         {Number(safeMetrics.total_pharmaceuticals ?? 0).toLocaleString()}
-                                        {access.lab_investigations ? ` / ${safeMetrics.total_lab_investigations ?? 0}` : ''}
+                                    </p>
+                                </div>
+                                <span className="text-xl">💊</span>
+                            </Link>
+                        )}
+
+                        {access.lab_investigations && (
+                            <Link
+                                href={safeRoute('admin.lab_investigations.index')}
+                                className="bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-2xs hover:border-primary-300 transition flex items-center justify-between"
+                            >
+                                <div>
+                                    <p className="text-[11px] font-semibold text-gray-500">Lab Investigations</p>
+                                    <p className="text-lg font-bold text-gray-900">
+                                        {Number(safeMetrics.total_lab_investigations ?? 0).toLocaleString()}
                                     </p>
                                 </div>
                                 <span className="text-xl">🧪</span>
@@ -629,10 +754,10 @@ export default function Dashboard({
                                             <p className="text-[11px] text-gray-500">{clinic_status?.day_name ?? 'Today'} Chamber Roster</p>
                                         </div>
                                         <Link
-                                            href={safeRoute('admin.doctor_schedules.index')}
+                                            href={safeRoute(canAccessCalendar ? 'admin.doctor_schedules.index' : 'admin.doctors.index')}
                                             className="text-xs font-semibold text-primary-700 hover:text-primary-800"
                                         >
-                                            Schedules →
+                                            {canAccessCalendar ? 'Schedules →' : 'Doctors →'}
                                         </Link>
                                     </div>
 
@@ -650,17 +775,24 @@ export default function Dashboard({
                                                             <p className="text-[11px] text-gray-400">No fixed slot configured today</p>
                                                         )}
                                                     </div>
-                                                    <span
-                                                        className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                            doc.is_on_leave
-                                                                ? 'bg-rose-100 text-rose-700'
-                                                                : doc.today_slots.length > 0
-                                                                ? 'bg-emerald-100 text-emerald-700'
-                                                                : 'bg-slate-100 text-slate-600'
-                                                        }`}
-                                                    >
-                                                        {doc.is_on_leave ? 'On Leave' : doc.today_slots.length > 0 ? 'On Duty' : 'Available'}
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        {access.queue && (doc.waiting_count ?? 0) > 0 && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                                                {doc.waiting_count} Q
+                                                            </span>
+                                                        )}
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                                doc.is_on_leave
+                                                                    ? 'bg-rose-100 text-rose-700'
+                                                                    : doc.today_slots.length > 0
+                                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                                    : 'bg-slate-100 text-slate-600'
+                                                            }`}
+                                                        >
+                                                            {doc.is_on_leave ? 'On Leave' : doc.today_slots.length > 0 ? 'On Duty' : 'Available'}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             ))
                                         ) : (
@@ -763,6 +895,14 @@ export default function Dashboard({
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">
+                                        {canManageQueue && (
+                                            <Link
+                                                href={safeRoute('admin.queue.workbench')}
+                                                className="text-[11px] font-semibold text-teal-700 hover:text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200"
+                                            >
+                                                Workbench
+                                            </Link>
+                                        )}
                                         <Link
                                             href={safeRoute('admin.queue.display')}
                                             className="text-[11px] font-semibold text-sky-700 hover:text-sky-800 bg-sky-50 px-2 py-0.5 rounded border border-sky-200"
@@ -787,19 +927,38 @@ export default function Dashboard({
                                                         {token.token_code}
                                                     </span>
                                                     <div className="min-w-0">
-                                                        <p className="text-xs font-bold text-gray-900 truncate">{token.patient_name}</p>
+                                                        {access.patients && token.patient_id ? (
+                                                            <Link
+                                                                href={safeRoute('admin.patients.show', token.patient_id)}
+                                                                className="text-xs font-bold text-gray-900 hover:text-primary-700 truncate block"
+                                                            >
+                                                                {token.patient_name}
+                                                            </Link>
+                                                        ) : (
+                                                            <p className="text-xs font-bold text-gray-900 truncate">{token.patient_name}</p>
+                                                        )}
                                                         <p className="text-[11px] text-gray-500 truncate">
                                                             {token.doctor_name || 'Assigned Doctor'}{token.service_room ? ` • ${token.service_room}` : ''}
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <StatusPill status={token.status} />
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    {canCreateVisit && token.patient_id && (token.status === 'calling' || token.status === 'in_consultation') && (
+                                                        <Link
+                                                            href={safeRoute('admin.visits.create', { patient_id: token.patient_id, token_id: token.id })}
+                                                            className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 transition"
+                                                        >
+                                                            + Visit
+                                                        </Link>
+                                                    )}
+                                                    <StatusPill status={token.status} />
+                                                </div>
                                             </div>
                                         ))
                                     ) : (
                                         <div className="p-4 text-center space-y-2">
                                             <p className="text-xs text-gray-500">Waiting room is currently clear.</p>
-                                            {can('queue.create') && (
+                                            {canManageQueue && (
                                                 <Link
                                                     href={safeRoute('admin.queue.tokens.create')}
                                                     className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100 border border-sky-200"
@@ -815,7 +974,7 @@ export default function Dashboard({
 
                         {/* Upcoming Follow-Ups */}
                         {access.visits && (
-                            <section className="bg-white p-5 rounded-xl border border-gray-200 shadow-2xs space-y-4">
+                            <section id="follow-ups-section" className="bg-white p-5 rounded-xl border border-gray-200 shadow-2xs space-y-4">
                                 <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                                     <div>
                                         <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
@@ -851,7 +1010,16 @@ export default function Dashboard({
                                                         )}
                                                         <p className="text-[11px] text-gray-500 truncate">
                                                             {visit.chief_complaint || 'Clinical Review'}
+                                                            {visit.doctor_name ? ` · ${visit.doctor_name}` : ''}
                                                         </p>
+                                                        {access.patients && visit.patient?.phone && (
+                                                            <a
+                                                                href={`tel:${visit.patient.phone}`}
+                                                                className="inline-block mt-0.5 text-[11px] font-mono text-primary-700 hover:underline"
+                                                            >
+                                                                📞 {visit.patient.phone}
+                                                            </a>
+                                                        )}
                                                     </div>
                                                     <span
                                                         className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1013,20 +1181,39 @@ export default function Dashboard({
                                 </div>
                                 <div className="space-y-3">
                                     {safeRecentRequests.length ? (
-                                        safeRecentRequests.map((request) => (
-                                            <div key={request.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div>
-                                                        <p className="text-xs font-bold text-gray-900">{request.name}</p>
-                                                        <p className="text-[11px] text-gray-500 font-mono">{request.phone}</p>
+                                        safeRecentRequests.map((request) => {
+                                            const displayDate = request.scheduled_date || request.preferred_date;
+                                            const displayTime = request.scheduled_time || request.preferred_time;
+                                            return (
+                                                <div key={request.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            {access.appointments_update ? (
+                                                                <Link
+                                                                    href={safeRoute('admin.appointment_requests.edit', request.id)}
+                                                                    className="text-xs font-bold text-gray-900 hover:text-primary-700 truncate block"
+                                                                >
+                                                                    {request.name}
+                                                                </Link>
+                                                            ) : (
+                                                                <p className="text-xs font-bold text-gray-900 truncate">{request.name}</p>
+                                                            )}
+                                                            <a
+                                                                href={`tel:${request.phone}`}
+                                                                className="text-[11px] text-primary-700 hover:underline font-mono"
+                                                            >
+                                                                {request.phone}
+                                                            </a>
+                                                        </div>
+                                                        <StatusPill status={request.status} />
                                                     </div>
-                                                    <StatusPill status={request.status} />
+                                                    <p className="mt-1 text-[11px] text-gray-600">
+                                                        {request.scheduled_date ? 'Scheduled: ' : 'Preferred: '}
+                                                        {formatDate(displayDate)} {formatTime(displayTime)}
+                                                    </p>
                                                 </div>
-                                                <p className="mt-1 text-[11px] text-gray-600">
-                                                    {formatDate(request.preferred_date)} {formatTime(request.preferred_time)}
-                                                </p>
-                                            </div>
-                                        ))
+                                            );
+                                        })
                                     ) : (
                                         <p className="p-4 text-center text-xs text-gray-500">No appointment requests yet.</p>
                                     )}
@@ -1049,31 +1236,50 @@ export default function Dashboard({
                                 </div>
                                 <div className="space-y-3">
                                     {safeRecentVisits.length ? (
-                                        safeRecentVisits.map((visit) => (
-                                            <div key={visit.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div>
-                                                        {access.patients ? (
-                                                            <Link
-                                                                href={safeRoute('admin.visits.show', visit.id)}
-                                                                className="text-xs font-bold text-gray-900 hover:text-primary-700"
-                                                            >
-                                                                {visit.patient?.name ?? 'Unknown patient'}
-                                                            </Link>
-                                                        ) : (
-                                                            <p className="text-xs font-bold text-gray-900">Patient details restricted</p>
-                                                        )}
-                                                        <p className="text-[11px] text-gray-500">
-                                                            {access.patients ? formatPatientNo(visit.patient) : 'Visit'} • {formatDate(visit.visit_date)}
-                                                        </p>
+                                        safeRecentVisits.map((visit) => {
+                                            const visitHref =
+                                                visit.status === 'draft' && can('visits.update')
+                                                    ? safeRoute('admin.visits.edit', visit.id)
+                                                    : safeRoute('admin.visits.show', visit.id);
+                                            return (
+                                                <div key={visit.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            {access.patients ? (
+                                                                <Link
+                                                                    href={visitHref}
+                                                                    className="text-xs font-bold text-gray-900 hover:text-primary-700 truncate block"
+                                                                >
+                                                                    {visit.patient?.name ?? 'Unknown patient'}
+                                                                </Link>
+                                                            ) : (
+                                                                <p className="text-xs font-bold text-gray-900">Patient details restricted</p>
+                                                            )}
+                                                            <p className="text-[11px] text-gray-500 truncate">
+                                                                {access.patients ? formatPatientNo(visit.patient) : 'Visit'} • {formatDate(visit.visit_date)}
+                                                                {visit.doctor_name ? ` • ${visit.doctor_name}` : ''}
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            {access.billing && visit.status === 'finalized' && visit.is_billed === false && (
+                                                                <Link
+                                                                    href={safeRoute('admin.invoices.create', { visit_id: visit.id })}
+                                                                    className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 hover:bg-purple-100"
+                                                                >
+                                                                    + Bill
+                                                                </Link>
+                                                            )}
+                                                            <StatusPill status={visit.status} />
+                                                        </div>
                                                     </div>
-                                                    <StatusPill status={visit.status} />
+                                                    {(visit.final_diagnosis || visit.chief_complaint) && (
+                                                        <p className="mt-1 text-[11px] text-gray-600 line-clamp-1">
+                                                            {visit.final_diagnosis || visit.chief_complaint}
+                                                        </p>
+                                                    )}
                                                 </div>
-                                                {visit.chief_complaint && (
-                                                    <p className="mt-1 text-[11px] text-gray-600 line-clamp-1">{visit.chief_complaint}</p>
-                                                )}
-                                            </div>
-                                        ))
+                                            );
+                                        })
                                     ) : (
                                         <p className="p-4 text-center text-xs text-gray-500">No visits recorded yet.</p>
                                     )}
@@ -1086,12 +1292,21 @@ export default function Dashboard({
                                 <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                                     <div>
                                         <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                                            <span>💊</span> Top Prescribed Remedies
+                                            <span>💊</span>{' '}
+                                            {isAllopathyOnly
+                                                ? 'Top Prescribed Drugs'
+                                                : isDualPractice
+                                                ? 'Top Prescribed Medications'
+                                                : 'Top Prescribed Remedies'}
                                         </h3>
                                         <p className="text-xs text-gray-500 mt-0.5">Last 30 days trends</p>
                                     </div>
                                     <Link
-                                        href={safeRoute('admin.medicines.index')}
+                                        href={safeRoute(
+                                            isAllopathyOnly || (!access.medicines && access.pharmaceuticals)
+                                                ? 'admin.pharmaceuticals.index'
+                                                : 'admin.medicines.index'
+                                        )}
                                         className="text-xs font-semibold text-primary-700 hover:text-primary-800"
                                     >
                                         Formulary →
@@ -1101,13 +1316,22 @@ export default function Dashboard({
                                 <div className="space-y-3">
                                     {safeTopMedicines.length ? (
                                         safeTopMedicines.map((item) => (
-                                            <div key={item.medicine_id} className="space-y-1">
-                                                <div className="flex items-center justify-between text-xs">
-                                                    <div>
+                                            <div key={item.item_key ?? `${item.item_type ?? 'med'}-${item.medicine_id ?? item.pharmaceutical_id ?? item.name}`} className="space-y-1">
+                                                <div className="flex items-center justify-between text-xs gap-2">
+                                                    <div className="min-w-0 truncate">
                                                         <span className="font-bold text-gray-900">{item.name}</span>
                                                         {item.potency && <span className="ml-1 text-[11px] text-primary-700 font-semibold">({item.potency})</span>}
+                                                        {isDualPractice && item.item_type && (
+                                                            <span className={`ml-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                                                item.item_type === 'pharmaceutical'
+                                                                    ? 'bg-blue-50 text-blue-700'
+                                                                    : 'bg-emerald-50 text-emerald-700'
+                                                            }`}>
+                                                                {item.item_type === 'pharmaceutical' ? 'Rx' : 'Homeo'}
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                    <span className="font-bold text-gray-800">{item.count}</span>
+                                                    <span className="font-bold text-gray-800 shrink-0">{item.count}</span>
                                                 </div>
                                                 <div className="h-1.5 overflow-hidden rounded-full bg-gray-100">
                                                     <div

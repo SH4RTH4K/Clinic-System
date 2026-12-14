@@ -193,6 +193,58 @@ class DashboardAuthorizationTest extends TestCase
             );
     }
 
+    public function test_dashboard_launcher_access_flags_match_exact_server_route_permissions(): void
+    {
+        $receptionist = $this->userWithPermissions('Receptionist', [
+            'patients.view',
+            'patients.create',
+            'queue.view',
+            'queue.manage',
+            'appointments.view',
+            'appointments.create',
+        ]);
+
+        $this->actingAs($receptionist)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.queue_manage', true)
+                ->where('access.patients_create', true)
+                ->where('access.appointments_create', true)
+                ->where('access.visits_create', false)
+                ->where('access.reports_access', false)
+                ->where('access.clinic_settings', false)
+            );
+
+        $accountant = $this->userWithPermissions('Accountant', [
+            'reports.view',
+            'billing.view',
+            'billing.create',
+        ]);
+
+        $this->actingAs($accountant)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.billing', true)
+                ->where('access.billing_create', true)
+                ->where('access.reports', true)
+                ->where('access.reports_access', false)
+                ->where('access.visits_create', false)
+            );
+
+        $superAdmin = $this->userWithPermissions('Super Admin', ['clinic_settings.view']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.clinic_settings', true)
+                ->where('access.visits_create', false)
+                ->where('access.reports_access', false)
+            );
+    }
+
     /** @param array<int, string> $permissions */
     private function userWithPermissions(string $roleName, array $permissions = []): User
     {

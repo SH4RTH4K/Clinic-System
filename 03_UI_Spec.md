@@ -170,3 +170,23 @@ The Doctor Workbench (`resources/js/Pages/Visits/Create.jsx` and `Edit.jsx`) inc
 - **Viewport**: Mobile-first responsive view (`/rx/{share_token}`) for smartphone screens.
 - **Security**: 32-character high-entropy cryptographic token; zero authentication required for patients.
 - **Features**: Live clinic contact toolbar, WhatsApp quick action, responsive clinical summary cards, and 1-tap authentic PDF download stream (`/rx/{share_token}/pdf`).
+
+---
+
+## 6. Executive Command Dashboard UI Specification (`[x] Implemented`)
+
+The primary landing screen (`resources/js/Pages/Admin/Dashboard.jsx`) is organized into progressive operational tiers that collapse cleanly when a role lacks access to a given domain:
+
+1. **Command Header (`PageHeader`)**:
+   - Bilingual clinic display title (`clinic_name_bn` when `locale === 'bn'`, else `clinic_name_en`).
+   - Live clinic open/closed schedule status pill (`bg-teal-50` when open, `bg-slate-100` when closed) + Practice Mode badge + Super Admin Clinic Settings link.
+2. **1-Click Action Launchers Strip**:
+   - Auto-fitting responsive grid (`grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(145px,1fr))]`) preventing trailing whitespace for specialized roles (Accountant, Receptionist, Pharmacist).
+   - Every launcher uses server-verified `access.*` flags aligned 1:1 with `routes/admin.php`.
+3. **Operational Attention Strip**:
+   - Conditional pill banner surfacing real-time bottlenecks (unfinalized drafts, follow-ups due today, unbilled finalized visits, due invoices, low/expiring/expired batches) with 1-click filtered links.
+4. **Operational KPI Ribbon & Practice-Mode Knowledge Base**:
+   - Auto-fitting KPI tiles with live Queue, Visits, Pending Intake, Revenue/Cash Drawer, Inventory Alerts, and Total Patients.
+   - Practice-mode filtered Knowledge Base tiles (hiding homeopathy-only rubric counters in General Practice mode while spotlighting Pharmaceuticals and Lab Investigations).
+5. **Multi-Column Operational Feeds**:
+   - Switchable 7-Day Visits/Revenue Pulse bar chart, Appointments Triage, Today's Doctor Roster (with queue count pills), Recent Patients, Live Chamber Queue (with `+ Visit` and `Workbench` shortcuts), Scheduled Follow-Ups (with 1-tap `tel:` links), Recent Invoices & Stock Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`Homeo` vs `Rx` badges).

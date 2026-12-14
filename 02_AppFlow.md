@@ -763,32 +763,51 @@ flowchart TD
 
 ---
 
-## 12. Executive Command Dashboard & 1-Click Clinical Launchers Flow (`[x] Done`)
+## 12. Executive Command Dashboard & Role-Adaptive Operational Workflow (`[x] Done`)
 
-Centralized operational command center delivering real-time clinic telemetry, practice mode adaptation, and instant workflow accelerators:
+Centralized operational command center serving as the daily entry cockpit for every clinic persona (`Super Admin`, `Doctor`, `Receptionist`, `Pharmacist`, `Accountant`), enforcing strict RBAC visibility, practice-mode adaptation, bottleneck alerts, and 1-click handoffs into downstream clinical and billing workflows:
 
 ```mermaid
 flowchart TD
-    DashboardHome["Executive Command Dashboard (/admin/dashboard)"] --> HeaderBranding["RemediQ Header: Clinic Name & Practice Mode Badge (🌿 Classical Homeopathy | 🩺 Allopathy | 🌐 Integrative Dual)"]
-    
-    DashboardHome --> OperationalRibbon["6-Tile Operational KPI Ribbon: Waiting in Queue ⏳ | Today's Consultations 🩺 | Pending Enquiries 📅 | Today's Revenue 💵 | Low Stock Alerts ⚠️ | Total Patients 👥"]
-    
-    DashboardHome --> ClinicalLaunchers["1-Click Clinical Action Launchers Strip"]
-    ClinicalLaunchers --> Launch1["[ ➕ New Consultation ] -> /admin/visits/create"]
-    ClinicalLaunchers --> Launch2["[ 🎫 Issue Token ] -> /admin/queue/tokens/create"]
-    ClinicalLaunchers --> Launch3["[ 👤 New Patient ] -> /admin/patients/create"]
-    ClinicalLaunchers --> Launch4["[ 💳 POS Billing ] -> /admin/invoices/create"]
-    ClinicalLaunchers --> Launch5["[ 📅 Book Slot ] -> /admin/appointment-requests/create"]
-    ClinicalLaunchers --> Launch6["[ 📊 Reports ] -> /admin/reports"]
-    
-    DashboardHome --> VisualInsights{"Operational & Clinical Analytics Feeds"}
-    VisualInsights --> TrendChart["7-Day Consultation Volume Trend Visualizer (Daily Patient Flow)"]
-    VisualInsights --> QueueFeed["Live Patient Queue Triage Bar (Calling / In-Consultation / Waiting)"]
-    VisualInsights --> RequestsFeed["Online Appointment Enquiries Triage Stream (1-Click Action to Confirm / Link)"]
-    VisualInsights --> PharmacopoeiaTop["Dispensary Formulary Insights (Top Prescribed Remedies & Pharmaceuticals)"]
-    
-    DashboardHome --> ResponsiveMode{"Viewport Adaptation"}
-    ResponsiveMode -->|"Desktop (>= 1024px)"| DesktopLayout["Multi-Column Command Center Grid with Sticky Side Widgets"]
-    ResponsiveMode -->|"Mobile (< 768px)"| MobileLayout["Touch Cards Strip (<768px) with 44px+ Tactile Quick Launchers"]
+    UserLogin([Authenticated Staff User]) --> DashboardEntry["Executive Command Dashboard (/admin/dashboard)"]
+    DashboardEntry --> AuthGate{"Server-Side RBAC & Privacy Gate (DashboardController)"}
+
+    AuthGate -->|"Clinic Metadata"| HeaderStatus["Bilingual Clinic Header + Today's Open/Closed Schedule + Practice Mode Badge + Super Admin Settings Link"]
+    AuthGate -->|"Role-Aligned Permissions"| LaunchersStrip["1-Click Action Launchers (Zero 403 Traps)"]
+
+    LaunchersStrip -->|"clinical_records.view + visits.create"| L_Visit["[➕ New Visit] -> /admin/visits/create"]
+    LaunchersStrip -->|"queue.manage"| L_Token["[🎫 Issue Token] -> /admin/queue/tokens/create"]
+    LaunchersStrip -->|"queue.view + visits.create"| L_Workbench["[🩺 Workbench] -> /admin/queue/workbench"]
+    LaunchersStrip -->|"patients.create"| L_Patient["[👤 New Patient] -> /admin/patients/create"]
+    LaunchersStrip -->|"billing.create"| L_POS["[🧾 POS Billing] -> /admin/invoices/create"]
+    LaunchersStrip -->|"billing.view"| L_Cash["[💵 Cash Register] -> /admin/billing/cash-register"]
+    LaunchersStrip -->|"appointments.create"| L_Appt["[📅 Book Slot] -> /admin/appointment-requests/create"]
+    LaunchersStrip -->|"calendar.view (Non-Doctor)"| L_Cal["[📆 Calendar] -> /admin/calendar"]
+    LaunchersStrip -->|"reports + clinical + visits + patients"| L_Rep["[📊 Reports] -> /admin/reports"]
+
+    DashboardEntry --> BottleneckStrip{"Operational Attention Strip (Action Needed)"}
+    BottleneckStrip -->|"draft_visits > 0"| AlertDraft["Draft Visits Pending -> /admin/visits?status=draft"]
+    BottleneckStrip -->|"follow_ups_due_today > 0"| AlertFollow["Follow-Ups Due Today -> Follow-Ups Feed"]
+    BottleneckStrip -->|"unbilled_visits_today > 0"| AlertUnbilled["Unbilled Visits Today -> /admin/visits"]
+    BottleneckStrip -->|"due_invoices_count > 0"| AlertDue["Due Invoices -> /admin/invoices?status=due"]
+    BottleneckStrip -->|"low_stock / expiring / expired > 0"| AlertStock["Stock Alerts -> /admin/inventory"]
+
+    DashboardEntry --> OperationalRibbon["Adaptive Operational KPI Ribbon: Queue Now | Today Visits | Pending Intake | Today Revenue & Cash Drawer | Stock Alerts | Total Patients"]
+    DashboardEntry --> KnowledgeStrip["Practice-Mode Knowledge Base: Homeo Remedies & Rubrics (Homeo/Dual) | Pharmaceuticals & Lab Tests (General/Dual)"]
+
+    DashboardEntry --> PulseRow["7-Day Clinical & Financial Pulse (Visits <-> Revenue Switcher) + Appointments Triage + Today's Doctor Roster (with Queue Load)"]
+    DashboardEntry --> CareRow["Care Delivery Row: Recent Patients & Demographics | Live Chamber Queue (+ Visit / TV Display) | Scheduled Follow-Ups (1-Tap Call)"]
+    DashboardEntry --> FinanceStockRow["Finance & Watchlist Row: Recent Invoices & Dues | Pharmacy Stock & Expiry Watchlist (PO Draft CSV)"]
+    DashboardEntry --> ActivityRow["Clinical Activity Row: Recent Appointments (Scheduled/Preferred) | Recent Consultations (Resume Draft / + Bill) | Top Prescribed Medications (Homeo + Pharma)"]
 ```
+
+### 12.1 Role-Based Dashboard Entry Matrix
+
+| Persona | Primary Launchers Visible | Operational Telemetry Exposed | Privacy & Security Boundaries |
+| :--- | :--- | :--- | :--- |
+| **Super Admin** *(without `clinical_records.view`)* | Issue Token, New Patient, POS Billing, Cash Register, Book Slot, Calendar, Clinic Settings | Queue, Appointments, Revenue/Cash Drawer, Inventory, Patients, Doctors, Catalogs | Clinical charts (`visits`, `recent_visits`, `upcoming_follow_ups`, `top_medicines`, `/admin/reports`) remain strictly hidden unless granted `clinical_records.view`. |
+| **Doctor** | New Visit, Issue Token, Workbench, New Patient, Book Slot, Reports | Queue, Visits & 7-Day Pulse, Follow-Ups, Doctor Roster, Top Prescribed (Homeo/Pharma), Patient Demographics | Financial revenue/cash register hidden unless granted `billing.view`. |
+| **Receptionist** | Issue Token, New Patient, Book Slot, Calendar | Live Queue, Appointments Triage, Doctor Roster & Chamber Slots, Recent Patients | Zero clinical diagnosis, chief complaint, or visit history exposure. |
+| **Accountant / Cashier** | POS Billing, Cash Register | Today Revenue vs Cash Drawer Collected, Weekly Revenue Pulse, Due Invoices, Recent Bills | Zero clinical chart exposure; `/admin/reports` hidden without clinical grants to prevent 403 traps. |
+| **Pharmacist** | Inventory / Watchlist Shortcuts | Stock Alerts (Low Stock, Expiring <=30d, Expired), Batch Valuations, Medicine/Pharma Catalogs | Zero clinical notes or unmasked patient charts unless explicitly permitted. |
 

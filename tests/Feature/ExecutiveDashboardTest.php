@@ -6,8 +6,12 @@ use App\Models\AppointmentRequest;
 use App\Models\ClinicSetting;
 use App\Models\Doctor;
 use App\Models\Invoice;
+use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\PatientQueueToken;
+use App\Models\Payment;
+use App\Models\Pharmaceutical;
+use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
 use Carbon\Carbon;
@@ -26,11 +30,14 @@ class ExecutiveDashboardTest extends TestCase
         $permissions = [
             'clinical_records.view',
             'visits.view',
+            'visits.create',
             'patients.view',
             'appointments.view',
             'medicines.view',
+            'pharmaceuticals.view',
             'doctors.view',
             'queue.view',
+            'queue.manage',
             'billing.view',
             'reports.view',
         ];
@@ -224,5 +231,152 @@ class ExecutiveDashboardTest extends TestCase
             ->get('/admin/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Admin/Dashboard'));
+    }
+
+    public function test_dashboard_aggregates_dual_medications_excludes_cancelled_visits_and_tracks_doctor_queue_and_cash_drawer(): void
+    {
+        $user = $this->createExecutiveUser([
+            'clinical_records.view',
+            'visits.view',
+            'patients.view',
+            'doctors.view',
+            'medicines.view',
+            'pharmaceuticals.view',
+            'queue.view',
+            'billing.view',
+        ]);
+
+        $doctor = Doctor::create([
+            'name' => 'Dr. Dual Care',
+            'specialization' => 'Integrative Medicine',
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create(['name' => 'Salma Begum']);
+
+        PatientQueueToken::factory()->create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'status' => 'waiting',
+            'token_date' => Carbon::today()->toDateString(),
+        ]);
+
+        $medicine = Medicine::create([
+            'name' => 'Arnica Montana',
+            'potency' => '200C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        $pharma = Pharmaceutical::create([
+            'generic_name' => 'Paracetamol',
+            'brand_name' => 'Napa Extra',
+            'dosage_form' => 'Tablet',
+            'strength' => '500mg',
+            'is_active' => true,
+        ]);
+
+        $finalizedVisit = Visit::factory()->for($patient)->create([
+            'doctor_id' => $doctor->id,
+            'visit_date' => Carbon::today()->toDateString(),
+            'follow_up_date' => Carbon::today()->toDateString(),
+            'status' => 'finalized',
+        ]);
+
+        $cancelledVisit = Visit::factory()->for($patient)->create([
+            'doctor_id' => $doctor->id,
+            'visit_date' => Carbon::today()->toDateString(),
+            'follow_up_date' => Carbon::today()->toDateString(),
+            'status' => 'cancelled',
+        ]);
+
+        PrescriptionItem::create([
+            'visit_id' => $finalizedVisit->id,
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'timing' => ['morning'],
+            'before_after' => 'before',
+            'dose_qty' => 5,
+            'dose_unit' => 'drops',
+        ]);
+
+        PrescriptionItem::create([
+            'visit_id' => $finalizedVisit->id,
+            'item_type' => 'pharmaceutical',
+            'pharmaceutical_id' => $pharma->id,
+            'brand_name' => 'Napa Extra',
+            'generic_name' => 'Paracetamol',
+            'strength' => '500mg',
+            'dosage_form' => 'Tablet',
+            'timing' => ['morning', 'night'],
+            'before_after' => 'after',
+            'dose_qty' => 1,
+            'dose_unit' => 'tablets',
+        ]);
+
+        // Cancelled visit items should not be counted in top medications
+        PrescriptionItem::create([
+            'visit_id' => $cancelledVisit->id,
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'timing' => ['morning'],
+            'before_after' => 'before',
+            'dose_qty' => 5,
+            'dose_unit' => 'drops',
+        ]);
+
+        $olderInvoice = Invoice::create([
+            'invoice_number' => 'INV-2026-OLD1',
+            'patient_id' => $patient->id,
+            'subtotal' => 600,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => 600,
+            'paid_amount' => 600,
+            'due_amount' => 0,
+            'status' => 'paid',
+            'invoice_date' => Carbon::today()->subDays(5)->toDateString(),
+            'created_by' => $user->id,
+        ]);
+
+        Payment::create([
+            'payment_number' => 'PAY-2026-0001',
+            'invoice_id' => $olderInvoice->id,
+            'payment_method' => 'bkash',
+            'amount' => 300,
+            'payment_date' => Carbon::today()->toDateString(),
+            'received_by' => $user->id,
+        ]);
+
+        // Cancelled invoice should be excluded from today_revenue
+        Invoice::create([
+            'invoice_number' => 'INV-2026-CANC',
+            'patient_id' => $patient->id,
+            'subtotal' => 999,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => 999,
+            'paid_amount' => 999,
+            'due_amount' => 0,
+            'status' => 'cancelled',
+            'invoice_date' => Carbon::today()->toDateString(),
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.top_medicines', true)
+                ->where('metrics.follow_ups_due_today', 1)
+                ->where('metrics.upcoming_follow_ups_count', 1)
+                ->where('metrics.unbilled_visits_today', 1)
+                ->where('metrics.today_revenue', fn ($val) => (float) $val === 0.0)
+                ->where('metrics.today_cash_collected', fn ($val) => (float) $val === 300.0)
+                ->where('doctors_roster.0.waiting_count', 1)
+                ->has('top_medicines', 2)
+                ->where('top_medicines.0.count', 1)
+                ->where('top_medicines.1.count', 1)
+            );
     }
 }

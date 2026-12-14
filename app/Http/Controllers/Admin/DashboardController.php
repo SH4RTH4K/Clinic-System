@@ -11,6 +11,7 @@ use App\Models\LabInvestigation;
 use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\PatientQueueToken;
+use App\Models\Payment;
 use App\Models\Pharmaceutical;
 use App\Models\PrescriptionItem;
 use App\Models\Symptom;
@@ -20,6 +21,7 @@ use App\Models\Visit;
 use App\Services\InventoryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,21 +34,30 @@ class DashboardController extends Controller
         $canViewClinicalRecords = $user->can('clinical_records.view');
         $access = [
             'patients' => $this->canView($user, 'patients.view'),
+            'patients_create' => $this->canView($user, 'patients.create'),
             'clinical_records' => $canViewClinicalRecords,
             'visits' => $canViewClinicalRecords && $this->canView($user, 'visits.view'),
+            'visits_create' => $canViewClinicalRecords && $user->can('visits.create'),
             'appointments' => $this->canView($user, 'appointments.view'),
+            'appointments_create' => $this->canView($user, 'appointments.create'),
+            'appointments_update' => $this->canView($user, 'appointments.update'),
             'doctors' => $this->canView($user, 'doctors.view'),
+            'calendar' => $this->canView($user, 'calendar.view'),
             'medicines' => $this->canView($user, 'medicines.view'),
             'symptoms' => $this->canView($user, 'symptoms.view'),
             'repertory' => $this->canView($user, 'symptom_medicine_map.view'),
             'pharmaceuticals' => $this->canView($user, 'pharmaceuticals.view'),
             'lab_investigations' => $this->canView($user, 'lab_investigations.view'),
             'queue' => $this->canView($user, 'queue.view'),
+            'queue_manage' => $this->canView($user, 'queue.manage'),
             'billing' => $this->canView($user, 'billing.view'),
+            'billing_create' => $this->canView($user, 'billing.create'),
             'reports' => $this->canView($user, 'reports.view'),
+            'reports_access' => $canViewClinicalRecords && $this->canView($user, 'patients.view') && $this->canView($user, 'visits.view') && $user->can('reports.view'),
             'inventory' => $this->canView($user, 'inventory.view'),
+            'clinic_settings' => $user->hasRole('Super Admin') && $user->can('clinic_settings.view'),
         ];
-        $access['top_medicines'] = $access['visits'] && $access['medicines'];
+        $access['top_medicines'] = $access['visits'] && ($access['medicines'] || $access['pharmaceuticals']);
 
         $today = Carbon::today();
         $weekStart = $today->copy()->subDays(6);
@@ -181,7 +192,13 @@ class DashboardController extends Controller
 
         if ($access['billing']) {
             $props['metrics']['today_revenue'] = (float) $this->safeQuery(
-                fn () => Invoice::whereDate('invoice_date', $today)->sum('paid_amount'),
+                fn () => Invoice::whereDate('invoice_date', $today)
+                    ->whereNotIn('status', ['cancelled', 'waived'])
+                    ->sum('paid_amount'),
+                0.0
+            );
+            $props['metrics']['today_cash_collected'] = (float) $this->safeQuery(
+                fn () => Payment::whereDate('payment_date', $today)->sum('amount'),
                 0.0
             );
             $props['metrics']['today_billed'] = (float) $this->safeQuery(
@@ -199,6 +216,7 @@ class DashboardController extends Controller
             $props['metrics']['month_revenue'] = (float) $this->safeQuery(
                 fn () => Invoice::whereDate('invoice_date', '>=', $monthStart->toDateString())
                     ->whereDate('invoice_date', '<=', $today->toDateString())
+                    ->whereNotIn('status', ['cancelled', 'waived'])
                     ->sum('paid_amount'),
                 0.0
             );
@@ -300,45 +318,48 @@ class DashboardController extends Controller
 
             $followUpWindowEnd = $today->copy()->addDays(7)->toDateString();
             $props['metrics']['follow_ups_due_today'] = $this->safeQuery(
-                fn () => Visit::whereDate('follow_up_date', $today)->count(),
+                fn () => Visit::where('status', '!=', 'cancelled')
+                    ->whereDate('follow_up_date', $today)
+                    ->count(),
                 0
             );
             $props['metrics']['upcoming_follow_ups_count'] = $this->safeQuery(
-                fn () => Visit::whereNotNull('follow_up_date')
+                fn () => Visit::where('status', '!=', 'cancelled')
+                    ->whereNotNull('follow_up_date')
                     ->whereDate('follow_up_date', '>=', $today->toDateString())
                     ->whereDate('follow_up_date', '<=', $followUpWindowEnd)
                     ->count(),
                 0
             );
 
+            if ($access['billing']) {
+                $props['metrics']['unbilled_visits_today'] = $this->safeQuery(
+                    fn () => Visit::whereDate('visit_date', $today)
+                        ->where('status', 'finalized')
+                        ->whereDoesntHave('invoice', fn ($q) => $q->whereNotIn('status', ['cancelled', 'waived']))
+                        ->count(),
+                    0
+                );
+            }
+
             $props['weekly_visits'] = $weeklyVisits;
-            $props['recent_visits'] = $this->safeQuery(fn () => $this->recentVisits($access['patients']), []);
+            $props['recent_visits'] = $this->safeQuery(
+                fn () => $this->recentVisits($access['patients'], $access['doctors'], $access['billing']),
+                []
+            );
             $props['upcoming_follow_ups'] = $this->safeQuery(
                 fn () => $this->upcomingFollowUps($today, $followUpWindowEnd, $access['patients'], $access['doctors']),
                 []
             );
 
             if ($access['top_medicines']) {
-                $topMedicines = $this->safeQuery(
-                    fn () => PrescriptionItem::with('medicine:id,name,potency')
-                        ->selectRaw('medicine_id, count(*) as count')
-                        ->whereNotNull('medicine_id')
-                        ->where('created_at', '>=', now()->subDays(30))
-                        ->groupBy('medicine_id')
-                        ->orderByRaw('count(*) desc')
-                        ->limit(5)
-                        ->get()
-                        ->map(fn (PrescriptionItem $item): array => [
-                            'medicine_id' => $item->medicine_id,
-                            'name' => $item->medicine?->name ?? 'Unknown medicine',
-                            'potency' => $item->medicine?->potency,
-                            'count' => (int) $item->count,
-                        ]),
+                $topMedications = $this->safeQuery(
+                    fn () => $this->topPrescribedMedications($access['medicines'], $access['pharmaceuticals']),
                     collect()
                 );
 
-                $props['top_medicines'] = $topMedicines;
-                $props['top_medicine_max'] = max((int) $topMedicines->max('count'), 1);
+                $props['top_medicines'] = $topMedications;
+                $props['top_medicine_max'] = max((int) $topMedications->max('count'), 1);
             }
         }
 
@@ -361,7 +382,18 @@ class DashboardController extends Controller
             $props['recent_requests'] = $this->safeQuery(
                 fn () => AppointmentRequest::latest()
                     ->limit(5)
-                    ->get(['id', 'name', 'phone', 'preferred_date', 'preferred_time', 'status', 'created_at']),
+                    ->get([
+                        'id',
+                        'name',
+                        'phone',
+                        'preferred_date',
+                        'preferred_time',
+                        'scheduled_date',
+                        'scheduled_time',
+                        'source',
+                        'status',
+                        'created_at',
+                    ]),
                 collect()
             );
         }
@@ -371,6 +403,25 @@ class DashboardController extends Controller
             $props['metrics']['active_doctors'] = $this->safeQuery(fn () => Doctor::where('is_active', true)->count(), 0);
 
             $dayOfWeek = $today->dayOfWeek;
+            $doctorQueueCounts = $access['queue']
+                ? $this->safeQuery(
+                    fn () => PatientQueueToken::where(function ($query) use ($today): void {
+                        $query->whereDate('token_date', $today)
+                            ->orWhere(function ($fallback) use ($today): void {
+                                $fallback->whereNull('token_date')
+                                    ->whereDate('created_at', $today);
+                            })
+                            ->orWhereDate('created_at', $today);
+                    })
+                        ->whereIn('status', ['waiting', 'calling', 'in_consultation'])
+                        ->whereNotNull('doctor_id')
+                        ->selectRaw('doctor_id, count(*) as total')
+                        ->groupBy('doctor_id')
+                        ->pluck('total', 'doctor_id'),
+                    collect()
+                )
+                : collect();
+
             $props['doctors_roster'] = $this->safeQuery(
                 fn () => Doctor::where('is_active', true)
                     ->with([
@@ -386,6 +437,7 @@ class DashboardController extends Controller
                         'name' => $doctor->name,
                         'specialty' => $doctor->specialty,
                         'is_on_leave' => $doctor->leaves->isNotEmpty(),
+                        'waiting_count' => $access['queue'] ? (int) ($doctorQueueCounts[$doctor->id] ?? 0) : null,
                         'today_slots' => $doctor->schedules->map(fn ($slot): array => [
                             'time' => substr((string) $slot->start_time, 0, 5).'–'.substr((string) $slot->end_time, 0, 5),
                             'chamber_no' => $slot->chamber_no,
@@ -539,7 +591,7 @@ class DashboardController extends Controller
     }
 
     /** @return array<int, array<string, mixed>> */
-    private function recentVisits(bool $canViewPatients): array
+    private function recentVisits(bool $canViewPatients, bool $canViewDoctors = false, bool $canViewBilling = false): array
     {
         $query = Visit::query()
             ->latest('visit_date')
@@ -550,13 +602,25 @@ class DashboardController extends Controller
             $query->with('patient:id,name,patient_no,patient_series,patient_code');
         }
 
-        return $query->get(['id', 'patient_id', 'visit_date', 'status', 'chief_complaint', 'share_token'])
+        if ($canViewDoctors) {
+            $query->with('doctor:id,name');
+        }
+
+        if ($canViewBilling) {
+            $query->withExists(['invoice as is_billed' => fn ($q) => $q->whereNotIn('status', ['cancelled', 'waived'])]);
+        }
+
+        return $query->get(['id', 'patient_id', 'doctor_id', 'visit_date', 'status', 'chief_complaint', 'final_diagnosis', 'share_token'])
             ->map(fn (Visit $visit): array => [
                 'id' => $visit->id,
                 'visit_date' => $visit->visit_date?->toDateString(),
                 'status' => $visit->status,
                 'chief_complaint' => $visit->chief_complaint,
+                'final_diagnosis' => $visit->final_diagnosis,
+                'doctor_name' => $canViewDoctors ? $visit->doctor?->name : null,
+                'is_billed' => $canViewBilling ? (bool) ($visit->is_billed ?? false) : null,
                 'patient' => $canViewPatients && $visit->patient ? [
+                    'id' => $visit->patient->id,
                     'name' => $visit->patient->name,
                     'patient_identifier' => $visit->patient->patient_identifier,
                 ] : null,
@@ -568,6 +632,7 @@ class DashboardController extends Controller
     private function upcomingFollowUps(Carbon $today, string $windowEnd, bool $canViewPatients, bool $canViewDoctors): array
     {
         $query = Visit::query()
+            ->where('status', '!=', 'cancelled')
             ->whereNotNull('follow_up_date')
             ->whereDate('follow_up_date', '>=', $today->toDateString())
             ->whereDate('follow_up_date', '<=', $windowEnd)
@@ -592,11 +657,76 @@ class DashboardController extends Controller
                 'chief_complaint' => $visit->chief_complaint,
                 'doctor_name' => $canViewDoctors ? $visit->doctor?->name : null,
                 'patient' => $canViewPatients && $visit->patient ? [
+                    'id' => $visit->patient->id,
                     'name' => $visit->patient->name,
                     'phone' => $visit->patient->phone,
                     'patient_identifier' => $visit->patient->patient_identifier,
                 ] : null,
             ])
             ->all();
+    }
+
+    /**
+     * Aggregate top prescribed remedies and conventional pharmaceuticals over the last 30 days.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function topPrescribedMedications(bool $includeRemedies, bool $includePharmaceuticals): Collection
+    {
+        $since = now()->subDays(30);
+        $entries = collect();
+
+        if ($includeRemedies) {
+            $remedies = PrescriptionItem::with('medicine:id,name,potency')
+                ->selectRaw('medicine_id, count(*) as count')
+                ->whereNotNull('medicine_id')
+                ->where('created_at', '>=', $since)
+                ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
+                ->groupBy('medicine_id')
+                ->orderByRaw('count(*) desc')
+                ->limit(5)
+                ->get()
+                ->map(fn (PrescriptionItem $item): array => [
+                    'item_key' => 'med-'.$item->medicine_id,
+                    'item_type' => 'remedy',
+                    'medicine_id' => $item->medicine_id,
+                    'pharmaceutical_id' => null,
+                    'name' => $item->medicine?->name ?? 'Unknown remedy',
+                    'potency' => $item->medicine?->potency,
+                    'generic_name' => null,
+                    'count' => (int) $item->count,
+                ]);
+
+            $entries = $entries->concat($remedies);
+        }
+
+        if ($includePharmaceuticals) {
+            $pharmaceuticals = PrescriptionItem::with('pharmaceutical:id,brand_name,generic_name,strength')
+                ->selectRaw('pharmaceutical_id, count(*) as count')
+                ->whereNotNull('pharmaceutical_id')
+                ->where('created_at', '>=', $since)
+                ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
+                ->groupBy('pharmaceutical_id')
+                ->orderByRaw('count(*) desc')
+                ->limit(5)
+                ->get()
+                ->map(fn (PrescriptionItem $item): array => [
+                    'item_key' => 'pharma-'.$item->pharmaceutical_id,
+                    'item_type' => 'pharmaceutical',
+                    'medicine_id' => null,
+                    'pharmaceutical_id' => $item->pharmaceutical_id,
+                    'name' => $item->pharmaceutical?->brand_name ?? 'Unknown drug',
+                    'potency' => $item->pharmaceutical?->strength,
+                    'generic_name' => $item->pharmaceutical?->generic_name,
+                    'count' => (int) $item->count,
+                ]);
+
+            $entries = $entries->concat($pharmaceuticals);
+        }
+
+        return $entries
+            ->sortByDesc('count')
+            ->take(5)
+            ->values();
     }
 }
