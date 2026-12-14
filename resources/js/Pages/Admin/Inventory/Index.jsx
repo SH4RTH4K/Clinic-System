@@ -84,19 +84,36 @@ const TrashIcon = ({ className = 'w-4 h-4' }) => (
     </svg>
 );
 
-export default function Index({ batches, filters = {}, metrics = {} }) {
-    const can = usePermission();
-    const canCreate = can('inventory.create');
-    const canUpdate = can('inventory.update');
-    const canDelete = can('inventory.delete');
+function safeRoute(name, params, fallback = '#') {
+    try {
+        if (typeof route === 'function' && route().has(name)) {
+            return route(name, params);
+        }
+    } catch {
+        // Fallback when route is unavailable
+    }
 
-    const [searchTerm, setSearchTerm] = useState(filters.search || '');
-    const [selectedType, setSelectedType] = useState(filters.type || 'all');
-    const [selectedStatus, setSelectedStatus] = useState(filters.status || 'all');
-    const [selectedStockLevel, setSelectedStockLevel] = useState(filters.stock_level || 'all');
-    const [selectedExpiry, setSelectedExpiry] = useState(filters.expiry_status || 'all');
-    const [selectedSort, setSelectedSort] = useState(filters.sort || 'latest');
-    const [perPage, setPerPage] = useState(filters.per_page || '15');
+    return fallback;
+}
+
+export default function Index({ batches = { data: [] }, filters = {}, metrics = {} }) {
+    const safeBatches = (batches && typeof batches === 'object') ? batches : { data: [] };
+    const safeData = Array.isArray(safeBatches.data) ? safeBatches.data : [];
+    const safeMetrics = (metrics && typeof metrics === 'object' && !Array.isArray(metrics)) ? metrics : {};
+    const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
+
+    const can = usePermission();
+    const canCreate = typeof can === 'function' && can('inventory.create');
+    const canUpdate = typeof can === 'function' && can('inventory.update');
+    const canDelete = typeof can === 'function' && can('inventory.delete');
+
+    const [searchTerm, setSearchTerm] = useState(safeFilters?.search || '');
+    const [selectedType, setSelectedType] = useState(safeFilters?.type || 'all');
+    const [selectedStatus, setSelectedStatus] = useState(safeFilters?.status || 'all');
+    const [selectedStockLevel, setSelectedStockLevel] = useState(safeFilters?.stock_level || 'all');
+    const [selectedExpiry, setSelectedExpiry] = useState(safeFilters?.expiry_status || 'all');
+    const [selectedSort, setSelectedSort] = useState(safeFilters?.sort || 'latest');
+    const [perPage, setPerPage] = useState(safeFilters?.per_page || '15');
 
     const isFirstRender = useRef(true);
 
@@ -135,7 +152,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
         if (query.sort === 'latest') delete query.sort;
         if (query.per_page === '15') delete query.per_page;
 
-        router.get(route('admin.inventory.index'), query, {
+        router.get(safeRoute('admin.inventory.index', undefined, '/admin/inventory'), query, {
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -146,6 +163,10 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
     useEffect(() => {
         if (isFirstRender.current) {
             isFirstRender.current = false;
+            return;
+        }
+
+        if (searchTerm === (safeFilters?.search || '')) {
             return;
         }
 
@@ -203,7 +224,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
         setSelectedExpiry('all');
         setSelectedSort('latest');
         setPerPage('15');
-        router.get(route('admin.inventory.index'), {}, {
+        router.get(safeRoute('admin.inventory.index', undefined, '/admin/inventory'), {}, {
             preserveState: true,
             replace: true,
         });
@@ -228,7 +249,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
         e.preventDefault();
         if (!adjustingBatch) return;
 
-        postAdjust(route('admin.inventory.adjust', adjustingBatch.id), {
+        postAdjust(safeRoute('admin.inventory.adjust', adjustingBatch.id, `/admin/inventory/${adjustingBatch.id}/adjust`), {
             preserveScroll: true,
             onSuccess: () => closeAdjustModal(),
         });
@@ -238,21 +259,21 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
         if (!confirm(`Are you sure you want to remove ${itemName} from inventory?`)) {
             return;
         }
-        router.delete(route('admin.inventory.destroy', batchId), {
+        router.delete(safeRoute('admin.inventory.destroy', batchId, `/admin/inventory/${batchId}`), {
             preserveScroll: true,
         });
     };
 
-    const exportUrl = route('admin.inventory.export', {
+    const exportUrl = safeRoute('admin.inventory.export', {
         search: searchTerm || undefined,
         type: selectedType !== 'all' ? selectedType : undefined,
         status: selectedStatus !== 'all' ? selectedStatus : undefined,
         sort: selectedSort !== 'latest' ? selectedSort : undefined,
-    });
+    }, '/admin/inventory/export');
 
-    const exportPoUrl = route('admin.inventory.purchase_order_draft', {
+    const exportPoUrl = safeRoute('admin.inventory.purchase_order_draft', {
         type: selectedType !== 'all' ? selectedType : undefined,
-    });
+    }, '/admin/inventory/purchase-order-draft');
 
     return (
         <AuthenticatedLayout>
@@ -266,28 +287,28 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
                             <Link
-                                href={route('admin.medicines.index')}
+                                href={safeRoute('admin.medicines.index', undefined, '/admin/medicines')}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
                             >
                                 <LeafIcon className="w-3.5 h-3.5 text-teal-600" />
                                 <span>Homeo Remedies</span>
                             </Link>
                             <Link
-                                href={route('admin.pharmaceuticals.index')}
+                                href={safeRoute('admin.pharmaceuticals.index', undefined, '/admin/pharmaceuticals')}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
                             >
                                 <PillIcon className="w-3.5 h-3.5 text-blue-600" />
                                 <span>Pharmaceuticals</span>
                             </Link>
                             <Link
-                                href={route('admin.manufacturers.index')}
+                                href={safeRoute('admin.manufacturers.index', undefined, '/admin/manufacturers')}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
                             >
                                 <FactoryIcon className="w-3.5 h-3.5 text-purple-600" />
                                 <span>Manufacturers</span>
                             </Link>
                             <Link
-                                href={route('admin.inventory.transactions')}
+                                href={safeRoute('admin.inventory.transactions', undefined, '/admin/inventory/transactions')}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
                             >
                                 <LedgerIcon className="w-3.5 h-3.5 text-indigo-600" />
@@ -314,7 +335,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             </a>
                             {canCreate && (
                                 <Link
-                                    href={route('admin.inventory.create')}
+                                    href={safeRoute('admin.inventory.create', undefined, '/admin/inventory/create')}
                                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-primary-700"
                                 >
                                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -335,9 +356,9 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             <PackageIcon className="w-3.5 h-3.5 text-sky-600" />
                             <span>Active Batches</span>
                         </div>
-                        <div className="text-2xl font-bold text-gray-900 mt-1">{metrics.total_batches || 0}</div>
+                        <div className="text-2xl font-bold text-gray-900 mt-1">{safeMetrics.total_batches || 0}</div>
                         <div className="text-[11px] text-gray-500 mt-0.5">
-                            {metrics.remedy_batches || 0} Homeo · {metrics.pharmaceutical_batches || 0} Pharma
+                            {safeMetrics.remedy_batches || 0} Homeo · {safeMetrics.pharmaceutical_batches || 0} Pharma
                         </div>
                     </div>
 
@@ -348,10 +369,10 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             <span>Stock Valuation</span>
                         </div>
                         <div className="text-2xl font-bold text-emerald-800 mt-1">
-                            ৳{Number(metrics.total_selling_value || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            ৳{Number(safeMetrics.total_selling_value || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                         </div>
                         <div className="text-[11px] text-emerald-600 mt-0.5">
-                            ক্রয়মূল্য: ৳{Number(metrics.total_purchase_value || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            ক্রয়মূল্য: ৳{Number(safeMetrics.total_purchase_value || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                         </div>
                     </div>
 
@@ -361,7 +382,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             <AlertTriangleIcon className="w-3.5 h-3.5 text-amber-600" />
                             <span>Low Stock Items</span>
                         </div>
-                        <div className="text-2xl font-bold text-amber-800 mt-1">{metrics.low_stock_count || 0}</div>
+                        <div className="text-2xl font-bold text-amber-800 mt-1">{safeMetrics.low_stock_count || 0}</div>
                         <div className="text-[11px] text-amber-600 mt-0.5">পুনঃঅর্ডার লেভেলে বা নিচে</div>
                     </div>
 
@@ -371,7 +392,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             <ClockIcon className="w-3.5 h-3.5 text-orange-600" />
                             <span>Near Expiry (≤30d)</span>
                         </div>
-                        <div className="text-2xl font-bold text-orange-800 mt-1">{metrics.expiring_count || 0}</div>
+                        <div className="text-2xl font-bold text-orange-800 mt-1">{safeMetrics.expiring_count || 0}</div>
                         <div className="text-[11px] text-orange-600 mt-0.5">অগ্রাধিকার বিক্রয় প্রয়োজন (FEFO)</div>
                     </div>
 
@@ -381,7 +402,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                             <AlertOctagonIcon className="w-3.5 h-3.5 text-rose-600" />
                             <span>Expired Batches</span>
                         </div>
-                        <div className="text-2xl font-bold text-rose-800 mt-1">{metrics.expired_count || 0}</div>
+                        <div className="text-2xl font-bold text-rose-800 mt-1">{safeMetrics.expired_count || 0}</div>
                         <div className="text-[11px] text-rose-600 mt-0.5">বিতরণ নিষিদ্ধ / অপসারন প্রয়োজন</div>
                     </div>
                 </section>
@@ -494,7 +515,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                                 }`}
                             >
-                                All Batches ({metrics.total_batches || 0})
+                                All Batches ({safeMetrics.total_batches || 0})
                             </button>
                             <button
                                 type="button"
@@ -506,7 +527,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 }`}
                             >
                                 <LeafIcon className={`w-3.5 h-3.5 ${selectedType === 'remedy' ? 'text-white' : 'text-teal-600'}`} />
-                                <span>Homeopathic Remedies ({metrics.remedy_batches || 0})</span>
+                                <span>Homeopathic Remedies ({safeMetrics.remedy_batches || 0})</span>
                             </button>
                             <button
                                 type="button"
@@ -518,7 +539,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 }`}
                             >
                                 <PillIcon className={`w-3.5 h-3.5 ${selectedType === 'pharmaceutical' ? 'text-white' : 'text-blue-600'}`} />
-                                <span>Conventional Pharma ({metrics.pharmaceutical_batches || 0})</span>
+                                <span>Conventional Pharma ({safeMetrics.pharmaceutical_batches || 0})</span>
                             </button>
                             <button
                                 type="button"
@@ -530,7 +551,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 }`}
                             >
                                 <ClockIcon className={`w-3.5 h-3.5 ${selectedExpiry === 'near_expiry' ? 'text-white' : 'text-orange-600'}`} />
-                                <span>Near Expiry ({metrics.expiring_count || 0})</span>
+                                <span>Near Expiry ({safeMetrics.expiring_count || 0})</span>
                             </button>
                             <button
                                 type="button"
@@ -542,7 +563,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 }`}
                             >
                                 <AlertTriangleIcon className={`w-3.5 h-3.5 ${selectedStockLevel === 'low_stock' ? 'text-white' : 'text-amber-600'}`} />
-                                <span>Low Stock ({metrics.low_stock_count || 0})</span>
+                                <span>Low Stock ({safeMetrics.low_stock_count || 0})</span>
                             </button>
                             <button
                                 type="button"
@@ -554,7 +575,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 }`}
                             >
                                 <AlertOctagonIcon className={`w-3.5 h-3.5 ${selectedExpiry === 'expired' ? 'text-white' : 'text-rose-600'}`} />
-                                <span>Expired ({metrics.expired_count || 0})</span>
+                                <span>Expired ({safeMetrics.expired_count || 0})</span>
                             </button>
                         </div>
                     </div>
@@ -577,8 +598,8 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {batches.data && batches.data.length > 0 ? (
-                                    batches.data.map((b) => {
+                                {safeData.length > 0 ? (
+                                    safeData.map((b) => {
                                         const isLow = b.is_low_stock;
                                         const isExp = b.is_expired;
                                         const isSoon = b.is_expiring_soon;
@@ -706,7 +727,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                                     )}
                                                     {canUpdate && (
                                                         <Link
-                                                            href={route('admin.inventory.edit', b.id)}
+                                                            href={safeRoute('admin.inventory.edit', b.id, `/admin/inventory/${b.id}/edit`)}
                                                             className="inline-flex items-center px-2.5 py-1 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition shadow-2xs"
                                                         >
                                                             Edit
@@ -740,8 +761,8 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
 
                 {/* Mobile Touch Cards (< 768px) */}
                 <div className="md:hidden space-y-3">
-                    {batches.data && batches.data.length > 0 ? (
-                        batches.data.map((b) => {
+                    {safeData.length > 0 ? (
+                        safeData.map((b) => {
                             const isLow = b.is_low_stock;
                             const isExp = b.is_expired;
                             const isSoon = b.is_expiring_soon;
@@ -816,7 +837,7 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                                         )}
                                         {canUpdate && (
                                             <Link
-                                                href={route('admin.inventory.edit', b.id)}
+                                                href={safeRoute('admin.inventory.edit', b.id, `/admin/inventory/${b.id}/edit`)}
                                                 className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-lg bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold hover:bg-gray-100 transition"
                                             >
                                                 Edit Batch
@@ -848,8 +869,8 @@ export default function Index({ batches, filters = {}, metrics = {} }) {
                 </div>
 
                 {/* Pagination */}
-                {batches.links && (
-                    <Pagination links={batches.links} />
+                {safeBatches.links && (
+                    <Pagination links={safeBatches.links} />
                 )}
             </div>
 

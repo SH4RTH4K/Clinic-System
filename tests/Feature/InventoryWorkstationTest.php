@@ -64,6 +64,8 @@ class InventoryWorkstationTest extends TestCase
                 ->component('Admin/Inventory/Index')
                 ->has('batches.data', 1)
                 ->has('filters')
+                ->where('filters.sort', null)
+                ->where('filters.search', null)
                 ->has('metrics')
             );
     }

@@ -100,7 +100,15 @@ class InventoryController extends Controller
 
         return Inertia::render('Admin/Inventory/Index', [
             'batches' => $batches,
-            'filters' => $request->only(['type', 'status', 'stock_level', 'expiry_status', 'search', 'sort', 'per_page']),
+            'filters' => [
+                'type' => $request->input('type'),
+                'status' => $request->input('status'),
+                'stock_level' => $request->input('stock_level'),
+                'expiry_status' => $request->input('expiry_status'),
+                'search' => $request->input('search'),
+                'sort' => $request->input('sort'),
+                'per_page' => $request->input('per_page'),
+            ],
             'metrics' => $metrics,
         ]);
     }
@@ -177,7 +185,10 @@ class InventoryController extends Controller
 
         return Inertia::render('Admin/Inventory/Transactions', [
             'transactions' => $query->paginate(20)->withQueryString(),
-            'filters' => $request->only(['type']),
+            'filters' => [
+                'type' => $request->input('type'),
+                'batch_id' => $request->input('batch_id'),
+            ],
         ]);
     }
 

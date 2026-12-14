@@ -4,16 +4,32 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import Pagination from '@/Components/Pagination';
 
-export default function Transactions({ transactions, filters = {} }) {
-    const [selectedType, setSelectedType] = useState(filters.type || 'all');
+function safeRoute(name, params, fallback = '#') {
+    try {
+        if (typeof route === 'function' && route().has(name)) {
+            return route(name, params);
+        }
+    } catch {
+        // Fallback when route is unavailable
+    }
+
+    return fallback;
+}
+
+export default function Transactions({ transactions = { data: [] }, filters = {} }) {
+    const safeTransactions = (transactions && typeof transactions === 'object') ? transactions : { data: [] };
+    const safeData = Array.isArray(safeTransactions.data) ? safeTransactions.data : [];
+    const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
+
+    const [selectedType, setSelectedType] = useState(safeFilters?.type || 'all');
 
     const handleTypeChange = (type) => {
         setSelectedType(type);
         router.get(
-            route('admin.inventory.transactions'),
+            safeRoute('admin.inventory.transactions', undefined, '/admin/inventory/transactions'),
             {
                 type: type !== 'all' ? type : undefined,
-                batch_id: filters.batch_id || undefined,
+                batch_id: safeFilters?.batch_id || undefined,
             },
             { preserveState: true, replace: true }
         );
@@ -46,7 +62,7 @@ export default function Transactions({ transactions, filters = {} }) {
                     subtitle="Immutable chronological ledger of all medication purchases, prescription dispensations, inventory adjustments, returns, and write-offs."
                     actions={
                         <Link
-                            href={route('admin.inventory.index')}
+                            href={safeRoute('admin.inventory.index', undefined, '/admin/inventory')}
                             className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg shadow-xs transition"
                         >
                             Back to Inventory
@@ -89,8 +105,8 @@ export default function Transactions({ transactions, filters = {} }) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60">
-                                {transactions.data && transactions.data.length > 0 ? (
-                                    transactions.data.map((tx) => {
+                                {safeData.length > 0 ? (
+                                    safeData.map((tx) => {
                                         const batch = tx.batch;
                                         const qty = Number(tx.quantity);
                                         const isNegative = qty < 0;
@@ -122,7 +138,7 @@ export default function Transactions({ transactions, filters = {} }) {
                                                 <td className="p-3.5">
                                                     {tx.visit ? (
                                                         <Link
-                                                            href={route('admin.visits.show', tx.visit.id)}
+                                                            href={safeRoute('admin.visits.show', tx.visit.id, `/admin/visits/${tx.visit.id}`)}
                                                             className="text-teal-600 hover:text-teal-700 font-mono font-medium"
                                                         >
                                                             Visit #{tx.visit.id} ({tx.visit.patient?.name || 'Patient'})
@@ -154,9 +170,9 @@ export default function Transactions({ transactions, filters = {} }) {
                     </div>
 
                     {/* Pagination */}
-                    {transactions.links && (
+                    {safeTransactions.links && (
                         <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-                            <Pagination links={transactions.links} />
+                            <Pagination links={safeTransactions.links} />
                         </div>
                     )}
                 </div>
