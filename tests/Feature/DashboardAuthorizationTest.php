@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AppointmentRequest;
 use App\Models\Doctor;
+use App\Models\Invoice;
 use App\Models\Medicine;
 use App\Models\Patient;
+use App\Models\PatientQueueToken;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,9 +141,56 @@ class DashboardAuthorizationTest extends TestCase
                 ->where('access.appointments', false)
                 ->missing('recent_visits')
                 ->missing('recent_requests')
+                ->missing('recent_patients')
+                ->missing('recent_invoices')
+                ->missing('live_queue')
+                ->missing('upcoming_follow_ups')
+                ->missing('doctors_roster')
                 ->missing('appointment_status')
                 ->missing('weekly_visits')
                 ->missing('top_medicines'));
+    }
+
+    public function test_queue_and_billing_hide_unmasked_patient_identities_without_patient_permission(): void
+    {
+        $patient = Patient::factory()->create(['name' => 'Confidential Patient']);
+        $doctor = Doctor::create(['name' => 'Dr. Test', 'is_active' => true]);
+
+        PatientQueueToken::factory()->create([
+            'patient_id' => $patient->id,
+            'patient_name' => 'Confidential Patient',
+            'doctor_id' => $doctor->id,
+            'status' => 'waiting',
+            'token_date' => now()->toDateString(),
+        ]);
+
+        Invoice::create([
+            'invoice_number' => 'INV-PRIV-001',
+            'patient_id' => $patient->id,
+            'subtotal' => 200,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => 200,
+            'paid_amount' => 200,
+            'due_amount' => 0,
+            'status' => 'paid',
+            'invoice_date' => now()->toDateString(),
+        ]);
+
+        $staff = $this->userWithPermissions('Front Desk Limited', ['queue.view', 'billing.view']);
+
+        $this->actingAs($staff)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.patients', false)
+                ->where('access.queue', true)
+                ->where('access.billing', true)
+                ->where('live_queue.0.patient_id', null)
+                ->where('live_queue.0.patient_name', fn ($val) => $val !== 'Confidential Patient')
+                ->where('recent_invoices.0.patient_name', null)
+                ->missing('recent_patients')
+            );
     }
 
     /** @param array<int, string> $permissions */

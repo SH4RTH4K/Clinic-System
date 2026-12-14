@@ -136,10 +136,59 @@ class ExecutiveDashboardTest extends TestCase
                 ->where('access.visits', true)
                 ->where('metrics.waiting_queue_count', 1)
                 ->where('metrics.today_revenue', fn ($val) => (float) $val === 500.0)
+                ->where('metrics.month_revenue', fn ($val) => (float) $val === 500.0)
+                ->where('metrics.total_due_amount', fn ($val) => (float) $val === 400.0)
                 ->where('metrics.due_invoices_count', 1)
                 ->where('metrics.todays_visits', 1)
+                ->where('metrics.total_visits', 1)
                 ->where('metrics.pending_requests', 1)
                 ->where('metrics.total_patients', 1)
+                ->where('metrics.new_patients_today', 1)
+                ->has('clinic_status.today_label')
+                ->has('recent_patients', 1)
+                ->has('live_queue', 1)
+                ->has('weekly_revenue', 7)
+                ->has('recent_invoices', 1)
+            );
+    }
+
+    public function test_dashboard_includes_follow_ups_doctors_roster_and_catalog_counts_when_permitted(): void
+    {
+        $user = $this->createExecutiveUser([
+            'clinical_records.view',
+            'visits.view',
+            'patients.view',
+            'doctors.view',
+            'medicines.view',
+        ]);
+
+        $doctor = Doctor::create([
+            'name' => 'Dr. Nasrin',
+            'specialization' => 'Classical Homeopathy',
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create(['name' => 'Kamal Hasan', 'gender' => 'male']);
+
+        Visit::factory()->for($patient)->create([
+            'doctor_id' => $doctor->id,
+            'visit_date' => Carbon::today()->subDays(2)->toDateString(),
+            'follow_up_date' => Carbon::today()->toDateString(),
+            'chief_complaint' => 'Follow-up allergy check',
+            'status' => 'finalized',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.follow_ups_due_today', 1)
+                ->where('metrics.upcoming_follow_ups_count', 1)
+                ->where('metrics.active_doctors', 1)
+                ->where('patient_demographics.male', 1)
+                ->where('doctors_roster.0.name', 'Dr. Nasrin')
+                ->where('upcoming_follow_ups.0.is_today', true)
+                ->where('upcoming_follow_ups.0.patient.name', 'Kamal Hasan')
             );
     }
 
