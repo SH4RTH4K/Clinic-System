@@ -7,6 +7,7 @@ use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\PatientVital;
+use App\Models\Pharmaceutical;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +28,7 @@ class ClinicalVitalsAndCaseTakingTest extends TestCase
             'visits.create',
             'visits.update',
             'visits.finalize',
+            'visits.amend',
             'visits.export',
             'clinical_records.view',
             'doctors.view',
@@ -245,5 +247,130 @@ class ClinicalVitalsAndCaseTakingTest extends TestCase
             ->component('Admin/Patients/Show')
             ->has('patient.vitals_history', 2)
         );
+    }
+
+    public function test_visit_supports_multi_select_mind_and_modalities_in_allopathy_and_amendment(): void
+    {
+        ClinicSetting::query()->updateOrCreate(
+            ['id' => 1],
+            [
+                'clinic_name_en' => 'RemediQ General Practice',
+                'doctor_name' => 'Dr. Rahim MBBS',
+                'doctor_credentials' => 'MBBS, FCPS',
+                'phone' => '+8801700000001',
+                'address' => 'Dhaka, Bangladesh',
+                'practice_type' => 'general_practice',
+            ]
+        );
+
+        $doctorUser = User::factory()->create(['is_active' => true]);
+        $doctorUser->assignRole('Doctor');
+
+        Doctor::create([
+            'user_id' => $doctorUser->id,
+            'name' => 'Dr. Rahim MBBS',
+            'degrees' => 'MBBS, FCPS',
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create();
+        $drug = Pharmaceutical::create([
+            'brand_name' => 'Seclo',
+            'generic_name' => 'Omeprazole',
+            'dosage_form' => 'Capsule',
+            'strength' => '20mg',
+            'is_active' => true,
+        ]);
+
+        $payload = [
+            'patient_id' => $patient->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Epigastric burning and acid reflux after fasting',
+            'provisional_diagnosis' => 'GERD / Acid Peptic Disease',
+            'final_diagnosis' => 'Gastroesophageal Reflux Disease (GERD)',
+            'physical_generals' => [
+                'mind_disposition' => [
+                    'Alert & Oriented (স্বাভাবিক ও সচেতন)',
+                    'Anxious / Worried (মানসিক উদ্বেগ)',
+                ],
+                'modalities_aggravation' => [
+                    'Empty Stomach / Fasting (খালি পেটে)',
+                    'Spicy / Fatty / Oily Food (ঝাল-তেল খাবার)',
+                    'Lying Flat / Supine (চিত হয়ে শুলে)',
+                ],
+                'modalities_amelioration' => [
+                    'Antacids / PPI (গ্যাস্ট্রিকের ওষুধে)',
+                    'Sitting Upright / Propped Up (বসে থাকলে/বালিশ উঁচু করে)',
+                ],
+            ],
+            'prescription_items' => [
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $drug->id,
+                    'brand_name' => 'Seclo',
+                    'generic_name' => 'Omeprazole',
+                    'strength' => '20mg',
+                    'dosage_form' => 'Capsule',
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'before',
+                    'dose_qty' => 1,
+                    'dose_unit' => 'capsule',
+                    'duration_days' => 14,
+                ],
+            ],
+        ];
+
+        $this->actingAs($doctorUser)
+            ->post(route('admin.visits.finalize'), $payload)
+            ->assertRedirect();
+
+        $visit = Visit::where('patient_id', $patient->id)->firstOrFail();
+
+        $this->assertSame('finalized', $visit->status);
+        $this->assertIsArray($visit->physical_generals['mind_disposition']);
+        $this->assertContains('Anxious / Worried (মানসিক উদ্বেগ)', $visit->physical_generals['mind_disposition']);
+        $this->assertContains('Empty Stomach / Fasting (খালি পেটে)', $visit->physical_generals['modalities_aggravation']);
+        $this->assertContains('Antacids / PPI (গ্যাস্ট্রিকের ওষুধে)', $visit->physical_generals['modalities_amelioration']);
+
+        // Show & PDF must handle arrays cleanly in general_practice mode
+        $this->actingAs($doctorUser)
+            ->get(route('admin.visits.show', $visit))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Visits/Show')
+                ->where('practiceType', 'general_practice')
+            );
+
+        $pdfResponse = $this->actingAs($doctorUser)->get(route('admin.visits.pdf', $visit));
+        $pdfResponse->assertOk();
+        $this->assertSame('application/pdf', $pdfResponse->headers->get('Content-Type'));
+
+        // Public digital prescription must load cleanly
+        $this->get(route('rx.show', $visit->share_token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Public/DigitalPrescription'));
+
+        // Amendment with array physical_generals must not throw Array to string conversion
+        $amendPayload = [
+            ...$payload,
+            'status' => 'finalized',
+            'amendment_reason' => 'Added post-meal nocturnal relief factor noted during counseling.',
+            'physical_generals' => [
+                ...$payload['physical_generals'],
+                'modalities_amelioration' => [
+                    ...$payload['physical_generals']['modalities_amelioration'],
+                    'After Taking Food (খাবার গ্রহণের পর)',
+                ],
+            ],
+        ];
+
+        $this->actingAs($doctorUser)
+            ->put(route('admin.visits.update', $visit), $amendPayload)
+            ->assertRedirect(route('admin.visits.show', $visit));
+
+        $visit->refresh();
+        $this->assertContains('After Taking Food (খাবার গ্রহণের পর)', $visit->physical_generals['modalities_amelioration']);
+        $this->assertSame(1, $visit->amendments()->count());
+        $this->assertContains('physical_generals', $visit->amendments()->first()->changed_fields);
     }
 }

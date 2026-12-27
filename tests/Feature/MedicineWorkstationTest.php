@@ -287,8 +287,9 @@ class MedicineWorkstationTest extends TestCase
         ]);
 
         $this->assertGreaterThanOrEqual(340, Medicine::count());
-        $this->assertGreaterThanOrEqual(75, Symptom::count());
-        $this->assertGreaterThanOrEqual(200, SymptomMedicineMap::count());
+        $this->assertGreaterThanOrEqual(135, Symptom::count());
+        $this->assertGreaterThanOrEqual(18, Symptom::distinct('category')->count('category'));
+        $this->assertGreaterThanOrEqual(400, SymptomMedicineMap::count());
 
         Permission::findOrCreate('symptom_medicine_map.create', 'web');
         Permission::findOrCreate('clinical_records.view', 'web');
@@ -304,11 +305,17 @@ class MedicineWorkstationTest extends TestCase
             ->get(route('admin.symptom_medicine_map.create'))
             ->assertOk();
 
-        $symptom = Symptom::query()->whereHas('symptomMedicineMaps', fn ($q) => $q->where('is_approved', true))->firstOrFail();
+        $symptomIds = Symptom::query()
+            ->whereHas('symptomMedicineMaps', fn ($q) => $q->where('is_approved', true))
+            ->limit(15)
+            ->pluck('id')
+            ->all();
+
+        $this->assertCount(15, $symptomIds);
 
         $this->actingAs($doctor)
             ->getJson(route('admin.visits.suggestions', [
-                'symptoms' => [$symptom->id],
+                'symptoms' => $symptomIds,
             ]))
             ->assertOk()
             ->assertJsonStructure([
@@ -317,6 +324,7 @@ class MedicineWorkstationTest extends TestCase
                     'medicine_name',
                     'abbreviation',
                     'kingdom',
+                    'miasm',
                     'thermal_state',
                     'cumulative_grade',
                     'matched_symptoms',

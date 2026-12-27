@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitLabInvestigation;
 use App\Services\BillingService;
+use Database\Seeders\LabInvestigationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -300,5 +301,24 @@ class LabInvestigationManagementTest extends TestCase
             ]);
 
         $response->assertForbidden();
+    }
+
+    public function test_lab_investigation_seeder_populates_comprehensive_panels_and_fees(): void
+    {
+        $this->seed(LabInvestigationSeeder::class);
+
+        $this->assertGreaterThanOrEqual(55, LabInvestigation::count());
+        foreach (['hematology', 'biochemistry', 'microbiology', 'radiology', 'ultrasound', 'other'] as $cat) {
+            $this->assertGreaterThanOrEqual(5, LabInvestigation::where('category', $cat)->count());
+        }
+
+        $this->assertDatabaseHas('lab_investigations', [
+            'code' => 'FT3/FT4',
+            'category' => 'biochemistry',
+        ]);
+        $this->assertDatabaseHas('lab_investigations', [
+            'code' => 'Echo-2D',
+            'category' => 'other',
+        ]);
     }
 }
