@@ -195,7 +195,7 @@ CREATE TABLE `visits` (
   `final_diagnosis` varchar(255) NULL,
   `past_history` text NULL,
   `family_history` text NULL,
-  `physical_generals` json NULL, -- Stores thermal_state, thirst, food_cravings[], food_aversions[], tongue, sweat, sleep_dreams, mind_disposition (string[]|string), modalities_aggravation (string[]|string), modalities_amelioration (string[]|string)
+  `physical_generals` json NULL, -- Stores thermal_state (6 allowed constitutional keys), thirst (string[]|string), food_cravings[], food_aversions[], tongue (string[]|string), sweat (string[]|string), sleep_dreams (string[]|string), mind_disposition (string[]|string), modalities_aggravation (string[]|string), modalities_amelioration (string[]|string)
   `status` enum('draft', 'finalized', 'cancelled') NOT NULL DEFAULT 'draft',
   `finalized_at` timestamp NULL,
   `finalized_by` bigint unsigned NULL,

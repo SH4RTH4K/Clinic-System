@@ -100,8 +100,9 @@ flowchart TD
     
     %% Homeopathy Path
     CheckMode -- Homeopathy Mode --> HomeoWorkbench[Homeopathic Consultation]
-    HomeoWorkbench --> CollectGenerals[Multi-Select Mind, Modalities & Thermal State]
-    HomeoWorkbench --> SelectRubrics[Select up to 20 Rubrics across 18 Kent Chapters]
+    HomeoWorkbench --> CollectHomeoStep2[Chief Complaints, General Exam & Vitals Baseline/Pulse Presets]
+    CollectHomeoStep2 --> CollectGenerals[Multi-Select 10 Physical Generals, Sleep, Mind & Modalities]
+    CollectGenerals --> SelectRubrics[Select up to 20 Rubrics across 18 Kent Chapters]
     SelectRubrics --> AutoRepertorize["RADAR Matrix (Top 15 Remedies, Kingdom/Thermal Filters, Grades 4→1)"]
     AutoRepertorize --> InspectKeynotes[Inspect Remedy Keynotes & Relationships]
     InspectKeynotes --> PrescribeRemedy[Add Remedies, Potency 30C/200C/LM, Dosage]
@@ -110,7 +111,7 @@ flowchart TD
 
     %% General Practice / Allopathy Path
     CheckMode -- General Practice Mode --> AllopathWorkbench[General Medicine Consultation]
-    AllopathWorkbench --> RecordVitals[Record Vitals + Multi-Select Mood, Trigger & Relief Factors]
+    AllopathWorkbench --> RecordVitals[Select Chief Complaints, Systemic Exam, Vitals + Sleep/Mood/Triggers]
     RecordVitals --> RecordDiagnosis[Enter Clinical Diagnosis ICD/Free Text]
     RecordDiagnosis --> PrescribePharma[Prescribe Generic/Brand Drug + Strength + Form]
     PrescribePharma --> OrderLabs[Search & Link Diagnostic Lab Tests to Billing]

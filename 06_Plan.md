@@ -1052,6 +1052,26 @@
   - Responsive `grid-cols-1 sm:grid-cols-3` Thermal State cards in `PhysicalGeneralsCard.jsx`, mobile-clean lab investigation rows, and full doc sync (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `05_Schema.md`, `06_Plan.md`).
   - Verified with expanded PHPUnit tests (`ClinicalVitalsAndCaseTakingTest`, `MedicineWorkstationTest`, `LabInvestigationManagementTest`, `DualPracticeModeTest`), Laravel Pint, and `npm run build`.
 
+### Phase 67: Comprehensive Multi-Select Physical Generals & Sleep Presets (`[x] COMPLETED`)
+- [x] **Task 67.1**: Expanded All 10 Case-Taking Option Sets & Multi-Select Controls (`PhysicalGeneralsCard.jsx`, `Visits/Create.jsx`, `Visits/Edit.jsx`)
+  - Expanded `THERMAL_STATE_OPTIONS` from 3 to `6` classical states (`chilly`, `hot`, `ambithermal`, `chilly_open_air`, `hot_head_cold_feet`, `variable_normal`).
+  - Upgraded **Thirst**, **Tongue**, **Perspiration / Sweat**, and **Sleep & Dreams** (`ঘুম ও স্বপ্ন`) from single `<select>` / text inputs to uniform `<MultiSelectTagField>` controls (quick-add dropdown, `+ Add` custom entry, and expandable mobile-scrollable chip trays), added custom dropdown + entry to **Food Cravings** & **Food Aversions**, and expanded bilingual preset coverage across all 10 fields (including Allopathy **Sleep Pattern & Quality** presets in General Practice & Dual modes).
+- [x] **Task 67.2**: Validation & Cross-Surface Rendering Sync (`Visit.php`, `StoreVisitRequest.php`, `UpdateVisitRequest.php`, `Show.jsx`, `DigitalPrescription.jsx`, `prescription.blade.php`)
+  - Centralized allowed thermal states (`Visit::allowedThermalStates()`, `Visit::formatThermalStateLabel()`) across FormRequests and Dompdf PDF rendering, and applied `Visit::stringOrTagArrayRule()` to `thirst`, `tongue`, `sweat`, and `sleep_dreams` with full backward compatibility for legacy single strings.
+  - Refactored `Visits/Show.jsx` clinical modifier rows into a table-driven multi-select renderer and added Sleep, Tongue, and Sweat rendering to `DigitalPrescription.jsx` and `prescription.blade.php`.
+- [x] **Task 67.3**: Verification & Workflow Sync
+  - Expanded `ClinicalVitalsAndCaseTakingTest.php`, synced canonical documentation (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `05_Schema.md`, `06_Plan.md`), ran Pint (`pint.bat --dirty`), built Vite bundle (`npm run build`), and passed PHPUnit suites.
+
+### Phase 68: Selectable Chief Complaints, Systemic Examination & Universal Vitals (`[x] COMPLETED`)
+- [x] **Task 68.1**: Shared Step 2 Assessment Component & Phrase Multi-Select (`ClinicalTextMultiSelector.jsx`, `ClinicalAssessmentSection.jsx`, `Visits/Create.jsx`, `Visits/Edit.jsx`)
+  - Extracted shared `ClinicalAssessmentSection.jsx` replacing duplicated Step 2 blocks across `Create.jsx` and `Edit.jsx`, restoring diagnosis autocomplete and read-only medical history context on Edit, and switching responsive grid from `lg:grid-cols-3` to `xl:grid-cols-3`.
+  - Added practice-adaptive quick-select dropdown + toggle chips and duration pills (`Today`, `2-3 Days`, `1 Week`, `2-4 Weeks`, `Chronic`) for **Chief Complaints (`chief_complaint`)** and General & Systemic Exam presets for **Examination & Physical Findings (`bp_symptoms_notes`)**.
+- [x] **Task 68.2**: Universal Vitals Baseline Presets, Pulse/Observation Selectors & Complete Output Parity (`VitalsTrackerCard.jsx`, `Show.jsx`, `DigitalPrescription.jsx`, `prescription.blade.php`)
+  - Upgraded `VitalsTrackerCard.jsx` with `1-Click Fill Normal Baseline`, BP & Temperature quick-tap presets, practice-adaptive `ClinicalTextMultiSelector` for `vitals.notes`, concise mobile BP placeholders, and inline `errors['vitals.*']` rendering.
+  - Added `respiratory_rate`, `blood_sugar_fbs`, `spo2`, and `vitals.notes` display parity across `Visits/Show.jsx`, `Public/DigitalPrescription.jsx`, and `prescription.blade.php`.
+- [x] **Task 68.3**: Verification & Workflow Sync
+  - Expanded `ClinicalVitalsAndCaseTakingTest.php`, synced canonical workflow docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `06_Plan.md`), ran Pint, built Vite assets, and passed PHPUnit feature suites.
+
 
 
 
