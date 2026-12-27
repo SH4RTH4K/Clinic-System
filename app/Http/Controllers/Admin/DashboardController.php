@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\LabInvestigation;
 use App\Models\Medicine;
 use App\Models\Patient;
+use App\Models\PatientNotification;
 use App\Models\PatientQueueToken;
 use App\Models\Payment;
 use App\Models\Pharmaceutical;
@@ -38,6 +39,7 @@ class DashboardController extends Controller
             'clinical_records' => $canViewClinicalRecords,
             'visits' => $canViewClinicalRecords && $this->canView($user, 'visits.view'),
             'visits_create' => $canViewClinicalRecords && $user->can('visits.create'),
+            'visits_update' => $canViewClinicalRecords && ($user->can('visits.update') || $user->can('visits.amend')),
             'appointments' => $this->canView($user, 'appointments.view'),
             'appointments_create' => $this->canView($user, 'appointments.create'),
             'appointments_update' => $this->canView($user, 'appointments.update'),
@@ -54,7 +56,10 @@ class DashboardController extends Controller
             'billing_create' => $this->canView($user, 'billing.create'),
             'reports' => $this->canView($user, 'reports.view'),
             'reports_access' => $canViewClinicalRecords && $this->canView($user, 'patients.view') && $this->canView($user, 'visits.view') && $user->can('reports.view'),
-            'inventory' => $this->canView($user, 'inventory.view'),
+            'inventory' => $user->can('inventory.view'),
+            'inventory_create' => $user->can('inventory.create'),
+            'communications' => $this->canView($user, 'communications.view'),
+            'communications_send' => $this->canView($user, 'communications.send'),
             'clinic_settings' => $user->hasRole('Super Admin') && $user->can('clinic_settings.view'),
         ];
         $access['top_medicines'] = $access['visits'] && ($access['medicines'] || $access['pharmaceuticals']);
@@ -467,6 +472,13 @@ class DashboardController extends Controller
 
         if ($access['lab_investigations']) {
             $props['metrics']['total_lab_investigations'] = $this->safeQuery(fn () => LabInvestigation::where('is_active', true)->count(), 0);
+        }
+
+        if ($access['communications']) {
+            $props['metrics']['failed_notifications_count'] = $this->safeQuery(
+                fn () => PatientNotification::failed()->whereDate('created_at', $today)->count(),
+                0
+            );
         }
 
         if ($access['inventory']) {

@@ -2,6 +2,12 @@
 
 namespace App\Services;
 
+use Database\Seeders\LabInvestigationSeeder;
+use Database\Seeders\ManufacturerSeeder;
+use Database\Seeders\MedicineSeeder;
+use Database\Seeders\PharmaceuticalSeeder;
+use Database\Seeders\SymptomMedicineMapSeeder;
+use Database\Seeders\SymptomSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -145,6 +151,58 @@ class DatabaseMigrationService
             ];
         } catch (Throwable $exception) {
             Log::error('In-app database migration failed.', ['error' => $exception->getMessage()]);
+
+            return [
+                'success' => false,
+                'output' => $exception->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Run all pending database migrations and idempotently sync RADAR 10 homeopathic catalog seeders.
+     *
+     * @return array{success: bool, output: string}
+     */
+    public function syncDatabaseAndRadarCatalog(): array
+    {
+        $migrationResult = $this->migrate();
+        if (! $migrationResult['success']) {
+            return $migrationResult;
+        }
+
+        $logs = [$migrationResult['output']];
+
+        try {
+            foreach ([
+                ManufacturerSeeder::class => 'Manufacturers',
+                ManufacturerSeeder::class => 'Manufacturers',
+                MedicineSeeder::class => 'RADAR Remedies',
+                PharmaceuticalSeeder::class => 'Allopathic Pharmaceuticals',
+                LabInvestigationSeeder::class => 'Diagnostic Lab Tests',
+                PharmaceuticalSeeder::class => 'Allopathic Pharmaceuticals',
+                LabInvestigationSeeder::class => 'Diagnostic Lab Tests',
+                SymptomSeeder::class => 'Kent/Synthesis Rubrics',
+                SymptomMedicineMapSeeder::class => 'Repertory Mappings',
+            ] as $seederClass => $label) {
+                $code = Artisan::call('db:seed', ['--class' => $seederClass, '--force' => true]);
+                $output = trim(Artisan::output());
+                $logs[] = "{$label}: ".($code === 0 ? ($output ?: 'Synced') : 'Failed');
+
+                if ($code !== 0) {
+                    return [
+                        'success' => false,
+                        'output' => implode("\n", $logs),
+                    ];
+                }
+            }
+
+            return [
+                'success' => true,
+                'output' => implode(' | ', array_filter($logs)),
+            ];
+        } catch (Throwable $exception) {
+            Log::error('RADAR catalog seed sync failed.', ['error' => $exception->getMessage()]);
 
             return [
                 'success' => false,

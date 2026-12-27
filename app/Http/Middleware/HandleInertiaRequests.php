@@ -4,7 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Models\ClinicSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
+use Throwable;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -44,6 +47,27 @@ class HandleInertiaRequests extends Middleware
                 'permissions' => $request->user() ? $request->user()->getAllPermissions()->pluck('name')->values()->all() : [],
                 'roles' => $request->user() ? $request->user()->getRoleNames()->values()->all() : [],
             ],
+            'systemAlerts' => function () use ($request): array {
+                $user = $request->user();
+                if (! $user || ! $user->hasRole('Super Admin')) {
+                    return ['pending_migrations' => 0];
+                }
+
+                try {
+                    if (! Schema::hasTable('migrations')) {
+                        return ['pending_migrations' => count(glob(database_path('migrations/*.php')) ?: [])];
+                    }
+
+                    $total = count(glob(database_path('migrations/*.php')) ?: []);
+                    $applied = (int) DB::table('migrations')->distinct()->count('migration');
+
+                    return [
+                        'pending_migrations' => max(0, $total - $applied),
+                    ];
+                } catch (Throwable) {
+                    return ['pending_migrations' => 0];
+                }
+            },
             'clinic' => function () {
                 $settings = ClinicSetting::query()->first();
                 $locale = app()->getLocale();

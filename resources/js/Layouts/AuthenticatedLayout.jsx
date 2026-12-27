@@ -15,8 +15,13 @@ export default function AuthenticatedLayout({ header, children }) {
     const roles = Array.isArray(rawAuth.roles)
         ? rawAuth.roles
         : (rawAuth.roles && typeof rawAuth.roles === 'object' ? Object.values(rawAuth.roles) : []);
-    const { success } = (pageProps.flash && typeof pageProps.flash === 'object') ? pageProps.flash : {};
+    const { success, error } = (pageProps.flash && typeof pageProps.flash === 'object') ? pageProps.flash : {};
+    const systemAlerts = (pageProps.systemAlerts && typeof pageProps.systemAlerts === 'object') ? pageProps.systemAlerts : {};
+    const pendingMigrations = Number(systemAlerts.pending_migrations || 0);
     const clinic = (pageProps.clinic && typeof pageProps.clinic === 'object') ? pageProps.clinic : {};
+    const practiceType = clinic.practice_type || 'homeopathy';
+    const isAllopathyOnly = practiceType === 'allopathy' || practiceType === 'general_practice';
+    const isHomeopathyOnly = practiceType === 'homeopathy';
     const locale = pageProps.locale || 'en';
     const clinicDisplayName = (locale === 'bn' && clinic.name_bn) ? clinic.name_bn : (clinic.name_en || clinic.name || 'RemediQ Clinic');
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -141,7 +146,8 @@ export default function AuthenticatedLayout({ header, children }) {
     /**
      * Checks if current user has the required permission/role for a link and the route exists.
      */
-    const canSeeLink = ({ permission, role, route: routeName, requiresClinicalChart = false, requiresPermissions = [], superAdminAccess = false }) => {
+    const canSeeLink = ({ permission, permissionsAny = [], role, route: routeName, requiresClinicalChart = false, requiresPermissions = [], superAdminAccess = false, hidden = false }) => {
+        if (hidden) return false;
         if (routeName) {
             try {
                 if (typeof route === 'function' && !route().has(routeName)) {
@@ -154,6 +160,7 @@ export default function AuthenticatedLayout({ header, children }) {
         if (role && !roles.includes(role)) return false;
         if (requiresClinicalChart && !permissions.includes('clinical_records.view')) return false;
         if (requiresPermissions.some((requiredPermission) => !permissions.includes(requiredPermission))) return false;
+        if (permissionsAny.length > 0 && !permissionsAny.some((p) => permissions.includes(p)) && !(superAdminAccess && roles.includes('Super Admin'))) return false;
         if (permission && !permissions.includes(permission) && !(superAdminAccess && roles.includes('Super Admin'))) return false;
         return true;
     };
@@ -300,6 +307,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     route: 'admin.medicines.index',
                     active: 'admin.medicines.*',
                     permission: 'medicines.view',
+                    hidden: isAllopathyOnly,
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -312,6 +320,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     route: 'admin.pharmaceuticals.index',
                     active: 'admin.pharmaceuticals.*',
                     permission: 'pharmaceuticals.view',
+                    hidden: isHomeopathyOnly,
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -351,6 +360,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     route: 'admin.lab_investigations.index',
                     active: 'admin.lab_investigations.*',
                     permission: 'lab_investigations.view',
+                    hidden: isHomeopathyOnly,
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -363,6 +373,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     route: 'admin.symptoms.index',
                     active: 'admin.symptoms.*',
                     permission: 'symptoms.view',
+                    hidden: isAllopathyOnly,
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -375,6 +386,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     route: 'admin.symptom_medicine_map.index',
                     active: 'admin.symptom_medicine_map.*',
                     permission: 'symptom_medicine_map.view',
+                    hidden: isAllopathyOnly,
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -386,7 +398,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     label: 'Advice Items',
                     route: 'admin.advice_items.index',
                     active: 'admin.advice_items.*',
-                    permission: 'settings.view',
+                    permissionsAny: ['advice_items.view', 'settings.view'],
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -398,7 +410,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     label: 'Food Restrictions',
                     route: 'admin.food_restrictions.index',
                     active: 'admin.food_restrictions.*',
-                    permission: 'settings.view',
+                    permissionsAny: ['food_restrictions.view', 'settings.view'],
                     role: null,
                     icon: (
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
@@ -586,6 +598,27 @@ export default function AuthenticatedLayout({ header, children }) {
                                 <h3 className="px-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
                                     {group.title}
                                 </h3>
+                                {group.title === 'Medicines & Repertory' && (
+                                    <div className="px-3 pb-0.5 flex items-center justify-between gap-2 text-[10px]">
+                                        <span className="font-semibold text-gray-500">
+                                            {isAllopathyOnly
+                                                ? 'Mode: Allopathy Only'
+                                                : isHomeopathyOnly
+                                                ? 'Mode: Homeopathy Only'
+                                                : 'Mode: Dual (Homeo + Allo)'}
+                                        </span>
+                                        {(roles.includes('Super Admin') || permissions.includes('clinic_settings.view')) && (
+                                            <Link
+                                                href={safeRoute('admin.settings.edit')}
+                                                onClick={() => setSidebarOpen(false)}
+                                                className="font-bold text-primary-600 hover:text-primary-700 hover:underline shrink-0"
+                                                title="Change Practice Mode in Clinic Settings"
+                                            >
+                                                Switch
+                                            </Link>
+                                        )}
+                                    </div>
+                                )}
                                 <div className="space-y-1 pt-1">
                                     {visibleItems.map((item) => {
                                         const isActive = safeIsActive(item.active);
@@ -796,9 +829,30 @@ export default function AuthenticatedLayout({ header, children }) {
 
                 {/* Page Main Content */}
                 <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8">
+                    {pendingMigrations > 0 && roles.includes('Super Admin') && (
+                        <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="text-base shrink-0">⚠️</span>
+                                <span>
+                                    <strong>{pendingMigrations} pending database migration{pendingMigrations === 1 ? '' : 's'} detected.</strong> Run pending updates so new schema columns and RADAR 10 clinical features stay in sync.
+                                </span>
+                            </div>
+                            <Link
+                                href={safeRoute('admin.system_health.index')}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-800 transition shrink-0"
+                            >
+                                <span>⚡</span> Sync in System Health
+                            </Link>
+                        </div>
+                    )}
                     {success && (
                         <div role="status" className="mb-6 rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
                             {success}
+                        </div>
+                    )}
+                    {error && (
+                        <div role="alert" className="mb-6 rounded-md bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">
+                            {error}
                         </div>
                     )}
                     {children}

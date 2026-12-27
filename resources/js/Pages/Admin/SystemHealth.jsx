@@ -753,6 +753,22 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                                     style={{ width: `${migrations.total ? Math.min(100, ((migrations.applied ?? 0) / migrations.total) * 100) : 0}%` }}
                                 />
                             </div>
+                            {isSuperAdmin && Number(migrations.pending) > 0 && (
+                                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+                                    <p className="text-xs font-medium text-amber-900">
+                                        Pending schema updates detected ({migrations.pending}). Run migrations and sync RADAR 10 homeopathic data safely without terminal access.
+                                    </p>
+                                    <form method="post" action={route('admin.system_health.sync_database')}>
+                                        <input type="hidden" name="_token" value={csrfToken} />
+                                        <button
+                                            type="submit"
+                                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-amber-800 transition"
+                                        >
+                                            <span>⚡</span> Run Migrations &amp; Sync RADAR Catalog
+                                        </button>
+                                    </form>
+                                </div>
+                            )}
                         </section>
                     </div>
                 )}
@@ -1152,6 +1168,33 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                                 </form>
                             </div>
                         </section>
+
+                        {/* Section A2: Database Schema & RADAR 10 Catalog Sync */}
+                        {isSuperAdmin && (
+                            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                        <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                            <span>🧬</span>
+                                            <span>Sync Database Schema &amp; RADAR 10 Catalog</span>
+                                        </h2>
+                                        <p className="mt-1 text-xs text-slate-600">
+                                            Idempotently runs any pending Laravel migrations and synchronizes the classical 344 RADAR remedies, 80+ Kent/Synthesis rubrics, and repertory mappings without overwriting existing patient/visit data.
+                                        </p>
+                                    </div>
+
+                                    <form method="post" action={route('admin.system_health.sync_database')}>
+                                        <input type="hidden" name="_token" value={csrfToken} />
+                                        <button
+                                            type="submit"
+                                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
+                                        >
+                                            <span>🌿</span> Sync Schema &amp; RADAR Data
+                                        </button>
+                                    </form>
+                                </div>
+                            </section>
+                        )}
 
                         {/* Section B: Automated Schedule Configuration */}
                         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">

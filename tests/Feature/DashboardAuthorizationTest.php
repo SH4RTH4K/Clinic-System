@@ -241,7 +241,22 @@ class DashboardAuthorizationTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('access.clinic_settings', true)
                 ->where('access.visits_create', false)
+                ->where('access.visits_update', false)
+                ->where('access.inventory', false)
+                ->where('access.inventory_create', false)
                 ->where('access.reports_access', false)
+            );
+
+        $pharmacist = $this->userWithPermissions('Pharmacist', ['inventory.view', 'inventory.create', 'medicines.view']);
+
+        $this->actingAs($pharmacist)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.inventory', true)
+                ->where('access.inventory_create', true)
+                ->where('access.medicines', true)
+                ->where('access.visits_create', false)
             );
     }
 

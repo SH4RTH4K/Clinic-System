@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Medicine;
+use App\Models\Symptom;
 use App\Models\User;
 use App\Services\SystemHealthBackupScheduleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -138,5 +140,30 @@ class SystemHealthWorkstationTest extends TestCase
                 'backup_time' => '03:00',
             ])
             ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post(route('admin.system_health.sync_database'))
+            ->assertForbidden();
+    }
+
+    public function test_super_admin_can_sync_pending_migrations_and_radar_catalog(): void
+    {
+        $this->artisan('migrate:rollback', ['--step' => 2, '--force' => true]);
+
+        $role = Role::findOrCreate('Super Admin', 'web');
+        $superAdmin = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $superAdmin->assignRole($role);
+
+        $response = $this->actingAs($superAdmin)
+            ->post(route('admin.system_health.sync_database'));
+
+        $response->assertSessionHasNoErrors();
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $this->assertTrue(Medicine::hasRadarColumns());
+        $this->assertTrue(Symptom::hasRepertoryColumns());
+        $this->assertGreaterThanOrEqual(340, Medicine::count());
+        $this->assertGreaterThanOrEqual(75, Symptom::count());
     }
 }

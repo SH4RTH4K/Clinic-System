@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\ResetSystemDataRequest;
 use App\Http\Requests\Admin\RestoreSystemBackupRequest;
 use App\Http\Requests\Admin\UpdateSystemHealthBackupScheduleRequest;
 use App\Services\DatabaseBackupService;
+use App\Services\DatabaseMigrationService;
 use App\Services\SystemBackupRestoreService;
 use App\Services\SystemDataResetService;
 use App\Services\SystemHealthBackupScheduleService;
@@ -403,6 +404,29 @@ class SystemHealthController extends Controller
         }
 
         return back()->with('success', 'Compiled application caches were cleared.');
+    }
+
+    public function syncDatabase(Request $request, DatabaseMigrationService $migrationService): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('Super Admin'), 403);
+
+        $result = $migrationService->syncDatabaseAndRadarCatalog();
+
+        try {
+            activity('system_health')
+                ->causedBy($request->user())
+                ->event('database.radar_sync')
+                ->withProperties(['success' => $result['success']])
+                ->log('Executed database migrations and RADAR 10 homeopathic catalog sync');
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        if (! $result['success']) {
+            return back()->with('error', 'Database/RADAR sync stopped: '.$result['output']);
+        }
+
+        return back()->with('success', 'Database migrations and RADAR 10 Homeopathic Catalog (remedies, rubrics & mappings) synced cleanly.');
     }
 
     public function resetAsNew(

@@ -360,6 +360,9 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|system_health.manage'
     Route::post('/system-health/maintenance/clear-caches', [SystemHealthController::class, 'clearCaches'])
         ->middleware('throttle:2,1')
         ->name('system_health.clear_caches');
+    Route::post('/system-health/maintenance/sync-database', [SystemHealthController::class, 'syncDatabase'])
+        ->middleware(['role:Super Admin', 'throttle:4,1'])
+        ->name('system_health.sync_database');
 });
 
 // Repository operations can change deployed application source and are Super Admin only.
