@@ -162,9 +162,35 @@ class Visit extends Model
         return $this->share_token;
     }
 
+    public const THERMAL_STATE_LABELS = [
+        'chilly' => 'Chilly (শীতকাতর)',
+        'hot' => 'Hot (উষ্ণকাতর)',
+        'ambithermal' => 'Ambithermal (উভয়কাতর)',
+        'chilly_open_air' => 'Chilly + Craves Open Air',
+        'hot_head_cold_feet' => 'Hot Head, Cold Extremities',
+        'variable_normal' => 'Balanced / Variable (স্বাভাবিক/পরিবর্তনশীল)',
+    ];
+
     public function getShareUrlAttribute(): string
     {
         return ! empty($this->share_token) ? url('/rx/'.$this->share_token) : '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function allowedThermalStates(): array
+    {
+        return array_keys(self::THERMAL_STATE_LABELS);
+    }
+
+    public static function formatThermalStateLabel(?string $state): string
+    {
+        if ($state === null || trim($state) === '') {
+            return '';
+        }
+
+        return self::THERMAL_STATE_LABELS[$state] ?? ucwords(str_replace('_', ' ', $state));
     }
 
     /**

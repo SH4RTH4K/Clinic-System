@@ -206,34 +206,49 @@
         </tr>
     </table>
 
-    @if(!empty($vital) && ($vital->bp_systolic || $vital->pulse_rate || $vital->temperature_f || $vital->weight_kg || $vital->blood_sugar_rbs))
+    @php
+        $vitalSegments = [];
+        if (!empty($vital)) {
+            if ($vital->bp_systolic && $vital->bp_diastolic) {
+                $vitalSegments[] = '<strong>BP:</strong> ' . e($vital->bp_systolic . '/' . $vital->bp_diastolic) . ' mmHg';
+            }
+            if ($vital->pulse_rate) {
+                $vitalSegments[] = '<strong>Pulse:</strong> ' . e($vital->pulse_rate) . ' bpm';
+            }
+            if ($vital->temperature_f) {
+                $vitalSegments[] = '<strong>Temp:</strong> ' . e($vital->temperature_f) . ' °F';
+            }
+            if ($vital->weight_kg) {
+                $vitalSegments[] = '<strong>Wt:</strong> ' . e($vital->weight_kg) . ' kg';
+            }
+            if ($vital->height_cm) {
+                $vitalSegments[] = '<strong>Ht:</strong> ' . e($vital->height_cm) . ' cm';
+            }
+            if ($vital->bmi) {
+                $vitalSegments[] = '<strong>BMI:</strong> ' . e($vital->bmi) . ' kg/m²';
+            }
+            if ($vital->spo2) {
+                $vitalSegments[] = '<strong>SpO2:</strong> ' . e($vital->spo2) . '%';
+            }
+            if ($vital->respiratory_rate) {
+                $vitalSegments[] = '<strong>RR:</strong> ' . e($vital->respiratory_rate) . '/min';
+            }
+            if ($vital->blood_sugar_rbs) {
+                $vitalSegments[] = '<strong>RBS:</strong> ' . e($vital->blood_sugar_rbs) . ' mmol/L';
+            }
+            if ($vital->blood_sugar_fbs) {
+                $vitalSegments[] = '<strong>FBS:</strong> ' . e($vital->blood_sugar_fbs) . ' mmol/L';
+            }
+            if (!empty($vital->notes)) {
+                $vitalSegments[] = '<strong>Vitals Note:</strong> ' . e($vital->notes);
+            }
+        }
+    @endphp
+    @if(!empty($vitalSegments))
     <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 11px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 4px 8px;">
         <tr>
             <td style="padding: 3px 6px; line-height: 1.5;">
-                @if($vital->bp_systolic && $vital->bp_diastolic)
-                    <strong>BP:</strong> {{ $vital->bp_systolic }}/{{ $vital->bp_diastolic }} mmHg &nbsp;|&nbsp;
-                @endif
-                @if($vital->pulse_rate)
-                    <strong>Pulse:</strong> {{ $vital->pulse_rate }} bpm &nbsp;|&nbsp;
-                @endif
-                @if($vital->temperature_f)
-                    <strong>Temp:</strong> {{ $vital->temperature_f }} °F &nbsp;|&nbsp;
-                @endif
-                @if($vital->weight_kg)
-                    <strong>Wt:</strong> {{ $vital->weight_kg }} kg &nbsp;|&nbsp;
-                @endif
-                @if($vital->height_cm)
-                    <strong>Ht:</strong> {{ $vital->height_cm }} cm &nbsp;|&nbsp;
-                @endif
-                @if($vital->bmi)
-                    <strong>BMI:</strong> {{ $vital->bmi }} kg/m² &nbsp;|&nbsp;
-                @endif
-                @if($vital->spo2)
-                    <strong>SpO2:</strong> {{ $vital->spo2 }}% &nbsp;|&nbsp;
-                @endif
-                @if($vital->blood_sugar_rbs)
-                    <strong>Sugar (RBS):</strong> {{ $vital->blood_sugar_rbs }} mmol/L
-                @endif
+                {!! implode(' &nbsp;|&nbsp; ', $vitalSegments) !!}
             </td>
         </tr>
     </table>
@@ -259,19 +274,33 @@
 
                 @php
                     $pg = $visit->physical_generals ?? [];
+                    $pgThermal = \App\Models\Visit::formatThermalStateLabel($pg['thermal_state'] ?? null);
+                    $pgThirst = \App\Models\Visit::formatPhysicalGeneralText($pg['thirst'] ?? null);
+                    $pgTongue = \App\Models\Visit::formatPhysicalGeneralText($pg['tongue'] ?? null);
+                    $pgSweat = \App\Models\Visit::formatPhysicalGeneralText($pg['sweat'] ?? null);
+                    $pgSleep = \App\Models\Visit::formatPhysicalGeneralText($pg['sleep_dreams'] ?? null);
                     $pgMind = \App\Models\Visit::formatPhysicalGeneralText($pg['mind_disposition'] ?? null);
                     $pgAgg = \App\Models\Visit::formatPhysicalGeneralText($pg['modalities_aggravation'] ?? null);
                     $pgAmel = \App\Models\Visit::formatPhysicalGeneralText($pg['modalities_amelioration'] ?? null);
                     $pgIsAllopathy = ($practiceType ?? 'homeopathy') === 'general_practice' || ($practiceType ?? 'homeopathy') === 'allopathy';
                 @endphp
-                @if(!empty($pg['thermal_state']) || !empty($pg['thirst']) || $pgMind !== '' || $pgAgg !== '' || $pgAmel !== '')
+                @if($pgThermal !== '' || $pgThirst !== '' || $pgTongue !== '' || $pgSweat !== '' || $pgSleep !== '' || $pgMind !== '' || $pgAgg !== '' || $pgAmel !== '')
                     <h4>{{ $pgIsAllopathy ? 'Clinical Modifiers' : 'Physical Generals' }}</h4>
                     <p style="margin: 2px 0 6px 0; font-size: 11px; color: #333; line-height: 1.4;">
-                        @if(!empty($pg['thermal_state']))
-                            <strong>Thermal:</strong> {{ ucfirst($pg['thermal_state']) }}<br>
+                        @if($pgThermal !== '')
+                            <strong>Thermal:</strong> {{ $pgThermal }}<br>
                         @endif
-                        @if(!empty($pg['thirst']))
-                            <strong>Thirst:</strong> {{ $pg['thirst'] }}<br>
+                        @if($pgThirst !== '')
+                            <strong>Thirst:</strong> {{ $pgThirst }}<br>
+                        @endif
+                        @if($pgTongue !== '')
+                            <strong>Tongue:</strong> {{ $pgTongue }}<br>
+                        @endif
+                        @if($pgSweat !== '')
+                            <strong>Sweat:</strong> {{ $pgSweat }}<br>
+                        @endif
+                        @if($pgSleep !== '')
+                            <strong>{{ $pgIsAllopathy ? 'Sleep:' : 'Sleep & Dreams:' }}</strong> {{ $pgSleep }}<br>
                         @endif
                         @if($pgMind !== '')
                             <strong>{{ $pgIsAllopathy ? 'Mental Status:' : 'Mind:' }}</strong> {{ $pgMind }}<br>

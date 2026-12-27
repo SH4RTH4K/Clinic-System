@@ -11,6 +11,7 @@ export default function DigitalPrescription({ visit, clinic, token }) {
     const foodRestrictions = visit.food_restrictions || [];
     const labOrders = visit.lab_investigations || [];
     const pg = visit.physical_generals || {};
+    const sleepTags = normalizeMultiGeneralValue(pg.sleep_dreams);
     const mindTags = normalizeMultiGeneralValue(pg.mind_disposition);
     const aggTags = normalizeMultiGeneralValue(pg.modalities_aggravation);
     const amelTags = normalizeMultiGeneralValue(pg.modalities_amelioration);
@@ -132,8 +133,20 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                         {vitals.bmi && (
                             <span>BMI: <strong className="font-mono text-neutral-800">{vitals.bmi}</strong></span>
                         )}
+                        {vitals.spo2 && (
+                            <span>SpO2: <strong className="font-mono text-neutral-800">{vitals.spo2}%</strong></span>
+                        )}
+                        {vitals.respiratory_rate && (
+                            <span>RR: <strong className="font-mono text-neutral-800">{vitals.respiratory_rate}/min</strong></span>
+                        )}
                         {vitals.blood_sugar_rbs && (
                             <span>RBS: <strong className="font-mono text-neutral-800">{vitals.blood_sugar_rbs} mmol/L</strong></span>
+                        )}
+                        {vitals.blood_sugar_fbs && (
+                            <span>FBS: <strong className="font-mono text-neutral-800">{vitals.blood_sugar_fbs} mmol/L</strong></span>
+                        )}
+                        {vitals.notes && (
+                            <span className="text-neutral-600">Notes: <strong className="font-medium text-neutral-800">{vitals.notes}</strong></span>
                         )}
                     </div>
                 )}
@@ -156,8 +169,20 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                 )}
 
                 {/* Clinical Modifiers & Modalities Banner */}
-                {(mindTags.length > 0 || aggTags.length > 0 || amelTags.length > 0) && (
+                {(sleepTags.length > 0 || mindTags.length > 0 || aggTags.length > 0 || amelTags.length > 0) && (
                     <div className="px-6 py-3 bg-white border-b border-neutral-200 text-xs space-y-1.5">
+                        {sleepTags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-indigo-800 uppercase text-[10px] tracking-wider mr-1">
+                                    {isAllopathyOnly ? 'Sleep Pattern:' : 'Sleep & Dreams:'}
+                                </span>
+                                {sleepTags.map((tag, idx) => (
+                                    <span key={idx} className="px-2 py-0.5 bg-indigo-50 text-indigo-900 rounded border border-indigo-200 font-medium">
+                                        {tag}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
                         {mindTags.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-bold text-purple-800 uppercase text-[10px] tracking-wider mr-1">

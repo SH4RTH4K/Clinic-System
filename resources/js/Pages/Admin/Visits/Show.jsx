@@ -1,7 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatusBadge from '@/Components/StatusBadge';
-import { normalizeMultiGeneralValue } from '@/Components/PhysicalGeneralsCard';
+import { normalizeMultiGeneralValue, resolveThermalOption } from '@/Components/PhysicalGeneralsCard';
 import usePermission from '@/Components/usePermission';
 import { formatAgeSummary } from '@/Utils/ageHelpers';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -376,10 +376,24 @@ export default function Show({
                                             <span className="text-gray-500 text-[10px] ml-1">%</span>
                                         </div>
                                     )}
+                                    {visit.vital.respiratory_rate && (
+                                        <div className="bg-white p-2.5 rounded-lg border border-cyan-100 shadow-2xs">
+                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Resp Rate</span>
+                                            <span className="font-bold text-gray-900 text-sm">{visit.vital.respiratory_rate}</span>
+                                            <span className="text-gray-500 text-[10px] ml-1">/min</span>
+                                        </div>
+                                    )}
                                     {visit.vital.blood_sugar_rbs && (
                                         <div className="bg-white p-2.5 rounded-lg border border-cyan-100 shadow-2xs">
                                             <span className="text-gray-400 block text-[10px] font-bold uppercase">Blood Sugar (RBS)</span>
                                             <span className="font-bold text-gray-900 text-sm">{visit.vital.blood_sugar_rbs}</span>
+                                            <span className="text-gray-500 text-[10px] ml-1">mmol/L</span>
+                                        </div>
+                                    )}
+                                    {visit.vital.blood_sugar_fbs && (
+                                        <div className="bg-white p-2.5 rounded-lg border border-cyan-100 shadow-2xs">
+                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Blood Sugar (FBS)</span>
+                                            <span className="font-bold text-gray-900 text-sm">{visit.vital.blood_sugar_fbs}</span>
                                             <span className="text-gray-500 text-[10px] ml-1">mmol/L</span>
                                         </div>
                                     )}
@@ -399,113 +413,112 @@ export default function Show({
                                 <div className="flex items-center justify-between">
                                     <h4 className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${isAllopathyOnly ? 'text-sky-950' : 'text-purple-950'}`}>
                                         <span>{isAllopathyOnly ? '🩺' : '🌿'}</span>
-                                        {isAllopathyOnly ? 'Clinical Mental Status & Symptom Modifiers' : 'Homeopathic Physical Generals & Modalities'}
+                                        {isAllopathyOnly ? 'Clinical Mental Status, Sleep & Symptom Modifiers' : 'Homeopathic Physical Generals & Modalities'}
                                     </h4>
                                     <span className={`text-[11px] font-medium ${isAllopathyOnly ? 'text-sky-700' : 'text-purple-700'}`}>
-                                        {isAllopathyOnly ? 'মানসিক অবস্থা ও হ্রাস-বৃদ্ধি' : 'ধাতুগত বৈশিষ্ট্য ও লক্ষণ'}
+                                        {isAllopathyOnly ? 'মানসিক অবস্থা, ঘুম ও হ্রাস-বৃদ্ধি' : 'ধাতুগত বৈশিষ্ট্য, ঘুম ও লক্ষণ'}
                                     </span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                                     {visit.physical_generals.thermal_state && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Thermal State</span>
-                                            <span className="font-bold text-purple-900 uppercase">
-                                                {visit.physical_generals.thermal_state === 'chilly' && '❄️ Chilly (শীতকাতর)'}
-                                                {visit.physical_generals.thermal_state === 'hot' && '🔥 Hot (উষ্ণকাতর)'}
-                                                {visit.physical_generals.thermal_state === 'ambithermal' && '⚖️ Ambithermal (উভয়কাতর)'}
+                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-2 md:col-span-3">
+                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Thermal State (শীত-উষ্ণ কাতরতা)</span>
+                                            <span className="font-bold text-purple-900">
+                                                {resolveThermalOption(visit.physical_generals.thermal_state)?.label || visit.physical_generals.thermal_state}
                                             </span>
                                         </div>
                                     )}
-                                    {visit.physical_generals.thirst && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Thirst</span>
-                                            <span className="font-medium text-gray-800">{visit.physical_generals.thirst}</span>
-                                        </div>
-                                    )}
-                                    {visit.physical_generals.tongue && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Tongue</span>
-                                            <span className="font-medium text-gray-800">{visit.physical_generals.tongue}</span>
-                                        </div>
-                                    )}
-                                    {visit.physical_generals.sweat && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Sweat</span>
-                                            <span className="font-medium text-gray-800">{visit.physical_generals.sweat}</span>
-                                        </div>
-                                    )}
-                                    {visit.physical_generals.sleep_dreams && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Sleep &amp; Dreams</span>
-                                            <span className="font-medium text-gray-800">{visit.physical_generals.sleep_dreams}</span>
-                                        </div>
-                                    )}
-                                    {visit.physical_generals.food_cravings?.length > 0 && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-2">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase mb-1">Cravings / Desires</span>
-                                            <div className="flex flex-wrap gap-1">
-                                                {visit.physical_generals.food_cravings.map((c, i) => (
-                                                    <span key={i} className="px-2 py-0.5 bg-purple-50 text-purple-800 rounded font-medium text-[11px] border border-purple-200">
-                                                        {c}
-                                                    </span>
-                                                ))}
+                                    {[
+                                        {
+                                            key: 'thirst',
+                                            label: 'Thirst (পিপাসা)',
+                                            labelClass: 'text-sky-800',
+                                            chipClass: 'bg-sky-50 text-sky-900 border-sky-200',
+                                            boxClass: 'border-sky-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'tongue',
+                                            label: 'Tongue (জিহ্বা)',
+                                            labelClass: 'text-amber-800',
+                                            chipClass: 'bg-amber-50 text-amber-900 border-amber-200',
+                                            boxClass: 'border-amber-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'sweat',
+                                            label: 'Perspiration / Sweat (ঘাম)',
+                                            labelClass: 'text-indigo-800',
+                                            chipClass: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+                                            boxClass: 'border-indigo-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'food_cravings',
+                                            label: 'Cravings / Desires (রুচি / আকাঙ্ক্ষা)',
+                                            labelClass: 'text-purple-800',
+                                            chipClass: 'bg-purple-50 text-purple-800 border-purple-200',
+                                            boxClass: 'border-purple-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'food_aversions',
+                                            label: 'Aversions (অরুচি / বিতৃষ্ণা)',
+                                            labelClass: 'text-rose-800',
+                                            chipClass: 'bg-rose-50 text-rose-800 border-rose-200',
+                                            boxClass: 'border-rose-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'sleep_dreams',
+                                            label: isAllopathyOnly ? 'Sleep Pattern & Quality (ঘুমের ধরন)' : 'Sleep & Dreams (ঘুম ও স্বপ্ন)',
+                                            labelClass: 'text-indigo-800',
+                                            chipClass: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+                                            boxClass: 'border-indigo-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'mind_disposition',
+                                            label: isAllopathyOnly ? 'Mood & Mental Status (মানসিক অবস্থা)' : 'Mind & Disposition (মানসিক লক্ষণ)',
+                                            labelClass: 'text-purple-800',
+                                            chipClass: 'bg-purple-50 text-purple-900 border-purple-200',
+                                            boxClass: 'border-purple-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'modalities_aggravation',
+                                            label: `< ${isAllopathyOnly ? 'Aggravating Factors (কিসে রোগ বাড়ে)' : 'Aggravation (কিসে রোগ বাড়ে)'}`,
+                                            labelClass: 'text-red-700',
+                                            chipClass: 'bg-rose-50 text-rose-900 border-rose-200',
+                                            boxClass: 'border-rose-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                        {
+                                            key: 'modalities_amelioration',
+                                            label: `> ${isAllopathyOnly ? 'Relieving Factors (কিসে আরাম হয়)' : 'Amelioration (কিসে রোগ কমে)'}`,
+                                            labelClass: 'text-emerald-700',
+                                            chipClass: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+                                            boxClass: 'border-emerald-100',
+                                            spanClass: 'sm:col-span-2 md:col-span-3',
+                                        },
+                                    ].map((row) => {
+                                        const items = normalizeMultiGeneralValue(visit.physical_generals[row.key]);
+                                        if (items.length === 0) return null;
+                                        return (
+                                            <div key={row.key} className={`bg-white p-2.5 rounded-lg border ${row.boxClass} ${row.spanClass}`}>
+                                                <span className={`${row.labelClass} block text-[10px] font-bold uppercase mb-1`}>
+                                                    {row.label}
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {items.map((item, i) => (
+                                                        <span key={i} className={`px-2 py-0.5 rounded font-medium text-[11px] border ${row.chipClass}`}>
+                                                            {item}
+                                                        </span>
+                                                    ))}
+                                                </div>
                                             </div>
-                                        </div>
-                                    )}
-                                    {visit.physical_generals.food_aversions?.length > 0 && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-2">
-                                            <span className="text-gray-400 block text-[10px] font-bold uppercase mb-1">Aversions</span>
-                                            <div className="flex flex-wrap gap-1">
-                                                {visit.physical_generals.food_aversions.map((a, i) => (
-                                                    <span key={i} className="px-2 py-0.5 bg-rose-50 text-rose-800 rounded font-medium text-[11px] border border-rose-200">
-                                                        {a}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                    {normalizeMultiGeneralValue(visit.physical_generals.mind_disposition).length > 0 && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-3">
-                                            <span className="text-purple-800 block text-[10px] font-bold uppercase mb-1">
-                                                {isAllopathyOnly ? 'Mood & Mental Status (মানসিক অবস্থা)' : 'Mind & Disposition (মানসিক লক্ষণ)'}
-                                            </span>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {normalizeMultiGeneralValue(visit.physical_generals.mind_disposition).map((item, i) => (
-                                                    <span key={i} className="px-2 py-0.5 bg-purple-50 text-purple-900 rounded font-medium text-[11px] border border-purple-200">
-                                                        {item}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                    {normalizeMultiGeneralValue(visit.physical_generals.modalities_aggravation).length > 0 && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-rose-100 sm:col-span-3">
-                                            <span className="text-red-700 block text-[10px] font-bold uppercase mb-1">
-                                                &lt; {isAllopathyOnly ? 'Aggravating Factors (কিসে রোগ বাড়ে)' : 'Aggravation (কিসে রোগ বাড়ে)'}
-                                            </span>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {normalizeMultiGeneralValue(visit.physical_generals.modalities_aggravation).map((item, i) => (
-                                                    <span key={i} className="px-2 py-0.5 bg-rose-50 text-rose-900 rounded font-medium text-[11px] border border-rose-200">
-                                                        {item}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                    {normalizeMultiGeneralValue(visit.physical_generals.modalities_amelioration).length > 0 && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-emerald-100 sm:col-span-3">
-                                            <span className="text-emerald-700 block text-[10px] font-bold uppercase mb-1">
-                                                &gt; {isAllopathyOnly ? 'Relieving Factors (কিসে আরাম হয়)' : 'Amelioration (কিসে রোগ কমে)'}
-                                            </span>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {normalizeMultiGeneralValue(visit.physical_generals.modalities_amelioration).map((item, i) => (
-                                                    <span key={i} className="px-2 py-0.5 bg-emerald-50 text-emerald-900 rounded font-medium text-[11px] border border-emerald-200">
-                                                        {item}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}

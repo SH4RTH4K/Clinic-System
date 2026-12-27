@@ -6,6 +6,7 @@ import HomeopathicRepertorySection from '@/Components/HomeopathicRepertorySectio
 import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
 import ConventionalDrugHeader from '@/Components/ConventionalDrugHeader';
 import VitalsTrackerCard from '@/Components/VitalsTrackerCard';
+import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import usePermission from '@/Components/usePermission';
@@ -85,12 +86,12 @@ export default function Create({
         final_diagnosis: '',
         physical_generals: {
             thermal_state: null,
-            thirst: '',
+            thirst: [],
             food_cravings: [],
             food_aversions: [],
-            tongue: '',
-            sweat: '',
-            sleep_dreams: '',
+            tongue: [],
+            sweat: [],
+            sleep_dreams: [],
             modalities_aggravation: [],
             modalities_amelioration: [],
             mind_disposition: [],
@@ -1267,190 +1268,23 @@ export default function Create({
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 2: Clinical Assessment & History (3 Clean Cards)
                     ════════════════════════════════════════════════════════════════ */}
-                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">
-                                    2
-                                </span>
-                                <h3 className="text-sm font-bold text-gray-900">Clinical History &amp; Examination Notes</h3>
-                            </div>
-                            <span className="text-xs text-gray-500">রোগীর লক্ষণ, শারীরিক পরীক্ষা ও ডায়াগনোসিস</span>
-                        </div>
-
-                        <div className="p-5 grid grid-cols-1 lg:grid-cols-3 gap-5">
-                            {/* Card A: Chief Complaints */}
-                            <div className="bg-gray-50/50 rounded-xl border border-gray-200 p-4 space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-bold text-gray-900 flex items-center gap-1.5 uppercase tracking-wider">
-                                        <span>🩺</span> Chief Complaints <span className="text-red-500">*</span>
-                                    </label>
-                                    <span className="text-[11px] text-gray-500">প্রধান লক্ষণ</span>
-                                </div>
-
-                                {/* Medical History Context Banner */}
-                                {(selectedPatient?.medical_history || selectedPatient?.known_allergies) ? (
-                                    <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-900 space-y-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-bold text-[11px] uppercase tracking-wider text-amber-950 flex items-center gap-1">
-                                                <span>📋</span> Medical History
-                                            </span>
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={openMedicalModal}
-                                                    className="text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 font-bold shadow-2xs transition cursor-pointer"
-                                                    title="Update permanent medical record for this patient"
-                                                >
-                                                    ✏️ Edit Record
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={insertMedicalHistory}
-                                                    className="text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 font-bold shadow-2xs transition cursor-pointer"
-                                                    title="Insert or prepend this medical history into Chief Complaints"
-                                                >
-                                                    + Insert History
-                                                </button>
-                                            </div>
-                                        </div>
-                                        {selectedPatient.medical_history && (
-                                            <p className="text-[11px] text-amber-900/90 leading-tight line-clamp-2">
-                                                {selectedPatient.medical_history}
-                                            </p>
-                                        )}
-                                        {selectedPatient.known_allergies && (
-                                            <p className="text-[10px] text-red-700 font-semibold">
-                                                ⚠️ Allergies: {selectedPatient.known_allergies}
-                                            </p>
-                                        )}
-                                    </div>
-                                ) : (
-                                    selectedPatient && (
-                                        <div className="flex items-center justify-between text-[11px] text-gray-500 bg-gray-50 p-2 rounded-lg border border-dashed border-gray-200">
-                                            <span>No permanent medical history recorded.</span>
-                                            <button
-                                                type="button"
-                                                onClick={openMedicalModal}
-                                                className="text-primary-700 font-bold hover:underline cursor-pointer"
-                                            >
-                                                + Add Medical History
-                                            </button>
-                                        </div>
-                                    )
-                                )}
-
-                                <textarea
-                                    value={data.chief_complaint}
-                                    onChange={(e) => setData('chief_complaint', e.target.value)}
-                                    className="w-full rounded-lg border-gray-300 shadow-xs text-xs focus:border-primary-500 focus:ring-primary-500 bg-white"
-                                    rows={selectedPatient?.medical_history ? 6 : 4}
-                                    placeholder="Enter primary symptoms, duration, sensations, modalities (worse/better with cold, heat, motion, night)..."
-                                    required
-                                />
-                                {errors.chief_complaint && (
-                                    <p className="text-xs text-red-600 font-semibold">{errors.chief_complaint}</p>
-                                )}
-                            </div>
-
-                            {/* Card B: Examination / Vitals */}
-                            <div className="bg-gray-50/50 rounded-xl border border-gray-200 p-4 space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-bold text-gray-900 flex items-center gap-1.5 uppercase tracking-wider">
-                                        <span>📊</span> Examination &amp; Vitals
-                                    </label>
-                                    <span className="text-[11px] text-gray-500">শারীরিক পরীক্ষা</span>
-                                </div>
-                                <textarea
-                                    value={data.bp_symptoms_notes}
-                                    onChange={(e) => setData('bp_symptoms_notes', e.target.value)}
-                                    className="w-full rounded-lg border-gray-300 shadow-xs text-xs focus:border-primary-500 focus:ring-primary-500 bg-white"
-                                    rows={4}
-                                    placeholder="Blood Pressure (BP), Pulse, Weight, Temperature, Tongue coating, General physical findings..."
-                                />
-                                {errors.bp_symptoms_notes && (
-                                    <p className="text-xs text-red-600 font-semibold">{errors.bp_symptoms_notes}</p>
-                                )}
-                            </div>
-
-                            {/* Card C: Diagnosis / Assessment */}
-                            <div className="bg-gray-50/50 rounded-xl border border-gray-200 p-4 space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-bold text-gray-900 flex items-center gap-1.5 uppercase tracking-wider">
-                                        <span>📋</span> Clinical Diagnosis &amp; Miasm
-                                    </label>
-                                    <span className="text-[11px] text-gray-500">রোগ নির্ণয়</span>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <input
-                                        type="text"
-                                        list="common-diagnoses-list"
-                                        placeholder="Final Diagnosis (চূড়ান্ত রোগ নির্ণয়)"
-                                        value={data.final_diagnosis}
-                                        onChange={(e) => setData('final_diagnosis', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 shadow-xs text-xs font-bold focus:border-primary-500 focus:ring-primary-500 bg-white"
-                                    />
-                                    {data.final_diagnosis && (
-                                        <label className="flex items-center gap-1.5 text-[11px] text-primary-800 cursor-pointer pt-0.5">
-                                            <input
-                                                type="checkbox"
-                                                checked={data.sync_diagnosis_to_medical_history}
-                                                onChange={(e) => setData('sync_diagnosis_to_medical_history', e.target.checked)}
-                                                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-3 w-3"
-                                            />
-                                            <span>Add to patient&apos;s permanent medical history</span>
-                                        </label>
-                                    )}
-                                    <input
-                                        type="text"
-                                        list="common-diagnoses-list"
-                                        placeholder="Provisional / Differential Diagnosis"
-                                        value={data.provisional_diagnosis}
-                                        onChange={(e) => setData('provisional_diagnosis', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 shadow-xs text-xs focus:border-primary-500 focus:ring-primary-500 bg-white"
-                                    />
-                                    <datalist id="common-diagnoses-list">
-                                        {[
-                                            'Acute Bronchitis',
-                                            'Allergic Rhinitis',
-                                            'Bronchial Asthma',
-                                            'Chronic Gastritis / PUD',
-                                            'Common Cold / Acute Coryza',
-                                            'Contact Dermatitis',
-                                            'Eczema (Atopic)',
-                                            'Essential Hypertension',
-                                            'Gastroesophageal Reflux (GERD)',
-                                            'Irritable Bowel Syndrome (IBS)',
-                                            'Migraine / Tension Headache',
-                                            'Osteoarthritis',
-                                            'Rheumatoid Arthritis',
-                                            'Type 2 Diabetes Mellitus',
-                                            'Urinary Tract Infection (UTI)',
-                                            'Viral Fever / Pyrexia of Unknown Origin',
-                                        ].map((d) => (
-                                            <option key={d} value={d} />
-                                        ))}
-                                    </datalist>
-                                </div>
-                                <textarea
-                                    value={data.diagnosis_notes}
-                                    onChange={(e) => setData('diagnosis_notes', e.target.value)}
-                                    className="w-full rounded-lg border-gray-300 shadow-xs text-xs focus:border-primary-500 focus:ring-primary-500 bg-white"
-                                    rows={2}
-                                    placeholder="Clinical assessment, homeopathic miasm, constitutional assessment notes..."
-                                />
-                                {errors.diagnosis_notes && (
-                                    <p className="text-xs text-red-600 font-semibold">{errors.diagnosis_notes}</p>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                    <ClinicalAssessmentSection
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        practiceType={practiceType}
+                        selectedPatient={selectedPatient}
+                        onOpenMedicalModal={openMedicalModal}
+                        onInsertMedicalHistory={insertMedicalHistory}
+                        showHistorySyncToggle={true}
+                    />
 
                     {/* Universal Clinical Vitals & Biometrics */}
                     <VitalsTrackerCard
                         vitals={data.vitals}
                         onChange={(val) => setData('vitals', val)}
                         errors={errors}
+                        practiceType={practiceType}
                     />
 
                     {/* Practice-Adaptive Mental Status, Modalities & Physical Generals */}

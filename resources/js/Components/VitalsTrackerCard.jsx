@@ -1,7 +1,64 @@
-import React, { useEffect } from 'react';
+import ClinicalTextMultiSelector from '@/Components/ClinicalTextMultiSelector';
+import React, { useMemo } from 'react';
 
-export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }) {
+const SHARED_VITALS_NOTES = [
+    'Regular Pulse Rhythm (নিয়মিত নাড়ি)',
+    'Good Pulse Volume (স্বাভাবিক নাড়ির গতি)',
+    'Tachycardia >100 bpm (দ্রুত নাড়ি)',
+    'Bradycardia <60 bpm (ধীর নাড়ি)',
+    'Afebrile at Exam (জ্বর নেই)',
+    'Febrile / Active Pyrexia (জ্বর আছে)',
+    'Postural BP Drop Checked (পোস্টুরাল বিপি পরীক্ষা)',
+    'Hydration Adequate (পানিশূন্যতা নেই)',
+];
+
+const HOMEO_VITALS_NOTES = [
+    'Full & Bounding Pulse [Bell./Acon.] (পূর্ণ ও প্রবল নাড়ি)',
+    'Weak Thready / Intermittent Pulse [Ars./Dig.] (ক্ষীণ ও অনিয়মিত নাড়ি)',
+    'Hot Head with Icy Hands/Feet (মাথা গরম, হাত-পা ঠান্ডা)',
+    'Rapid Pulse Out of Proportion to Fever [Pyrog.] (জ্বরের তুলনায় দ্রুত নাড়ি)',
+];
+
+const ALLO_VITALS_NOTES = [
+    'S1 + S2 Audible, No Murmur (স্বাভাবিক হার্ট সাউন্ড)',
+    'Hypoxia / Desaturation Alert SpO2 <94% (অক্সিজেন স্বল্পতা সতর্কতা)',
+    'Hyperglycemia Alert (রক্তে সুগার বৃদ্ধি)',
+    'Post-Exertional Dyspnea / Tachypnea (পরিশ্রমে শ্বাসকষ্ট)',
+];
+
+const BP_PRESETS = [
+    { label: '110/70', sys: 110, dia: 70 },
+    { label: '120/80', sys: 120, dia: 80 },
+    { label: '130/80', sys: 130, dia: 80 },
+    { label: '140/90', sys: 140, dia: 90 },
+];
+
+const TEMP_PRESETS = [
+    { label: '98.4°F', val: 98.4 },
+    { label: '99.8°F', val: 99.8 },
+    { label: '101.2°F', val: 101.2 },
+    { label: '103.0°F', val: 103.0 },
+];
+
+export default function VitalsTrackerCard({
+    vitals = {},
+    onChange,
+    errors = {},
+    practiceType = 'homeopathy',
+}) {
     const v = vitals || {};
+    const isAllopathyOnly = practiceType === 'general_practice' || practiceType === 'allopathy';
+    const isHomeopathyOnly = practiceType === 'homeopathy';
+
+    const vitalNotePresets = useMemo(() => {
+        if (isAllopathyOnly) {
+            return [...SHARED_VITALS_NOTES, ...ALLO_VITALS_NOTES];
+        }
+        if (isHomeopathyOnly) {
+            return [...SHARED_VITALS_NOTES, ...HOMEO_VITALS_NOTES];
+        }
+        return Array.from(new Set([...SHARED_VITALS_NOTES, ...HOMEO_VITALS_NOTES, ...ALLO_VITALS_NOTES]));
+    }, [isAllopathyOnly, isHomeopathyOnly]);
 
     const handleFieldChange = (field, val) => {
         const updated = { ...v, [field]: val };
@@ -19,6 +76,18 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
         }
 
         onChange(updated);
+    };
+
+    const fillNormalBaseline = () => {
+        onChange({
+            ...v,
+            bp_systolic: v.bp_systolic || 120,
+            bp_diastolic: v.bp_diastolic || 80,
+            pulse_rate: v.pulse_rate || 76,
+            temperature_f: v.temperature_f || 98.4,
+            respiratory_rate: v.respiratory_rate || 18,
+            spo2: v.spo2 || 98,
+        });
     };
 
     // Calculate BP status
@@ -87,11 +156,13 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
     const spo2Badge = getSpo2Badge();
     const tempBadge = getTempBadge();
 
+    const fieldError = (key) => errors?.[`vitals.${key}`];
+
     return (
         <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-            <div className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-cyan-100 text-cyan-700 flex items-center justify-center font-bold text-xs">
+            <div className="bg-gray-50/80 px-4 sm:px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <span className="w-6 h-6 rounded-full bg-cyan-100 text-cyan-700 flex items-center justify-center font-bold text-xs shrink-0">
                         🩺
                     </span>
                     <h3 className="text-sm font-bold text-gray-900">
@@ -99,7 +170,7 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                     </h3>
                     <span className="text-xs text-gray-500 font-medium">(শারীরিক পরিমাপ ও ভাইটালস)</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {bpBadge && (
                         <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${bpBadge.bg}`}>
                             BP: {bpBadge.label}
@@ -110,38 +181,65 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                             BMI: {bmiBadge.label}
                         </span>
                     )}
+                    <button
+                        type="button"
+                        onClick={fillNormalBaseline}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white shadow-2xs transition cursor-pointer"
+                        title="Populate empty fields with normal adult baseline vitals"
+                    >
+                        ✓ Fill Normal Baseline
+                    </button>
                 </div>
             </div>
 
             <div className="p-4 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                     {/* Blood Pressure */}
-                    <div className="col-span-2 bg-gray-50/60 p-2.5 rounded-xl border border-gray-200 space-y-1">
-                        <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
-                            Blood Pressure (BP)
-                        </label>
+                    <div className="col-span-2 bg-gray-50/60 p-2.5 rounded-xl border border-gray-200 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                            <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+                                Blood Pressure (BP)
+                            </label>
+                            <div className="flex items-center gap-1">
+                                {BP_PRESETS.map((bp) => (
+                                    <button
+                                        key={bp.label}
+                                        type="button"
+                                        onClick={() => onChange({ ...v, bp_systolic: bp.sys, bp_diastolic: bp.dia })}
+                                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-white border border-gray-200 text-gray-600 hover:bg-cyan-50 hover:text-cyan-800 hover:border-cyan-200 transition cursor-pointer"
+                                    >
+                                        {bp.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                         <div className="flex items-center gap-1.5">
                             <input
                                 type="number"
-                                placeholder="Systolic (120)"
+                                placeholder="Sys 120"
                                 value={v.bp_systolic || ''}
                                 onChange={(e) => handleFieldChange('bp_systolic', e.target.value)}
-                                min="40"
+                                min="30"
                                 max="300"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-gray-400 font-bold">/</span>
                             <input
                                 type="number"
-                                placeholder="Diastolic (80)"
+                                placeholder="Dia 80"
                                 value={v.bp_diastolic || ''}
                                 onChange={(e) => handleFieldChange('bp_diastolic', e.target.value)}
-                                min="30"
+                                min="20"
                                 max="200"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">mmHg</span>
                         </div>
+                        {(fieldError('bp_systolic') || fieldError('bp_diastolic')) && (
+                            <p className="text-[10px] text-red-600 font-semibold">
+                                {fieldError('bp_systolic') || fieldError('bp_diastolic')}
+                            </p>
+                        )}
                     </div>
 
                     {/* Pulse Rate */}
@@ -155,17 +253,20 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="72"
                                 value={v.pulse_rate || ''}
                                 onChange={(e) => handleFieldChange('pulse_rate', e.target.value)}
-                                min="30"
-                                max="250"
+                                min="20"
+                                max="300"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">bpm</span>
                         </div>
+                        {fieldError('pulse_rate') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('pulse_rate')}</p>
+                        )}
                     </div>
 
                     {/* Temperature */}
                     <div className="bg-gray-50/60 p-2.5 rounded-xl border border-gray-200 space-y-1">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-1">
                             <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
                                 Temp (তাপমাত্রা)
                             </label>
@@ -179,15 +280,30 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                             <input
                                 type="number"
                                 step="0.1"
-                                placeholder="98.6"
+                                placeholder="98.4"
                                 value={v.temperature_f || ''}
                                 onChange={(e) => handleFieldChange('temperature_f', e.target.value)}
-                                min="85"
-                                max="112"
+                                min="80"
+                                max="115"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">°F</span>
                         </div>
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                            {TEMP_PRESETS.map((tp) => (
+                                <button
+                                    key={tp.label}
+                                    type="button"
+                                    onClick={() => handleFieldChange('temperature_f', tp.val)}
+                                    className="px-1 py-0.5 rounded text-[9px] font-mono bg-white border border-gray-200 text-gray-600 hover:bg-amber-50 hover:text-amber-800 cursor-pointer"
+                                >
+                                    {tp.val}
+                                </button>
+                            ))}
+                        </div>
+                        {fieldError('temperature_f') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('temperature_f')}</p>
+                        )}
                     </div>
 
                     {/* Weight */}
@@ -202,12 +318,15 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="68.5"
                                 value={v.weight_kg || ''}
                                 onChange={(e) => handleFieldChange('weight_kg', e.target.value)}
-                                min="1"
-                                max="350"
+                                min="0.5"
+                                max="500"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">kg</span>
                         </div>
+                        {fieldError('weight_kg') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('weight_kg')}</p>
+                        )}
                     </div>
 
                     {/* Height */}
@@ -222,12 +341,15 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="170"
                                 value={v.height_cm || ''}
                                 onChange={(e) => handleFieldChange('height_cm', e.target.value)}
-                                min="30"
-                                max="250"
+                                min="20"
+                                max="300"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">cm</span>
                         </div>
+                        {fieldError('height_cm') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('height_cm')}</p>
+                        )}
                     </div>
 
                     {/* BMI (Calculated) */}
@@ -253,11 +375,14 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                             />
                             <span className="text-[10px] text-cyan-700 font-semibold whitespace-nowrap">kg/m²</span>
                         </div>
+                        {fieldError('bmi') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('bmi')}</p>
+                        )}
                     </div>
 
                     {/* Oxygen Saturation SpO2 */}
                     <div className="bg-gray-50/60 p-2.5 rounded-xl border border-gray-200 space-y-1">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-1">
                             <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
                                 SpO2 (অক্সিজেন)
                             </label>
@@ -273,12 +398,15 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="98"
                                 value={v.spo2 || ''}
                                 onChange={(e) => handleFieldChange('spo2', e.target.value)}
-                                min="50"
+                                min="40"
                                 max="100"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">%</span>
                         </div>
+                        {fieldError('spo2') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('spo2')}</p>
+                        )}
                     </div>
 
                     {/* Respiratory Rate */}
@@ -292,12 +420,15 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="18"
                                 value={v.respiratory_rate || ''}
                                 onChange={(e) => handleFieldChange('respiratory_rate', e.target.value)}
-                                min="8"
-                                max="60"
+                                min="5"
+                                max="100"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">/min</span>
                         </div>
+                        {fieldError('respiratory_rate') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('respiratory_rate')}</p>
+                        )}
                     </div>
 
                     {/* Blood Sugar (RBS) */}
@@ -312,12 +443,15 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="6.5"
                                 value={v.blood_sugar_rbs || ''}
                                 onChange={(e) => handleFieldChange('blood_sugar_rbs', e.target.value)}
-                                min="1"
-                                max="40"
+                                min="0.5"
+                                max="60"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">mmol/L</span>
                         </div>
+                        {fieldError('blood_sugar_rbs') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('blood_sugar_rbs')}</p>
+                        )}
                     </div>
 
                     {/* Blood Sugar (FBS) */}
@@ -332,24 +466,39 @@ export default function VitalsTrackerCard({ vitals = {}, onChange, errors = {} }
                                 placeholder="5.2"
                                 value={v.blood_sugar_fbs || ''}
                                 onChange={(e) => handleFieldChange('blood_sugar_fbs', e.target.value)}
-                                min="1"
-                                max="40"
+                                min="0.5"
+                                max="60"
                                 className="w-full text-xs font-bold py-1.5 px-2 rounded-lg border-gray-300 text-center bg-white"
                             />
                             <span className="text-[10px] text-gray-500 font-semibold whitespace-nowrap">mmol/L</span>
                         </div>
+                        {fieldError('blood_sugar_fbs') && (
+                            <p className="text-[10px] text-red-600 font-semibold">{fieldError('blood_sugar_fbs')}</p>
+                        )}
                     </div>
                 </div>
 
-                {/* Additional Clinical Vitals Notes */}
-                <div>
+                {/* Additional Clinical Vitals Observations (Select + Multi-Select Chips + Editable Note) */}
+                <div className="bg-cyan-50/30 p-3 rounded-xl border border-cyan-100 space-y-2">
+                    <ClinicalTextMultiSelector
+                        label="Vitals & Pulse Characteristics (নাড়ি ও ভাইটালস পর্যবেক্ষণ)"
+                        presets={vitalNotePresets}
+                        value={v.notes || ''}
+                        onChange={(nextVal) => handleFieldChange('notes', nextVal)}
+                        dropdownPlaceholder="-- Quick Add Pulse / Vitals Finding --"
+                        tone="cyan"
+                        initialChipLimit={6}
+                    />
                     <input
                         type="text"
-                        placeholder="Additional vitals observations (e.g. Irregular rhythm, postural dizziness, pedal edema)..."
+                        placeholder="Additional vitals observations (e.g. Irregular rhythm, postural dizziness, warm extremities)..."
                         value={v.notes || ''}
                         onChange={(e) => handleFieldChange('notes', e.target.value)}
-                        className="w-full text-xs rounded-lg border-gray-300 py-1.5 px-3 focus:border-cyan-500 focus:ring-cyan-500"
+                        className="w-full text-xs rounded-lg border-gray-300 py-1.5 px-3 bg-white focus:border-cyan-500 focus:ring-cyan-500"
                     />
+                    {fieldError('notes') && (
+                        <p className="text-[10px] text-red-600 font-semibold">{fieldError('notes')}</p>
+                    )}
                 </div>
             </div>
         </div>
