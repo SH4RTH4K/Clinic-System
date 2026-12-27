@@ -2,6 +2,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import PrescriptionConfigModal from '@/Components/PrescriptionConfigModal';
 import RepertoryReferenceReview from '@/Components/RepertoryReferenceReview';
+import HomeopathicRepertorySection from '@/Components/HomeopathicRepertorySection';
+import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
+import ConventionalDrugHeader from '@/Components/ConventionalDrugHeader';
 import VitalsTrackerCard from '@/Components/VitalsTrackerCard';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import usePermission from '@/Components/usePermission';
@@ -23,6 +26,8 @@ export default function Edit({
     canFinalize = false,
 }) {
     const canView = usePermission()('visits.view');
+    const isAllopathyOnly = practiceType === 'general_practice' || practiceType === 'allopathy';
+    const isHomeopathyOnly = practiceType === 'homeopathy';
     const visitDate = visit.visit_date || new Date().toISOString().split('T')[0];
     let initialAgeYears = visit.age_at_visit ?? '';
     let initialAgeMonths = visit.age_months ?? '';
@@ -263,8 +268,10 @@ export default function Edit({
 
     const [suggestions, setSuggestions] = useState([]);
     const [pendingRepertorySuggestion, setPendingRepertorySuggestion] = useState(null);
-    const [symptomFilter, setSymptomFilter] = useState('');
     const [showSymptomsSection, setShowSymptomsSection] = useState(true);
+    const [showLabSection, setShowLabSection] = useState(
+        practiceType !== 'homeopathy' || (visit.lab_investigations?.length ?? 0) > 0
+    );
 
     useEffect(() => {
         if (data.symptoms.length > 0) {
@@ -365,6 +372,12 @@ export default function Edit({
     const updatePrescriptionRow = (idx, field, value) => {
         const items = [...data.prescription_items];
         items[idx][field] = value;
+        setData('prescription_items', items);
+    };
+
+    const updatePrescriptionRowFields = (idx, fields) => {
+        const items = [...data.prescription_items];
+        items[idx] = { ...items[idx], ...fields };
         setData('prescription_items', items);
     };
 
@@ -474,20 +487,13 @@ export default function Edit({
             { key: 'powder', label_en: 'Powder', label_bn: 'পুরিয়া' },
         ];
 
-    const filteredSymptoms = symptomFilter.trim()
-        ? symptoms.filter((s) =>
-            (s.name_en || '').toLowerCase().includes(symptomFilter.toLowerCase()) ||
-            (s.name_bn || '').toLowerCase().includes(symptomFilter.toLowerCase())
-        )
-        : symptoms;
-
     const hasErrors = Object.keys(errors).length > 0;
 
     return (
         <AuthenticatedLayout>
             <Head title={`Edit Visit #${visit.id}`} />
 
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title={`Edit Visit #${visit.id} – ${visit.patient?.name || 'Patient'}`}
                     subtitle={`Visit Date: ${visit.visit_date} • Status: ${visit.status}`}
@@ -920,7 +926,7 @@ export default function Edit({
                     />
 
                     {/* Classical Homeopathy Physical Generals */}
-                    {practiceType !== 'general_practice' && (
+                    {!isAllopathyOnly && (
                         <PhysicalGeneralsCard
                             physicalGenerals={data.physical_generals}
                             onChange={(val) => setData('physical_generals', val)}
@@ -931,197 +937,117 @@ export default function Edit({
                         STEP 2.5: Advised Lab Investigations
                     ════════════════════════════════════════════════════════════════ */}
                     <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                        <div
+                            onClick={() => setShowLabSection(!showLabSection)}
+                            className="bg-gray-50/80 px-4 sm:px-5 py-3 border-b border-gray-200 flex items-center justify-between gap-2 cursor-pointer hover:bg-gray-100/80 transition select-none"
+                        >
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
                                     🧪
                                 </span>
-                                <h3 className="text-sm font-bold text-gray-900">Advised Diagnostic Investigations</h3>
-                                <span className="bg-emerald-50 text-emerald-700 font-bold text-xs px-2 py-0.5 rounded-full border border-emerald-200">
-                                    {data.lab_investigations.length} tests ordered
+                                <h3 className="text-sm font-bold text-gray-900 truncate">Advised Diagnostic Investigations</h3>
+                                <span className="bg-emerald-50 text-emerald-700 font-bold text-xs px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
+                                    {data.lab_investigations.length} tests
                                 </span>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => addLabInvestigationRow()}
-                                className="inline-flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
-                            >
-                                <span>+</span> Add Test
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setShowLabSection(true);
+                                        addLabInvestigationRow();
+                                    }}
+                                    className="inline-flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                                >
+                                    <span>+</span> Add Test
+                                </button>
+                                <span className="text-xs text-gray-400 font-semibold">{showLabSection ? '▲' : '▼'}</span>
+                            </div>
                         </div>
 
-                        <div className="p-4 space-y-3">
-                            {labInvestigations.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5 items-center pb-2 border-b border-gray-100">
-                                    <span className="text-[11px] font-bold text-gray-500 uppercase mr-1">Quick Select:</span>
-                                    {labInvestigations.slice(0, 10).map((test) => (
-                                        <button
-                                            key={test.id}
-                                            type="button"
-                                            onClick={() => addLabInvestigationRow(test)}
-                                            className="px-2 py-1 text-xs rounded-md bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-gray-200 text-gray-700 transition cursor-pointer flex items-center gap-1"
-                                        >
-                                            {test.code && (
-                                                <span className="font-mono font-bold text-[10px] text-teal-700 bg-teal-50 px-1 rounded">
-                                                    {test.code}
-                                                </span>
-                                            )}
-                                            <span>+ {test.name}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-
-                            {data.lab_investigations.length === 0 ? (
-                                <p className="text-xs text-gray-400 italic text-center py-2">No diagnostic lab investigations ordered for this visit.</p>
-                            ) : (
-                                <div className="space-y-2">
-                                    {data.lab_investigations.map((lab, idx) => (
-                                        <div key={idx} className="flex flex-col sm:flex-row items-center gap-2 bg-gray-50/60 p-2.5 rounded-lg border border-gray-200">
-                                            <span className="text-xs font-mono font-bold text-gray-400 w-6">#{idx + 1}</span>
-                                            <input
-                                                type="text"
-                                                placeholder="Investigation name (e.g. CBC, RBS, USG)"
-                                                value={lab.test_name}
-                                                onChange={(e) => updateLabInvestigationRow(idx, 'test_name', e.target.value)}
-                                                className="flex-1 rounded-lg border-gray-300 text-xs font-semibold py-1.5"
-                                                required
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Preparation instructions (e.g. 10hr fasting, full bladder)"
-                                                value={lab.instructions || ''}
-                                                onChange={(e) => updateLabInvestigationRow(idx, 'instructions', e.target.value)}
-                                                className="flex-1 rounded-lg border-gray-300 text-xs py-1.5"
-                                            />
+                        {(showLabSection || data.lab_investigations.length > 0) && (
+                            <div className="p-4 space-y-3">
+                                {labInvestigations.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 items-center pb-2 border-b border-gray-100">
+                                        <span className="text-[11px] font-bold text-gray-500 uppercase mr-1">Quick Select:</span>
+                                        {labInvestigations.slice(0, 10).map((test) => (
                                             <button
+                                                key={test.id}
                                                 type="button"
-                                                onClick={() => removeLabInvestigationRow(idx)}
-                                                className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 cursor-pointer"
-                                                title="Remove test"
+                                                onClick={() => addLabInvestigationRow(test)}
+                                                className="px-2 py-1 text-xs rounded-md bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-gray-200 text-gray-700 transition cursor-pointer flex items-center gap-1"
                                             >
-                                                ✕
+                                                {test.code && (
+                                                    <span className="font-mono font-bold text-[10px] text-teal-700 bg-teal-50 px-1 rounded">
+                                                        {test.code}
+                                                    </span>
+                                                )}
+                                                <span>+ {test.name}</span>
                                             </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* ════════════════════════════════════════════════════════════════
-                        STEP 3: Repertory Symptom References
-                    ════════════════════════════════════════════════════════════════ */}
-                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div
-                            onClick={() => setShowSymptomsSection(!showSymptomsSection)}
-                            className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 flex items-center justify-between cursor-pointer hover:bg-gray-100/80 transition select-none"
-                        >
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">
-                                    3
-                                </span>
-                                <h3 className="text-sm font-bold text-gray-900">
-                                    Homeopathic Repertory Reference Consultation
-                                </h3>
-                                <span className="bg-primary-50 text-primary-700 font-bold text-xs px-2 py-0.5 rounded-full border border-primary-200">
-                                    {data.symptoms.length} selected
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
-                                <span>{showSymptomsSection ? 'Hide' : 'Show'} Symptoms</span>
-                                <span>{showSymptomsSection ? '▲' : '▼'}</span>
-                            </div>
-                        </div>
-
-                        {showSymptomsSection && (
-                            <div className="p-5 space-y-4">
-                                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                                    <p className="text-xs text-gray-600">
-                                        Select up to 10 symptoms to consult approved repertory references. Matches do not establish effectiveness or patient suitability.
-                                    </p>
-                                    <div className="w-full sm:w-64">
-                                        <input
-                                            type="text"
-                                            value={symptomFilter}
-                                            onChange={(e) => setSymptomFilter(e.target.value)}
-                                            placeholder="🔍 Filter symptoms (লক্ষণ খুঁজুন)..."
-                                            className="w-full text-xs rounded-lg border-gray-300 py-1.5 px-2.5 focus:border-primary-500 focus:ring-primary-500"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 max-h-52 overflow-y-auto p-3 border border-gray-200 rounded-xl bg-gray-50/40">
-                                    {filteredSymptoms.length === 0 ? (
-                                        <div className="col-span-full text-center py-4 text-xs text-gray-400">
-                                            No symptoms matching &quot;{symptomFilter}&quot;.
-                                        </div>
-                                    ) : (
-                                        filteredSymptoms.map((s) => {
-                                            const isSelected = data.symptoms.includes(s.id);
-                                            return (
-                                                <label
-                                                    key={s.id}
-                                                    className={`flex items-center gap-2 p-2 rounded-lg text-xs cursor-pointer border transition ${
-                                                        isSelected
-                                                            ? 'bg-primary-50/80 border-primary-400 text-primary-950 font-semibold shadow-2xs'
-                                                            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100 hover:border-gray-300'
-                                                    }`}
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        value={s.id}
-                                                        checked={isSelected}
-                                                        disabled={!isSelected && data.symptoms.length >= 10}
-                                                        onChange={(e) => {
-                                                            if (e.target.checked && data.symptoms.length < 10) {
-                                                                setData('symptoms', [...data.symptoms, s.id]);
-                                                            } else {
-                                                                setData('symptoms', data.symptoms.filter((id) => id !== s.id));
-                                                            }
-                                                        }}
-                                                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-3.5 w-3.5 disabled:cursor-not-allowed disabled:opacity-40"
-                                                    />
-                                                    <span className="truncate">
-                                                        {s.name_en} {s.name_bn && `(${s.name_bn})`}
-                                                    </span>
-                                                </label>
-                                            );
-                                        })
-                                    )}
-                                </div>
-
-                                {suggestions.length > 0 && (
-                                    <div className="bg-emerald-50/80 border border-emerald-300 p-4 rounded-xl space-y-2.5 shadow-xs">
-                                        <div className="flex items-center justify-between">
-                                            <h4 className="text-xs font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
-                                                <span>⚡</span> Approved repertory references
-                                            </h4>
-                                            <span className="text-[11px] text-emerald-700 font-semibold">
-                                                Reference matches only · assess independently
-                                            </span>
-                                        </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            {suggestions.map((sugg) => (
-                                                <button
-                                                    type="button"
-                                                    key={sugg.medicine_id}
-                                                    onClick={() => setPendingRepertorySuggestion(sugg)}
-                                                    className="inline-flex items-center gap-2 bg-white border border-emerald-300 text-emerald-950 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-emerald-100 hover:border-emerald-400 transition shadow-2xs cursor-pointer"
-                                                >
-                                                    <span>Review {sugg.medicine_name}</span>
-                                                    <span className="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-extrabold border border-emerald-200">
-                                                        {sugg.reference_match_count} reference {sugg.reference_match_count === 1 ? 'match' : 'matches'}
-                                                    </span>
-                                                </button>
-                                            ))}
-                                        </div>
+                                        ))}
                                     </div>
                                 )}
-                                <p className="text-xs text-slate-600">Repertory references are not proof of clinical effectiveness or suitability and must not replace established medical treatment. No patient-specific treatment rule is applied.</p>
+
+                                {data.lab_investigations.length === 0 ? (
+                                    <p className="text-xs text-gray-400 italic text-center py-2">No diagnostic lab investigations ordered for this visit.</p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {data.lab_investigations.map((lab, idx) => (
+                                            <div key={idx} className="flex flex-col sm:flex-row items-center gap-2 bg-gray-50/60 p-2.5 rounded-lg border border-gray-200">
+                                                <span className="text-xs font-mono font-bold text-gray-400 w-6">#{idx + 1}</span>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Investigation name (e.g. CBC, RBS, USG)"
+                                                    value={lab.test_name}
+                                                    onChange={(e) => updateLabInvestigationRow(idx, 'test_name', e.target.value)}
+                                                    className="flex-1 w-full rounded-lg border-gray-300 text-xs font-semibold py-1.5"
+                                                    required
+                                                />
+                                                <input
+                                                    type="text"
+                                                    placeholder="Preparation instructions (e.g. 10hr fasting, full bladder)"
+                                                    value={lab.instructions || ''}
+                                                    onChange={(e) => updateLabInvestigationRow(idx, 'instructions', e.target.value)}
+                                                    className="flex-1 w-full rounded-lg border-gray-300 text-xs py-1.5"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeLabInvestigationRow(idx)}
+                                                    className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 cursor-pointer"
+                                                    title="Remove test"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
+
+                    {/* ════════════════════════════════════════════════════════════════
+                        STEP 3: Repertory Symptom References (Hidden in Allopathy-Only Mode)
+                    ════════════════════════════════════════════════════════════════ */}
+                    {!isAllopathyOnly && (
+                        <HomeopathicRepertorySection
+                            symptoms={symptoms}
+                            selectedSymptomIds={data.symptoms}
+                            onToggleSymptom={(symptomId, checked) => {
+                                if (checked && data.symptoms.length < 10) {
+                                    setData('symptoms', [...data.symptoms, symptomId]);
+                                } else {
+                                    setData('symptoms', data.symptoms.filter((id) => id !== symptomId));
+                                }
+                            }}
+                            onClearSymptoms={() => setData('symptoms', [])}
+                            suggestions={suggestions}
+                            onReviewSuggestion={setPendingRepertorySuggestion}
+                            showSection={showSymptomsSection}
+                            onToggleSection={() => setShowSymptomsSection(!showSymptomsSection)}
+                        />
+                    )}
 
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 4: Rx / Prescription Pad (The Main Consultation Center)
@@ -1151,7 +1077,7 @@ export default function Edit({
                                 >
                                     <span>⚙️</span> Presets &amp; Options
                                 </button>
-                                {practiceType !== 'general_practice' && (
+                                {!isAllopathyOnly && (
                                     <button
                                         type="button"
                                         onClick={() => addPrescriptionRow()}
@@ -1160,7 +1086,7 @@ export default function Edit({
                                         <span className="text-sm">+</span> Add Homeo Remedy
                                     </button>
                                 )}
-                                {practiceType !== 'homeopathy' && (
+                                {!isHomeopathyOnly && (
                                     <button
                                         type="button"
                                         onClick={() => addPharmaceuticalRow()}
@@ -1183,7 +1109,7 @@ export default function Edit({
                                         Add medications or review repertory references above. Prescriptions remain the practitioner's independent decision.
                                     </p>
                                     <div className="flex items-center justify-center gap-3">
-                                        {practiceType !== 'general_practice' && (
+                                        {!isAllopathyOnly && (
                                             <button
                                                 type="button"
                                                 onClick={() => addPrescriptionRow()}
@@ -1192,7 +1118,7 @@ export default function Edit({
                                                 + Add Homeopathic Remedy
                                             </button>
                                         )}
-                                        {practiceType !== 'homeopathy' && (
+                                        {!isHomeopathyOnly && (
                                             <button
                                                 type="button"
                                                 onClick={() => addPharmaceuticalRow()}
@@ -1213,68 +1139,13 @@ export default function Edit({
                                             >
                                                 {/* Pharma Row Header */}
                                                 <div className="bg-emerald-50/90 px-4 py-2.5 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-3 flex-1 min-w-[280px]">
-                                                        <span className="bg-emerald-700 text-white text-xs font-mono font-bold px-2.5 py-1 rounded-md shadow-2xs">
-                                                            Rx #{idx + 1} (Pharma)
-                                                        </span>
-                                                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
-                                                            <div>
-                                                                <select
-                                                                    value={item.dosage_form || 'Tablet'}
-                                                                    onChange={(e) => updatePrescriptionRow(idx, 'dosage_form', e.target.value)}
-                                                                    className="w-full rounded-lg border-gray-300 text-xs font-semibold py-1.5"
-                                                                >
-                                                                    {['Tablet', 'Capsule', 'Syrup', 'Suspension', 'Injection', 'Drops', 'Inhaler', 'Ointment'].map((f) => (
-                                                                        <option key={f} value={f}>{f}</option>
-                                                                    ))}
-                                                                </select>
-                                                            </div>
-                                                            <div className="sm:col-span-2">
-                                                                <input
-                                                                    type="text"
-                                                                    placeholder="Brand Name (e.g. Napa, Seclo)"
-                                                                    value={item.brand_name || ''}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const matched = pharmaceuticals.find((p) => p.brand_name.toLowerCase() === val.toLowerCase());
-                                                                        if (matched) {
-                                                                            const items = [...data.prescription_items];
-                                                                            items[idx] = {
-                                                                                ...items[idx],
-                                                                                pharmaceutical_id: matched.id,
-                                                                                brand_name: matched.brand_name,
-                                                                                generic_name: matched.generic_name,
-                                                                                strength: matched.strength,
-                                                                                dosage_form: matched.dosage_form,
-                                                                            };
-                                                                            setData('prescription_items', items);
-                                                                        } else {
-                                                                            updatePrescriptionRow(idx, 'brand_name', val);
-                                                                        }
-                                                                    }}
-                                                                    list={`pharma-list-${idx}`}
-                                                                    className="w-full rounded-lg border-gray-300 text-xs font-bold py-1.5"
-                                                                    required
-                                                                />
-                                                                <datalist id={`pharma-list-${idx}`}>
-                                                                    {pharmaceuticals.map((p) => (
-                                                                        <option key={p.id} value={p.brand_name}>
-                                                                            {p.brand_name} ({p.generic_name}) - {p.strength}
-                                                                        </option>
-                                                                    ))}
-                                                                </datalist>
-                                                            </div>
-                                                            <div>
-                                                                <input
-                                                                    type="text"
-                                                                    placeholder="Strength (e.g. 500mg)"
-                                                                    value={item.strength || ''}
-                                                                    onChange={(e) => updatePrescriptionRow(idx, 'strength', e.target.value)}
-                                                                    className="w-full rounded-lg border-gray-300 text-xs py-1.5"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    </div>
+                                                    <ConventionalDrugHeader
+                                                        item={item}
+                                                        idx={idx}
+                                                        pharmaceuticals={pharmaceuticals}
+                                                        onUpdateRow={updatePrescriptionRowFields}
+                                                        onUpdateField={updatePrescriptionRow}
+                                                    />
 
                                                     <button
                                                         type="button"
@@ -1391,32 +1262,17 @@ export default function Edit({
                                         >
                                         {/* Medicine Row Header */}
                                         <div className="bg-gray-50/90 px-4 py-2.5 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-                                            <div className="flex items-center gap-3 flex-1 min-w-[280px]">
-                                                <span className="bg-primary-800 text-white text-xs font-mono font-bold px-2.5 py-1 rounded-md shadow-2xs">
+                                            <div className="flex items-start gap-3 flex-1 min-w-[260px]">
+                                                <span className="bg-primary-800 text-white text-xs font-mono font-bold px-2.5 py-1.5 rounded-md shadow-2xs shrink-0">
                                                     Rx #{idx + 1}
                                                 </span>
-                                                <div className="flex-1 max-w-md">
-                                                    <select
-                                                        value={item.medicine_id}
-                                                        onChange={(e) =>
-                                                            updatePrescriptionRow(idx, 'medicine_id', e.target.value)
-                                                        }
-                                                        className="w-full rounded-lg border-gray-300 text-sm font-semibold text-gray-900 focus:border-primary-500 focus:ring-primary-500 py-1.5"
-                                                        required
-                                                    >
-                                                        <option value="">-- Select Homeopathic Remedy --</option>
-                                                        {medicines.map((m) => (
-                                                            <option key={m.id} value={m.id}>
-                                                                {m.name} {m.potency ? `— Potency: ${m.potency}` : ''}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                    {errors[`prescription_items.${idx}.medicine_id`] && (
-                                                        <p className="text-xs text-red-600 font-semibold mt-1">
-                                                            {errors[`prescription_items.${idx}.medicine_id`]}
-                                                        </p>
-                                                    )}
-                                                </div>
+                                                <HomeopathicRemedySelector
+                                                    medicines={medicines}
+                                                    value={item.medicine_id}
+                                                    index={idx}
+                                                    onChange={(selectedId) => updatePrescriptionRow(idx, 'medicine_id', selectedId)}
+                                                    error={errors[`prescription_items.${idx}.medicine_id`]}
+                                                />
                                             </div>
 
                                             <button

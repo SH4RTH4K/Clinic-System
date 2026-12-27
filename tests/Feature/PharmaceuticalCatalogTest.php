@@ -93,6 +93,13 @@ class PharmaceuticalCatalogTest extends TestCase
                 ->where('pharmaceuticals.data.0.total_stock', 150)
                 ->where('pharmaceuticals.data.0.active_batches_count', 1)
                 ->has('availableDosageForms')
+                ->has('kpis', fn ($kpi) => $kpi
+                    ->where('total_drugs', 1)
+                    ->where('active_drugs', 1)
+                    ->where('unique_generics', 1)
+                    ->where('dosage_forms_count', 1)
+                    ->where('in_stock_count', 1)
+                )
             );
     }
 

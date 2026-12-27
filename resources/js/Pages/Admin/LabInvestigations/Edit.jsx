@@ -44,10 +44,18 @@ export default function Edit({ labInvestigation }) {
     return (
         <AuthenticatedLayout>
             <Head title={`Edit ${labInvestigation.name}`} />
-            <div className="py-6 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-4xl mx-auto space-y-6">
                 <PageHeader
                     title={`Edit: ${labInvestigation.name}`}
-                    description="Update laboratory or diagnostic investigation formulary details."
+                    subtitle="Update laboratory or diagnostic investigation formulary details."
+                    actions={
+                        <Link
+                            href={route('admin.lab_investigations.index')}
+                            className="px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
+                        >
+                            Back to Catalog
+                        </Link>
+                    }
                 />
 
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xs border border-gray-100 dark:border-gray-700 p-6">

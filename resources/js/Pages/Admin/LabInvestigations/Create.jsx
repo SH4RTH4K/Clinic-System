@@ -172,10 +172,18 @@ export default function Create() {
     return (
         <AuthenticatedLayout>
             <Head title="Add Lab Investigation" />
-            <div className="py-6 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-4xl mx-auto space-y-6">
                 <PageHeader
                     title="Add Diagnostic Lab Investigation"
-                    description="Register a new laboratory test, imaging scan, or diagnostic procedure in the clinical order catalog."
+                    subtitle="Register a new laboratory test, imaging scan, or diagnostic procedure in the clinical order catalog."
+                    actions={
+                        <Link
+                            href={route('admin.lab_investigations.index')}
+                            className="px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
+                        >
+                            Back to Catalog
+                        </Link>
+                    }
                 />
 
                 {/* 1-Click Clinical Presets */}

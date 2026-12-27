@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\Pharmaceutical;
 use App\Models\User;
 use App\Models\Visit;
+use Database\Seeders\PharmaceuticalSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -323,5 +324,42 @@ class DualPracticeModeTest extends TestCase
 
         $pdfResponse->assertOk();
         $this->assertSame('application/pdf', $pdfResponse->headers->get('Content-Type'));
+    }
+
+    public function test_pharmaceutical_seeder_and_visit_workbench_support_all_practice_modes(): void
+    {
+        $this->seed(PharmaceuticalSeeder::class);
+        $this->assertGreaterThanOrEqual(70, Pharmaceutical::count());
+
+        $doctorUser = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $doctorUser->assignRole('Doctor');
+        Doctor::create([
+            'user_id' => $doctorUser->id,
+            'name' => 'Dr. Dual',
+            'credentials' => 'MBBS, BHMS',
+            'is_active' => true,
+        ]);
+
+        foreach (['homeopathy', 'general_practice', 'integrative_dual'] as $mode) {
+            ClinicSetting::query()->updateOrCreate(
+                ['id' => 1],
+                [
+                    'clinic_name_en' => 'RemediQ Mode Clinic',
+                    'doctor_name' => 'Dr. Dual',
+                    'doctor_credentials' => 'MBBS, BHMS',
+                    'phone' => '+8801700000000',
+                    'address' => 'Dhaka',
+                    'practice_type' => $mode,
+                ]
+            );
+
+            $this->actingAs($doctorUser)
+                ->get(route('admin.visits.create'))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('practiceType', $mode)
+                    ->has('pharmaceuticals', Pharmaceutical::where('is_active', true)->count())
+                );
+        }
     }
 }

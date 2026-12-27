@@ -4,6 +4,7 @@ import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
+import usePermission from '@/Components/usePermission';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 
@@ -27,13 +28,12 @@ const DOSAGE_FORM_ICONS = {
     'IV Infusion': '💧',
 };
 
-export default function Index({ pharmaceuticals, filters = {}, availableDosageForms = [] }) {
-    const { auth = {} } = usePage().props;
-    const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('pharmaceuticals.create');
-    const canUpdate = permissions.includes('pharmaceuticals.update');
-    const canDelete = permissions.includes('pharmaceuticals.delete');
-    const canViewInventory = permissions.includes('inventory.view');
+export default function Index({ pharmaceuticals, filters = {}, availableDosageForms = [], kpis = {} }) {
+    const can = usePermission();
+    const canCreate = can('pharmaceuticals.create');
+    const canUpdate = can('pharmaceuticals.update');
+    const canDelete = can('pharmaceuticals.delete');
+    const canViewInventory = can('inventory.view');
 
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [selectedForm, setSelectedForm] = useState(filters.dosage_form || 'all');
@@ -230,12 +230,12 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
     return (
         <AuthenticatedLayout>
             <Head title="Pharmaceuticals Catalog" />
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title="Pharmaceutical Drugs (ঔষধ ক্যাটালগ)"
                     subtitle="General Practice & Allopathy medication catalog: generic & brand names, strengths, dosage forms, and batch inventory."
                     actions={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <a
                                 href={route('admin.pharmaceuticals.export', {
                                     search: searchTerm || undefined,
@@ -268,6 +268,35 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                         </div>
                     }
                 />
+
+                {/* Sidebar-Aware Executive KPI Ribbon */}
+                <section className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3" aria-label="Pharmaceutical Formulary Metrics">
+                    <div className="bg-white p-3.5 rounded-xl border border-sky-200 shadow-2xs flex flex-col justify-between">
+                        <div className="text-[11px] font-semibold text-sky-700 uppercase tracking-wider">Total Drugs 💊</div>
+                        <div className="text-2xl font-bold text-gray-900 mt-1">{kpis.total_drugs ?? pharmaceuticals?.total ?? 0}</div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">{kpis.active_drugs ?? 0} active in Rx builder</div>
+                    </div>
+                    <div className="bg-white p-3.5 rounded-xl border border-indigo-200 shadow-2xs flex flex-col justify-between">
+                        <div className="text-[11px] font-semibold text-indigo-700 uppercase tracking-wider">Generic Molecules 🧬</div>
+                        <div className="text-2xl font-bold text-indigo-900 mt-1">{kpis.unique_generics ?? 0}</div>
+                        <div className="text-[11px] text-indigo-600 mt-0.5">Distinct active salts</div>
+                    </div>
+                    <div className="bg-white p-3.5 rounded-xl border border-purple-200 shadow-2xs flex flex-col justify-between">
+                        <div className="text-[11px] font-semibold text-purple-700 uppercase tracking-wider">Dosage Forms 🧪</div>
+                        <div className="text-2xl font-bold text-purple-900 mt-1">{kpis.dosage_forms_count ?? availableDosageForms.length}</div>
+                        <div className="text-[11px] text-purple-600 mt-0.5">Tab, Cap, Syrup, Inj, Drops</div>
+                    </div>
+                    <div className="bg-white p-3.5 rounded-xl border border-teal-200 shadow-2xs flex flex-col justify-between">
+                        <div className="text-[11px] font-semibold text-teal-700 uppercase tracking-wider">Rx Ready ✅</div>
+                        <div className="text-2xl font-bold text-teal-900 mt-1">{kpis.active_drugs ?? 0}</div>
+                        <div className="text-[11px] text-teal-600 mt-0.5">Visible in consultations</div>
+                    </div>
+                    <div className="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs flex flex-col justify-between col-span-2 lg:col-span-2 2xl:col-span-1">
+                        <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">In-Stock Batches 📦</div>
+                        <div className="text-2xl font-bold text-emerald-800 mt-1">{kpis.in_stock_count ?? 0}</div>
+                        <div className="text-[11px] text-emerald-600 mt-0.5">ডিসপেনসারিতে স্টক যুক্ত ওষুধ</div>
+                    </div>
+                </section>
 
                 {/* Filter and Search Bar */}
                 <div className="bg-white p-4 rounded-xl shadow-2xs border border-gray-200 space-y-4">

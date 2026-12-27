@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
         $this->call(PatientNumberingProfileSeeder::class);
         $this->call(ManufacturerSeeder::class);
         $this->call(MedicineSeeder::class);
+        $this->call(PharmaceuticalSeeder::class);
         $this->call(LabInvestigationSeeder::class);
         $this->call(SymptomSeeder::class);
         $this->call(SymptomMedicineMapSeeder::class);
@@ -75,6 +76,8 @@ class DatabaseSeeder extends Seeder
             'medicines.view',
             'symptoms.view',
             'symptom_medicine_map.view',
+            'advice_items.view',
+            'food_restrictions.view',
             'appointments.view', 'appointments.update',
             'reports.view', 'reports.export',
         ]);

@@ -100,7 +100,7 @@ export default function Show({ visit, prescriptionHistory = [], canCancelPrescri
     return (
         <AuthenticatedLayout>
             <Head title={`Visit #${visit.id} - ${patientName}`} />
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title={`Visit #${visit.id} – ${patientName}`}
                     subtitle={`Patient ID: ${patientIdentifier} • Visit Date: ${visit.visit_date}`}

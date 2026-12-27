@@ -349,7 +349,7 @@ class VisitController extends Controller
             'canFinalize' => $user->can('visits.finalize') && $responsibleDoctor !== null,
             'symptoms' => Symptom::where('is_active', true)->get(),
             'medicines' => Medicine::where('is_active', true)->get(),
-            'pharmaceuticals' => Pharmaceutical::where('is_active', true)->limit(50)->get(),
+            'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
             'labInvestigations' => LabInvestigation::where('is_active', true)->get(),
             'practiceType' => $practiceType,
             'defaultAdvice' => AdviceItem::where('is_default', true)->get(),
@@ -578,7 +578,7 @@ class VisitController extends Controller
                 && request()->user()->doctorProfile()->where('is_active', true)->exists(),
             'symptoms' => Symptom::where('is_active', true)->get(),
             'medicines' => Medicine::where('is_active', true)->get(),
-            'pharmaceuticals' => Pharmaceutical::where('is_active', true)->limit(50)->get(),
+            'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
             'labInvestigations' => LabInvestigation::where('is_active', true)->get(),
             'practiceType' => $practiceType,
             'allAdvice' => AdviceItem::all(),
@@ -1051,7 +1051,12 @@ class VisitController extends Controller
         $suggestions = DB::table('symptom_medicine_map')
             ->join('symptoms', 'symptoms.id', '=', 'symptom_medicine_map.symptom_id')
             ->join('medicines', 'medicines.id', '=', 'symptom_medicine_map.medicine_id')
-            ->select('symptom_medicine_map.medicine_id', DB::raw('COUNT(DISTINCT symptom_medicine_map.symptom_id) AS reference_match_count'), DB::raw('MIN(symptom_medicine_map.priority) AS best_priority'))
+            ->select(
+                'symptom_medicine_map.medicine_id',
+                DB::raw('COUNT(DISTINCT symptom_medicine_map.symptom_id) AS reference_match_count'),
+                DB::raw('SUM(symptom_medicine_map.priority) AS cumulative_grade'),
+                DB::raw('MAX(symptom_medicine_map.priority) AS best_priority')
+            )
             ->whereIn('symptom_medicine_map.symptom_id', $symptomIds)
             ->where('symptom_medicine_map.review_status', 'approved')
             ->where('symptom_medicine_map.is_approved', true)
@@ -1060,19 +1065,58 @@ class VisitController extends Controller
             ->where('medicines.is_active', true)
             ->groupBy('symptom_medicine_map.medicine_id')
             ->orderByDesc('reference_match_count')
-            ->orderBy('best_priority')
+            ->orderByDesc('cumulative_grade')
+            ->orderByDesc('best_priority')
             ->limit(10)
             ->get();
 
         $medicineIds = $suggestions->pluck('medicine_id');
         $medicines = Medicine::whereIn('id', $medicineIds)->where('is_active', true)->get()->keyBy('id');
 
-        return response()->json($suggestions->map(fn ($suggestion): array => [
-            'medicine_id' => $suggestion->medicine_id,
-            'medicine_name' => $medicines[$suggestion->medicine_id]->name,
-            'reference_match_count' => (int) $suggestion->reference_match_count,
-            'best_priority' => (int) $suggestion->best_priority,
-        ])->values());
+        $matchedDetails = DB::table('symptom_medicine_map')
+            ->join('symptoms', 'symptoms.id', '=', 'symptom_medicine_map.symptom_id')
+            ->select(
+                'symptom_medicine_map.medicine_id',
+                'symptom_medicine_map.symptom_id',
+                'symptom_medicine_map.priority',
+                'symptom_medicine_map.note',
+                'symptoms.code as symptom_code',
+                'symptoms.name_en as symptom_name'
+            )
+            ->whereIn('symptom_medicine_map.medicine_id', $medicineIds)
+            ->whereIn('symptom_medicine_map.symptom_id', $symptomIds)
+            ->where('symptom_medicine_map.review_status', 'approved')
+            ->where('symptom_medicine_map.is_approved', true)
+            ->whereNull('symptom_medicine_map.deleted_at')
+            ->get()
+            ->groupBy('medicine_id');
+
+        return response()->json($suggestions->map(function ($suggestion) use ($medicines, $matchedDetails): array {
+            $medicine = $medicines->get($suggestion->medicine_id);
+            $details = collect($matchedDetails->get($suggestion->medicine_id, []))->map(fn ($row): array => [
+                'symptom_id' => (int) $row->symptom_id,
+                'symptom_code' => $row->symptom_code,
+                'symptom_name' => $row->symptom_name,
+                'grade' => (int) $row->priority,
+                'note' => $row->note,
+            ])->values()->all();
+
+            return [
+                'medicine_id' => $suggestion->medicine_id,
+                'medicine_name' => $medicine?->name,
+                'abbreviation' => $medicine?->abbreviation,
+                'common_name' => $medicine?->common_name,
+                'potency' => $medicine?->potency,
+                'kingdom' => $medicine?->kingdom,
+                'thermal_state' => $medicine?->thermal_state,
+                'keynotes' => $medicine?->keynotes,
+                'relationships' => $medicine?->relationships,
+                'reference_match_count' => (int) $suggestion->reference_match_count,
+                'cumulative_grade' => (int) $suggestion->cumulative_grade,
+                'best_priority' => (int) $suggestion->best_priority,
+                'matched_symptoms' => $details,
+            ];
+        })->values());
     }
 
     public function pdf(Visit $visit)

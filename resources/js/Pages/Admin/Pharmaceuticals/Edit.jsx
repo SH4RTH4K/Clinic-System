@@ -32,7 +32,7 @@ export default function Edit({ pharmaceutical, manufacturers = [] }) {
     return (
         <AuthenticatedLayout>
             <Head title={`Edit ${pharmaceutical.brand_name}`} />
-            <div className="py-6 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-4xl mx-auto space-y-6">
                 <PageHeader
                     title={`Edit Drug: ${pharmaceutical.brand_name}`}
                     subtitle="Update conventional pharmaceutical details, strength, or formulation in the clinical formulary."

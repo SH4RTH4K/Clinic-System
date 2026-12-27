@@ -64,10 +64,25 @@ class PharmaceuticalController extends Controller
             ->orderBy('dosage_form')
             ->pluck('dosage_form');
 
+        $kpis = [
+            'total_drugs' => Pharmaceutical::count(),
+            'active_drugs' => Pharmaceutical::where('is_active', true)->count(),
+            'unique_generics' => Pharmaceutical::distinct('generic_name')->whereNotNull('generic_name')->count('generic_name'),
+            'dosage_forms_count' => Pharmaceutical::distinct('dosage_form')->whereNotNull('dosage_form')->count('dosage_form'),
+            'in_stock_count' => Pharmaceutical::whereHas('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0))->count(),
+        ];
+
         return Inertia::render('Admin/Pharmaceuticals/Index', [
             'pharmaceuticals' => $pharmaceuticals,
-            'filters' => $request->only(['search', 'dosage_form', 'status', 'stock_status', 'per_page']),
+            'filters' => [
+                'search' => $request->input('search'),
+                'dosage_form' => $request->input('dosage_form'),
+                'status' => $request->input('status'),
+                'stock_status' => $request->input('stock_status'),
+                'per_page' => $request->input('per_page'),
+            ],
             'availableDosageForms' => $dosageForms,
+            'kpis' => $kpis,
         ]);
     }
 

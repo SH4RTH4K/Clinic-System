@@ -4,7 +4,8 @@ import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import usePermission from '@/Components/usePermission';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 
 const CATEGORY_CONFIG = {
@@ -28,11 +29,10 @@ const SPECIMEN_CONFIG = {
 };
 
 export default function Index({ labInvestigations, filters = {}, metrics = {} }) {
-    const { auth = {} } = usePage().props;
-    const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('lab_investigations.create');
-    const canUpdate = permissions.includes('lab_investigations.update');
-    const canDelete = permissions.includes('lab_investigations.delete');
+    const can = usePermission();
+    const canCreate = can('lab_investigations.create');
+    const canUpdate = can('lab_investigations.update');
+    const canDelete = can('lab_investigations.delete');
 
     const [search, setSearch] = useState(filters.search || '');
     const [category, setCategory] = useState(filters.category || 'all');
@@ -191,11 +191,11 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
     return (
         <AuthenticatedLayout>
             <Head title="Diagnostic Lab Investigations" />
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title="Diagnostic Lab Investigations (পরীক্ষা-নিরীক্ষা ক্যাটালগ)"
-                    description="Standard clinical laboratory tests and imaging investigations for doctor consultation orders and cashier billing."
-                    action={
+                    subtitle="Standard clinical laboratory tests and imaging investigations for doctor consultation orders and cashier billing."
+                    actions={
                         canCreate && (
                             <Link
                                 href={route('admin.lab_investigations.create')}
@@ -204,14 +204,14 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
                                 </svg>
-                                <span>+ Add Investigation</span>
+                                <span>Add Investigation</span>
                             </Link>
                         )
                     }
                 />
 
                 {/* Header KPI Ribbon */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-2xs border border-gray-100 dark:border-gray-700">
                         <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Total Tests</div>
                         <div className="mt-1 flex items-baseline justify-between">
