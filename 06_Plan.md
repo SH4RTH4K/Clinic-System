@@ -28,9 +28,9 @@
 | **12** | Waiting Room Queue & Calendar | `[x] COMPLETED` | Interactive calendar, TV Queue screen, Token calling chime |
 | **13** | Automated Patient Communications | `[x] COMPLETED` | SMS appointment confirmation, WhatsApp prescription share |
 | **34** | Manufacturers & Suppliers Master | `[x] COMPLETED` | Company directory, MR contacts, inventory intake combobox |
-| **35** | Diagnostic Lab Investigations | `[x] COMPLETED` | 35 pre-seeded tests, specimen types, fees, responsive cards |
-| **36** | Kent Repertory Symptoms Catalog | `[x] COMPLETED` | 50 Kent rubrics, 11 chapters, CDSS links, responsive touch cards |
-| **37** | Repertory Knowledge Graph | `[x] COMPLETED` | Multi-filter search, Grade 1-4, review queue, responsive cards |
+| **35** | Diagnostic Lab Investigations | `[x] COMPLETED` | 60 seeded tests across 6 disciplines, searchable visit combobox, fees, responsive cards |
+| **36** | Kent Repertory Symptoms Catalog | `[x] COMPLETED` | 140+ Kent/Synthesis rubrics, 18 chapters, CDSS links, responsive touch cards |
+| **37** | Repertory Knowledge Graph | `[x] COMPLETED` | Multi-filter search, Grade 1-4 (420+ mappings), review queue, responsive cards |
 | **38** | Clinical Advice & Instructions Master | `[x] COMPLETED` | 25 seeded guidelines, 6 categories, default presets, mobile touch cards |
 
 ---
@@ -1036,6 +1036,21 @@
 - [x] **Task 65.4**: Automated Testing, Formatting & Build Verification
   - Expanded `PharmaceuticalCatalogTest` and `DualPracticeModeTest` verifying KPI metrics, 80+ seeded drugs, and all three clinic practice modes (`homeopathy`, `general_practice`, `integrative_dual`).
   - Formatted PHP with Pint, compiled Vite production assets (`npm run build`), and synchronized `01_PRD.md`, `03_UI_Spec.md`, and `06_Plan.md`.
+
+### Phase 66: Multi-Select Case Modifiers (Homeopathy & Allopathy), 60+ Diagnostic Labs & Deeper RADAR Matrix (`[x] COMPLETED`)
+- [x] **Task 66.1**: Practice-Adaptive Multi-Select Mind & Modalities (`PhysicalGeneralsCard.jsx`, `Visit.php`, `StoreVisitRequest.php`, `UpdateVisitRequest.php`, `VisitController.php`, `Show.jsx`, `DigitalPrescription.jsx`, `prescription.blade.php`)
+  - Upgraded **Mind & Disposition**, **Modalities: Aggravation (`<`)**, and **Modalities: Amelioration (`>`)** into a shared `<MultiSelectTagField>` supporting preset toggle chips, quick-add dropdown, and custom bilingual entry while preserving backward compatibility with legacy comma-delimited string payloads via `Visit::stringOrTagArrayRule()` and `Visit::formatPhysicalGeneralText()`.
+  - Enabled Allopathy (`general_practice`) mode adaptation showing **Mood & Mental Status**, **Aggravating / Triggering Factors (`<`)**, and **Relieving Factors (`>`)** while keeping Homeopathic constitutional-only fields hidden.
+  - Fixed `VisitController::changedVisitFields()` PHP 8 `Array to string conversion` defect when amending finalized visits containing array `physical_generals`, and upgraded `Visits/Show.jsx`, `Public/DigitalPrescription.jsx`, and `prescription.blade.php` to display multi-select chips/badges across modes.
+- [x] **Task 66.2**: 60+ Diagnostic Lab Investigations & Searchable Billing-Linked Consultation Picker (`LabInvestigationSeeder.php`, `DiagnosticInvestigationsSection.jsx`, `Visits/Create.jsx`, `Visits/Edit.jsx`)
+  - Expanded `LabInvestigationSeeder` from 22 to **60+** primary-care & specialist tests across Hematology, Biochemistry & Endocrinology (FT3/FT4, Vitamin D/B12, CRP, IgE, PSA), Microbiology & Serology (Widal, Malaria, HBsAg, Anti-HCV, Sputum AFB), Radiology (CT Brain, MRI LS Spine, X-Rays), Ultrasound, and Cardiac/PFT (Echo, Troponin-I, D-Dimer, Spirometry).
+  - Extracted shared `DiagnosticInvestigationsSection.jsx` with 6-category filter tabs, up to 24 category-filtered quick chips, responsive mobile card header rows, and `<SearchableCombobox>` lookup auto-linking `lab_investigation_id` so POS invoices calculate `standard_cost` automatically instead of defaulting to ৳0.00.
+- [x] **Task 66.3**: Deeper RADAR-Aligned Repertory Rubrics, 18 Chapters & Responsive Matrix (`RepertoryChapters.js`, `SymptomSeeder.php`, `SymptomMedicineMapSeeder.php`, `HomeopathicRepertorySection.jsx`, `RepertoryAnalysisMatrix.jsx`, `SymptomMedicineSuggestionRequest.php`, `VisitController.php`)
+  - Audited `F:\RADAR10\RADAR10` (`KENT_E.11` 67k+ binary FairCom c-tree records, `synt_e.92`, `English_H7_2003_754_Volumes.NFO`) and deepened RemediQ's curated MySQL repertory catalog from 80 to **140+ bilingual rubrics across 18 classical chapters** (adding `Mouth/Teeth/Throat`, `Male & Prostate`, `Female & Menses`, `Heart & Circulation`) with **420+ approved Grade 1–4 mappings**.
+  - Raised consultation selection ceiling from 10 to **20 rubrics**, expanded top suggestions to **15 remedies**, added **Kingdom** & **Thermal State** filters to `RepertoryAnalysisMatrix.jsx`, and defaulted mobile viewports (`< 768px`) to compact Quick Cards while keeping Matrix Sheet on desktop (`>= 768px`).
+- [x] **Task 66.4**: Multi-Screen Refinements, Verification & Canonical Documentation Sync
+  - Responsive `grid-cols-1 sm:grid-cols-3` Thermal State cards in `PhysicalGeneralsCard.jsx`, mobile-clean lab investigation rows, and full doc sync (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `05_Schema.md`, `06_Plan.md`).
+  - Verified with expanded PHPUnit tests (`ClinicalVitalsAndCaseTakingTest`, `MedicineWorkstationTest`, `LabInvestigationManagementTest`, `DualPracticeModeTest`), Laravel Pint, and `npm run build`.
 
 
 

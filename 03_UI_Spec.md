@@ -52,23 +52,24 @@ The Doctor Workbench (`resources/js/Pages/Visits/Create.jsx` and `Edit.jsx`) inc
 ### 3.1 Mode 1: Homeopathy Workbench
 - **Clinical Left Column**:
   - Chief complaints textarea with auto-imported Medical History & Allergies.
-  - **Chapter-Filtered Repertory Selector (`HomeopathicRepertorySection.jsx`)**: 14-chapter filter pills (`mind`, `vertigo`, `head`, `eyes_ent`, `respiratory`, `digestion`, `abdomen_stool`, `urinary`, `back`, `extremities`, `skin`, `sleep`, `fever`, `generalities`), removable selected rubric chips (`MIND-01 ×`), rubric search, `code` + `< / >` modalities preview cards.
+  - **Chapter-Filtered Repertory Selector (`HomeopathicRepertorySection.jsx`)**: 18-chapter filter pills (`mind`, `vertigo`, `head`, `eyes_ent`, `mouth_throat`, `digestion`, `abdomen_stool`, `urinary`, `male`, `female`, `respiratory`, `heart_circulation`, `back`, `extremities`, `sleep`, `skin`, `fever`, `generalities`), removable selected rubric chips (`MIND-01 ×`, up to 20 rubrics), rubric search, `code` + `< / >` modalities preview cards.
   - **RADAR Repertorization Analysis Matrix (`RepertoryAnalysisMatrix.jsx`)**:
-    - Ranked Remedy Suggestion Quick Cards showing match counts, cumulative Grade 4→1 scores, RADAR abbreviations, kingdom badges, and thermal states.
-    - Full Rubrics × Remedies comparison grid displaying Grade 1–4 cells (`4` Keynote, `3` Strong, `2` Moderate, `1` Ordinary), one-click **Materia Medica Keynotes & Relationships** quick-inspect drawer, and one-click `+ Add Rx` insertion.
-  - Physical Generals accordion (Thermal reaction, Thirst, Cravings, Aversions, Sleep), with Diagnostic Lab Investigations collapsed by default in pure Homeopathy mode unless explicitly opened or ordered.
+    - Responsive mode switching: defaults to `Quick Cards` on mobile viewports (`< 768px`) to eliminate wide table overflow and `Matrix Sheet` on desktop (`>= 768px`).
+    - Built-in **Kingdom & Thermal State filters**, up to 15 ranked remedies with cumulative Grade 4→1 scores, one-click **Materia Medica Keynotes & Relationships** quick-inspect drawer, and one-click `+ Add Rx` insertion.
+  - **Multi-Select Physical Generals & Modalities (`PhysicalGeneralsCard.jsx`)**: Stacked responsive Thermal buttons (`grid-cols-1 sm:grid-cols-3`), Thirst/Cravings/Aversions pills, Tongue/Sweat/Sleep, plus structured multi-select preset dropdown + custom tag entry + toggle chips for **Mind & Disposition**, **Aggravation (`<`)**, and **Amelioration (`>`)**. Diagnostic Lab Investigations (`DiagnosticInvestigationsSection.jsx`) starts collapsed in pure Homeopathy mode unless explicitly opened or ordered.
 - **Prescription Right Column**:
   - Instant searchable RADAR Remedy Selector (`HomeopathicRemedySelector.jsx` / `SearchableCombobox.jsx`) matching Latin name, `[abbreviation]`, `common_name`, Bengali name, `kingdom`, and `potency`, with inline Materia Medica Keynotes & Relationships quick-peek strip.
   - Potency selector (e.g., 30C, 200C, 1M, LM-01), Dosage vehicle, Frequency & Duration pills, Bengali instructions & Dietary restrictions checklist.
 
 ### 3.2 Mode 2: General Practice (Allopathy) Workbench (`[x] Implemented`)
-- **Strict Mode Isolation**: Hides `PhysicalGeneralsCard`, Homeopathic Repertory Consultation (`HomeopathicRepertorySection`), and Homeopathic Remedy actions in pure General Practice / Allopathy mode, while automatically expanding Diagnostic Lab Investigations.
+- **Strict Mode Isolation**: Hides purely Homeopathic constitutional fields (`Thermal`, `Desires/Aversions`), Homeopathic Repertory Consultation (`HomeopathicRepertorySection`), and Homeopathic Remedy actions in pure General Practice / Allopathy mode, while adapting `PhysicalGeneralsCard` to display **Mood & Mental Status**, **Aggravating / Triggering Factors (`<`)**, and **Relieving Factors (`>`)** as structured multi-select chips, and automatically expanding `DiagnosticInvestigationsSection`.
 - **Clinical Left Column**:
   - Patient Vitals Strip: BP (`120/80 mmHg`), Pulse (`76 bpm`), Temp (`98.4 °F`), Weight (`68 kg`), Blood Sugar (`6.2 mmol/L`).
   - Chief complaints & Onset duration.
+  - Multi-Select Mental Status, Aggravating & Relieving Factors (`PhysicalGeneralsCard.jsx` Allopathy profile).
   - Clinical Examination & Findings.
   - Provisional / Final Diagnosis field with ICD-10 search or free-text tagger.
-  - Diagnostic Lab Investigation Order builder (Multi-select chip picker for CBC, Lipid Profile, LFT, X-Ray, etc.).
+  - **Searchable Diagnostic Lab Order Builder (`DiagnosticInvestigationsSection.jsx`)**: Category filter strip (`Hematology`, `Biochemistry`, `Microbiology`, `Radiology`, `Ultrasound`, `Cardiac / PFT`), quick-add chips with standard pricing, and `<SearchableCombobox>` lookup linking `lab_investigation_id` automatically for POS billing.
 - **Prescription Right Column**:
   - **Searchable Brand & Generic Combobox (`ConventionalDrugHeader.jsx`)**: Instant autocomplete via `SearchableCombobox` matching Generic Name (*Paracetamol*, *Azithromycin*, *Omeprazole*), Brand Name (*Napa*, *Seclo*, *Zimax*), Strength, Dosage Form, and Manufacturer (auto-filling form & strength, plus custom drug typing support).
   - Strength indicator (e.g., *500mg*, *650mg*, *20mg/5ml*).
