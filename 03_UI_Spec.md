@@ -191,3 +191,14 @@ The primary landing screen (`resources/js/Pages/Admin/Dashboard.jsx`) is organiz
    - Compact `7/5` balanced grid pairing the Switchable 7-Day Visits/Revenue Pulse bar chart alongside Appointments Triage (eliminating vertical height voids).
    - Recent Patients & Demographics bar, Recent Invoices & Dues, Pharmacy Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`Homeo` vs `Rx` badges).
    - Practice-mode filtered Knowledge Base Reference Strip positioned cleanly at the bottom (`Lab Investigations` & `Pharmaceuticals` hidden in Homeopathy-only mode; Homeopathy catalogs hidden in General Practice-only mode).
+
+---
+
+## 7. Repertory Reference Review Modal UI Specification (`[x] Implemented`)
+
+Triggered from `RepertoryAnalysisMatrix.jsx` in both `Visits/Create.jsx` and `Visits/Edit.jsx` whenever a clinician selects a repertorized remedy for review (`RepertoryReferenceReview.jsx`):
+
+- **Multi-Screen Shell (`Mobile`, `Tablet`, `Desktop`)**: Bottom-sheet layout on phones (`items-end rounded-t-2xl max-h-[94vh]`) transitioning to a centered `max-w-3xl` dialog (`sm:items-center sm:rounded-2xl sm:max-h-[90vh]`) with body scroll lock, pinned header & close button (`>=40px`), scrollable body, and sticky footer with `44px` touch buttons (`flex-col-reverse sm:flex-row`).
+- **Clinical Evidence & Governance Context**: Preserves non-substitutive clinical disclaimer + independent-assessment notice, collapsible matched rubric chips with Grade `4→1` badges, RADAR keynotes/relationships, active stock status badge (`stock_qty`), and duplicate-in-draft warning (`existingMedicineIds`).
+- **Bilingual Preset Parity**: Uses `HomeopathicRemedySelector` for instant Latin/RADAR `[abbr]`/potency/Bengali lookup, tap-friendly `timing_options` pills, `config.meal_relations` grid buttons, bilingual `dose_units`, `duration_presets` quick chips (`1–365`), and `dilution_instructions` + `default_instruction` quick-apply (`max 255` chars).
+- **Consolidated Clinician Sign-Off Gate**: Replaces fragmented multi-checkbox forms with one explicit attestation checkbox (unchecked on open, auto-reset whenever any prescription parameter changes) paired with inline validation blocker hints (`dose 0.1–100`, `duration 1–365`, `timing >= 1`).

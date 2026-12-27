@@ -105,7 +105,8 @@ flowchart TD
     CollectGenerals --> SelectRubrics[Select up to 20 Rubrics across 18 Kent Chapters]
     SelectRubrics --> AutoRepertorize["RADAR Matrix (Top 15 Remedies, Kingdom/Thermal Filters, Grades 4→1)"]
     AutoRepertorize --> InspectKeynotes[Inspect Remedy Keynotes & Relationships]
-    InspectKeynotes --> PrescribeRemedy[Add Remedies, Potency 30C/200C/LM, Dosage]
+    InspectKeynotes --> ReviewRefModal[Review Repertory Reference Modal: Evidence, Presets & Clinician Sign-Off]
+    ReviewRefModal --> PrescribeRemedy[Add Remedies, Potency 30C/200C/LM, Dosage]
     PrescribeRemedy --> AddDietary[Add Food Restrictions & Dietary Advice]
     AddDietary --> FinalizeCommon[Review & Finalize Consultation]
 

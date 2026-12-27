@@ -1072,6 +1072,15 @@
 - [x] **Task 68.3**: Verification & Workflow Sync
   - Expanded `ClinicalVitalsAndCaseTakingTest.php`, synced canonical workflow docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `06_Plan.md`), ran Pint, built Vite assets, and passed PHPUnit feature suites.
 
+### Phase 69: Repertory Reference Review Modal Overhaul & Multi-Screen Ergonomics (`[x] COMPLETED`)
+- [x] **Task 69.1**: Clinical Context, Searchable Selector & Config Parity (`RepertoryReferenceReview.jsx`, `HomeopathicRemedySelector.jsx`, `Visits/Create.jsx`, `Visits/Edit.jsx`)
+  - Surfaced `suggestion` matched rubrics (Grade `4→1` badges), RADAR keynotes/relationships, dispensary `stock_qty` badge, and duplicate-in-draft indicator (`existingMedicineIds`) inside the review modal while preserving clinical disclaimer & independent-assessment banners.
+  - Replaced the flat `<select>` with searchable `HomeopathicRemedySelector` (matching name, `[abbr]`, common name, potency, Bengali name) and wired `config.meal_relations`, `config.timing_options`, bilingual `config.dose_units`, `config.duration_presets`, `config.dilution_instructions`, and `selectedMedicine.default_instruction`.
+- [x] **Task 69.2**: Backend Validation Alignment, Consolidated Clinician Sign-Off & Mobile Chrome (`RepertoryReferenceReview.jsx`)
+  - Aligned client bounds to `StoreVisitRequest` / `UpdateVisitRequest` (`dose_qty` `0.1–100`, integer `duration_days` `1–365`, `dilution_note <= 255` chars), consolidated the 5 scattered checkboxes into an explicit unchecked-by-default clinician verification gate (auto-resetting on any field edit) with live blocker hints, and refactored modal chrome into a mobile bottom-sheet / desktop centered flex dialog with pinned header/footer (`>=44px` touch buttons).
+- [x] **Task 69.3**: Verification & Workflow Sync
+  - Synchronized `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, and `06_Plan.md`, verified clean Vite production bundle (`npm run build`), and passed consultation PHPUnit feature suites.
+
 
 
 
