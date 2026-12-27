@@ -66,7 +66,7 @@ export default function HomeopathicRepertorySection({
                         Homeopathic Repertory Reference Consultation
                     </h3>
                     <span className="bg-primary-50 text-primary-700 font-bold text-xs px-2 py-0.5 rounded-full border border-primary-200 shrink-0">
-                        {selectedSymptomIds.length}/10 selected
+                        {selectedSymptomIds.length}/20 selected
                     </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold shrink-0">
@@ -79,7 +79,7 @@ export default function HomeopathicRepertorySection({
                 <div className="p-4 sm:p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <p className="text-xs text-gray-600">
-                            Filter by Kent/Synthesis chapter or search code/rubric path. Select up to 10 symptoms to run RADAR-style Grade 4→1 repertorization.
+                            Filter by Kent/Synthesis chapter or search code/rubric path. Select up to 20 symptoms to run RADAR-style Grade 4→1 repertorization.
                         </p>
                         <div className="w-full sm:w-72 shrink-0">
                             <input
@@ -163,7 +163,7 @@ export default function HomeopathicRepertorySection({
                         ) : (
                             filteredSymptoms.map((s) => {
                                 const isSelected = selectedSymptomIds.includes(s.id);
-                                const disabled = !isSelected && selectedSymptomIds.length >= 10;
+                                const disabled = !isSelected && selectedSymptomIds.length >= 20;
                                 return (
                                     <label
                                         key={s.id}

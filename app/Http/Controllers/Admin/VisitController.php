@@ -548,6 +548,7 @@ class VisitController extends Controller
             'visit' => $visit,
             'prescriptionHistory' => $prescriptionHistory,
             'canCancelPrescription' => $this->visitAuthorization->canCancelPrescription($request->user(), $visit),
+            'practiceType' => ClinicSetting::first()?->practice_type ?? 'homeopathy',
         ]);
     }
 
@@ -990,6 +991,14 @@ class VisitController extends Controller
                 $before = $before->format('Y-m-d');
             }
 
+            if (is_array($before) || is_array($after)) {
+                if (($before ?? []) !== ($after ?? [])) {
+                    $changedFields[] = $field;
+                }
+
+                continue;
+            }
+
             if ((string) ($before ?? '') !== (string) ($after ?? '')) {
                 $changedFields[] = $field;
             }
@@ -1015,24 +1024,48 @@ class VisitController extends Controller
         }
 
         if (array_key_exists('prescription_items', $validated)) {
-            $before = $visit->prescriptionItems()->orderBy('sort_order')->get()->map(fn (PrescriptionItem $item) => [
-                'medicine_id' => (int) $item->medicine_id,
-                'timing' => $item->timing ?? [],
+            $normalizeItem = static function (array $row): array {
+                $isPharma = ($row['item_type'] ?? '') === 'pharmaceutical'
+                    || ! empty($row['pharmaceutical_id'])
+                    || ! empty($row['brand_name']);
+
+                return [
+                    'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
+                    'medicine_id' => $isPharma ? null : (isset($row['medicine_id']) ? (int) $row['medicine_id'] : null),
+                    'pharmaceutical_id' => isset($row['pharmaceutical_id']) ? (int) $row['pharmaceutical_id'] : null,
+                    'brand_name' => $row['brand_name'] ?? null,
+                    'generic_name' => $row['generic_name'] ?? null,
+                    'strength' => $row['strength'] ?? null,
+                    'dosage_form' => $row['dosage_form'] ?? null,
+                    'timing' => $row['timing'] ?? [],
+                    'before_after' => $row['before_after'] ?? '',
+                    'dose_qty' => (string) ($row['dose_qty'] ?? ''),
+                    'dose_unit' => $row['dose_unit'] ?? '',
+                    'dilution_note' => $row['dilution_note'] ?? 'with half a cup of water',
+                    'duration_days' => isset($row['duration_days']) && $row['duration_days'] !== '' ? (int) $row['duration_days'] : null,
+                ];
+            };
+
+            $before = $visit->prescriptionItems()->orderBy('sort_order')->get()->map(fn (PrescriptionItem $item): array => $normalizeItem([
+                'item_type' => $item->item_type,
+                'medicine_id' => $item->medicine_id,
+                'pharmaceutical_id' => $item->pharmaceutical_id,
+                'brand_name' => $item->brand_name,
+                'generic_name' => $item->generic_name,
+                'strength' => $item->strength,
+                'dosage_form' => $item->dosage_form,
+                'timing' => $item->timing,
                 'before_after' => $item->before_after,
-                'dose_qty' => (string) $item->dose_qty,
+                'dose_qty' => $item->dose_qty,
                 'dose_unit' => $item->dose_unit,
                 'dilution_note' => $item->dilution_note,
-                'duration_days' => $item->duration_days === null ? null : (int) $item->duration_days,
-            ])->values()->all();
-            $after = collect($validated['prescription_items'])->map(fn (array $item) => [
-                'medicine_id' => (int) $item['medicine_id'],
-                'timing' => $item['timing'],
-                'before_after' => $item['before_after'],
-                'dose_qty' => (string) $item['dose_qty'],
-                'dose_unit' => $item['dose_unit'],
-                'dilution_note' => $item['dilution_note'] ?? 'with half a cup of water',
-                'duration_days' => isset($item['duration_days']) ? (int) $item['duration_days'] : null,
-            ])->values()->all();
+                'duration_days' => $item->duration_days,
+            ]))->values()->all();
+
+            $after = collect($validated['prescription_items'])
+                ->map(fn (array $item): array => $normalizeItem($item))
+                ->values()
+                ->all();
 
             if ($before !== $after) {
                 $changedFields[] = 'prescription_items';
@@ -1067,7 +1100,7 @@ class VisitController extends Controller
             ->orderByDesc('reference_match_count')
             ->orderByDesc('cumulative_grade')
             ->orderByDesc('best_priority')
-            ->limit(10)
+            ->limit(15)
             ->get();
 
         $medicineIds = $suggestions->pluck('medicine_id');
@@ -1108,6 +1141,8 @@ class VisitController extends Controller
                 'common_name' => $medicine?->common_name,
                 'potency' => $medicine?->potency,
                 'kingdom' => $medicine?->kingdom,
+                'family' => $medicine?->family,
+                'miasm' => $medicine?->miasm,
                 'thermal_state' => $medicine?->thermal_state,
                 'keynotes' => $medicine?->keynotes,
                 'relationships' => $medicine?->relationships,

@@ -1,6 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatusBadge from '@/Components/StatusBadge';
+import { normalizeMultiGeneralValue } from '@/Components/PhysicalGeneralsCard';
 import usePermission from '@/Components/usePermission';
 import { formatAgeSummary } from '@/Utils/ageHelpers';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -50,8 +51,14 @@ const getPrescriptionDetails = (item) => {
     };
 };
 
-export default function Show({ visit, prescriptionHistory = [], canCancelPrescription: isCancellationAuthorized = false }) {
+export default function Show({
+    visit,
+    prescriptionHistory = [],
+    canCancelPrescription: isCancellationAuthorized = false,
+    practiceType = 'homeopathy',
+}) {
     const can = usePermission();
+    const isAllopathyOnly = practiceType === 'general_practice' || practiceType === 'allopathy';
     const canUpdate = visit.status === 'draft' && can('visits.update');
     const canAmend = visit.status === 'finalized' && can('visits.amend');
     const canPrintPrescription = can('visits.export')
@@ -386,14 +393,17 @@ export default function Show({ visit, prescriptionHistory = [], canCancelPrescri
                             </div>
                         )}
 
-                        {/* Physical Generals */}
+                        {/* Physical Generals & Clinical Modifiers */}
                         {visit.physical_generals && Object.values(visit.physical_generals).some((v) => v && (Array.isArray(v) ? v.length > 0 : true)) && (
-                            <div className="p-4 bg-purple-50/40 rounded-xl border border-purple-200 space-y-3">
+                            <div className={`p-4 rounded-xl border space-y-3 ${isAllopathyOnly ? 'bg-sky-50/40 border-sky-200' : 'bg-purple-50/40 border-purple-200'}`}>
                                 <div className="flex items-center justify-between">
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
-                                        <span>🌿</span> Homeopathic Physical Generals
+                                    <h4 className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${isAllopathyOnly ? 'text-sky-950' : 'text-purple-950'}`}>
+                                        <span>{isAllopathyOnly ? '🩺' : '🌿'}</span>
+                                        {isAllopathyOnly ? 'Clinical Mental Status & Symptom Modifiers' : 'Homeopathic Physical Generals & Modalities'}
                                     </h4>
-                                    <span className="text-[11px] text-purple-700 font-medium">ধাতুগত বৈশিষ্ট্য</span>
+                                    <span className={`text-[11px] font-medium ${isAllopathyOnly ? 'text-sky-700' : 'text-purple-700'}`}>
+                                        {isAllopathyOnly ? 'মানসিক অবস্থা ও হ্রাস-বৃদ্ধি' : 'ধাতুগত বৈশিষ্ট্য ও লক্ষণ'}
+                                    </span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                                     {visit.physical_generals.thermal_state && (
@@ -424,6 +434,12 @@ export default function Show({ visit, prescriptionHistory = [], canCancelPrescri
                                             <span className="font-medium text-gray-800">{visit.physical_generals.sweat}</span>
                                         </div>
                                     )}
+                                    {visit.physical_generals.sleep_dreams && (
+                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100">
+                                            <span className="text-gray-400 block text-[10px] font-bold uppercase">Sleep &amp; Dreams</span>
+                                            <span className="font-medium text-gray-800">{visit.physical_generals.sleep_dreams}</span>
+                                        </div>
+                                    )}
                                     {visit.physical_generals.food_cravings?.length > 0 && (
                                         <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-2">
                                             <span className="text-gray-400 block text-[10px] font-bold uppercase mb-1">Cravings / Desires</span>
@@ -448,16 +464,46 @@ export default function Show({ visit, prescriptionHistory = [], canCancelPrescri
                                             </div>
                                         </div>
                                     )}
-                                    {visit.physical_generals.modalities_aggravation && (
+                                    {normalizeMultiGeneralValue(visit.physical_generals.mind_disposition).length > 0 && (
                                         <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-3">
-                                            <span className="text-red-700 block text-[10px] font-bold uppercase">&lt; Aggravation (কিসে রোগ বাড়ে)</span>
-                                            <p className="font-medium text-gray-800 mt-0.5">{visit.physical_generals.modalities_aggravation}</p>
+                                            <span className="text-purple-800 block text-[10px] font-bold uppercase mb-1">
+                                                {isAllopathyOnly ? 'Mood & Mental Status (মানসিক অবস্থা)' : 'Mind & Disposition (মানসিক লক্ষণ)'}
+                                            </span>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {normalizeMultiGeneralValue(visit.physical_generals.mind_disposition).map((item, i) => (
+                                                    <span key={i} className="px-2 py-0.5 bg-purple-50 text-purple-900 rounded font-medium text-[11px] border border-purple-200">
+                                                        {item}
+                                                    </span>
+                                                ))}
+                                            </div>
                                         </div>
                                     )}
-                                    {visit.physical_generals.modalities_amelioration && (
-                                        <div className="bg-white p-2.5 rounded-lg border border-purple-100 sm:col-span-3">
-                                            <span className="text-emerald-700 block text-[10px] font-bold uppercase">&gt; Amelioration (কিসে রোগ কমে)</span>
-                                            <p className="font-medium text-gray-800 mt-0.5">{visit.physical_generals.modalities_amelioration}</p>
+                                    {normalizeMultiGeneralValue(visit.physical_generals.modalities_aggravation).length > 0 && (
+                                        <div className="bg-white p-2.5 rounded-lg border border-rose-100 sm:col-span-3">
+                                            <span className="text-red-700 block text-[10px] font-bold uppercase mb-1">
+                                                &lt; {isAllopathyOnly ? 'Aggravating Factors (কিসে রোগ বাড়ে)' : 'Aggravation (কিসে রোগ বাড়ে)'}
+                                            </span>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {normalizeMultiGeneralValue(visit.physical_generals.modalities_aggravation).map((item, i) => (
+                                                    <span key={i} className="px-2 py-0.5 bg-rose-50 text-rose-900 rounded font-medium text-[11px] border border-rose-200">
+                                                        {item}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {normalizeMultiGeneralValue(visit.physical_generals.modalities_amelioration).length > 0 && (
+                                        <div className="bg-white p-2.5 rounded-lg border border-emerald-100 sm:col-span-3">
+                                            <span className="text-emerald-700 block text-[10px] font-bold uppercase mb-1">
+                                                &gt; {isAllopathyOnly ? 'Relieving Factors (কিসে আরাম হয়)' : 'Amelioration (কিসে রোগ কমে)'}
+                                            </span>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {normalizeMultiGeneralValue(visit.physical_generals.modalities_amelioration).map((item, i) => (
+                                                    <span key={i} className="px-2 py-0.5 bg-emerald-50 text-emerald-900 rounded font-medium text-[11px] border border-emerald-200">
+                                                        {item}
+                                                    </span>
+                                                ))}
+                                            </div>
                                         </div>
                                     )}
                                 </div>

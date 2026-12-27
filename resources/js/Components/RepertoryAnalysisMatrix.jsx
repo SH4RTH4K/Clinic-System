@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 const GRADE_STYLES = {
     4: 'bg-purple-600 text-white font-extrabold',
@@ -7,9 +7,34 @@ const GRADE_STYLES = {
     1: 'bg-amber-50 text-amber-800 font-medium border border-amber-200',
 };
 
-export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymptomIds = [], symptoms = [], onReviewSuggestion }) {
-    const [viewMode, setViewMode] = useState('matrix');
+export default function RepertoryAnalysisMatrix({
+    suggestions = [],
+    selectedSymptomIds = [],
+    symptoms = [],
+    onReviewSuggestion,
+}) {
+    const [viewMode, setViewMode] = useState(() => (
+        typeof window !== 'undefined' && window.innerWidth < 768 ? 'chips' : 'matrix'
+    ));
+    const [kingdomFilter, setKingdomFilter] = useState('all');
+    const [thermalFilter, setThermalFilter] = useState('all');
     const [activeMateriaMedica, setActiveMateriaMedica] = useState(null);
+
+    const availableKingdoms = useMemo(() => {
+        const set = new Set();
+        (suggestions || []).forEach((s) => {
+            if (s.kingdom) set.add(s.kingdom);
+        });
+        return Array.from(set).sort();
+    }, [suggestions]);
+
+    const filteredSuggestions = useMemo(() => {
+        return (suggestions || []).filter((rem) => {
+            const okKingdom = kingdomFilter === 'all' || rem.kingdom === kingdomFilter;
+            const okThermal = thermalFilter === 'all' || rem.thermal_state === thermalFilter;
+            return okKingdom && okThermal;
+        });
+    }, [suggestions, kingdomFilter, thermalFilter]);
 
     if (!Array.isArray(suggestions) || suggestions.length === 0) {
         return null;
@@ -19,7 +44,7 @@ export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymp
         .map((id) => symptoms.find((s) => Number(s.id) === Number(id)))
         .filter(Boolean);
 
-    const topRemedies = suggestions.slice(0, 8);
+    const topRemedies = filteredSuggestions.slice(0, 10);
 
     const getCellGrade = (remedy, symptomId) => {
         const list = Array.isArray(remedy.matched_symptoms) ? remedy.matched_symptoms : [];
@@ -27,152 +52,200 @@ export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymp
     };
 
     return (
-        <div className="bg-emerald-50/70 border border-emerald-300 p-4 rounded-xl space-y-3 shadow-xs">
+        <div className="bg-emerald-50/70 border border-emerald-300 p-3.5 sm:p-4 rounded-xl space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h4 className="text-xs font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
                         <span>⚡</span> Approved Repertorization Analysis (RADAR Matrix)
                     </h4>
                     <p className="text-[11px] text-emerald-800/90 mt-0.5">
-                        Ranked by symptom coverage &amp; cumulative grade (Grade 4 = Keynote … Grade 1 = Ordinary). Reference only; assess independently.
+                        Ranked by rubric coverage &amp; cumulative Grade 4→1 points across {suggestions.length} matching remedies. Reference only; assess independently.
                     </p>
                 </div>
-                <div className="inline-flex rounded-lg bg-white/90 p-0.5 border border-emerald-200 text-[11px]">
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('matrix')}
-                        className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                            viewMode === 'matrix' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-emerald-900 hover:bg-emerald-50'
-                        }`}
-                    >
-                        Matrix Sheet
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('chips')}
-                        className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                            viewMode === 'chips' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-emerald-900 hover:bg-emerald-50'
-                        }`}
-                    >
-                        Quick Pills
-                    </button>
-                </div>
-            </div>
 
-            {viewMode === 'matrix' && selectedSymptoms.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg border border-emerald-200 bg-white">
-                    <table className="min-w-full text-xs">
-                        <thead>
-                            <tr className="bg-emerald-900/95 text-white">
-                                <th className="px-3 py-2 text-left font-semibold min-w-[200px]">Selected Rubric / Symptom</th>
-                                {topRemedies.map((rem) => (
-                                    <th key={rem.medicine_id} className="px-2.5 py-2 text-center font-bold min-w-[88px] border-l border-emerald-800">
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveMateriaMedica(activeMateriaMedica?.medicine_id === rem.medicine_id ? null : rem)}
-                                            className="hover:underline text-emerald-100 hover:text-white block w-full"
-                                            title={`${rem.medicine_name}${rem.common_name ? ` (${rem.common_name})` : ''} — Click for Materia Medica keynotes`}
-                                        >
-                                            <span className="font-mono text-xs">{rem.abbreviation || rem.medicine_name.slice(0, 8)}</span>
-                                            <span className="block text-[10px] font-normal text-emerald-200 truncate max-w-[84px] mx-auto">
-                                                {rem.medicine_name}
-                                            </span>
-                                        </button>
-                                    </th>
-                                ))}
-                            </tr>
-                            <tr className="bg-emerald-50 text-emerald-950 border-b border-emerald-200 font-bold">
-                                <td className="px-3 py-1.5 text-[11px] uppercase tracking-wider">Tot Rubrics / Cumul. Grade</td>
-                                {topRemedies.map((rem) => (
-                                    <td key={`tot-${rem.medicine_id}`} className="px-2 py-1.5 text-center border-l border-emerald-100">
-                                        <span className="text-xs font-extrabold">{rem.reference_match_count}</span>
-                                        <span className="text-emerald-700 mx-0.5">/</span>
-                                        <span className="text-xs text-purple-800 font-bold">{rem.cumulative_grade ?? rem.best_priority}</span>
-                                    </td>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {selectedSymptoms.map((sym) => (
-                                <tr key={sym.id} className="hover:bg-gray-50/70">
-                                    <td className="px-3 py-2 text-gray-800">
-                                        <span className="font-mono text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded mr-1.5">
-                                            {sym.code || 'RUB'}
-                                        </span>
-                                        <span className="font-medium">{sym.name_en}</span>
-                                    </td>
-                                    {topRemedies.map((rem) => {
-                                        const cell = getCellGrade(rem, sym.id);
-                                        return (
-                                            <td key={`${sym.id}-${rem.medicine_id}`} className="px-2 py-2 text-center border-l border-gray-100">
-                                                {cell ? (
-                                                    <span
-                                                        className={`inline-flex w-6 h-6 items-center justify-center rounded-md text-[11px] ${GRADE_STYLES[cell.grade] || GRADE_STYLES[1]}`}
-                                                        title={cell.note || `Grade ${cell.grade}`}
-                                                    >
-                                                        {cell.grade}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-gray-300">—</span>
-                                                )}
-                                            </td>
-                                        );
-                                    })}
-                                </tr>
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Kingdom & Thermal RADAR Filters */}
+                    {availableKingdoms.length > 1 && (
+                        <select
+                            value={kingdomFilter}
+                            onChange={(e) => setKingdomFilter(e.target.value)}
+                            className="text-[11px] rounded-lg border-emerald-200 bg-white py-1 px-2 text-emerald-950 font-semibold focus:border-emerald-500 focus:ring-emerald-500"
+                            aria-label="Filter suggestions by kingdom"
+                        >
+                            <option value="all">All Kingdoms</option>
+                            {availableKingdoms.map((k) => (
+                                <option key={k} value={k}>{k}</option>
                             ))}
-                        </tbody>
-                        <tfoot>
-                            <tr className="bg-gray-50 border-t border-emerald-200">
-                                <td className="px-3 py-2 text-[11px] font-semibold text-gray-600">Select to review &amp; add to draft</td>
-                                {topRemedies.map((rem) => (
-                                    <td key={`act-${rem.medicine_id}`} className="px-1.5 py-2 text-center border-l border-gray-100">
-                                        <button
-                                            type="button"
-                                            onClick={() => onReviewSuggestion(rem)}
-                                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition shadow-2xs whitespace-nowrap"
-                                        >
-                                            Review {rem.abbreviation || ''}
-                                        </button>
-                                    </td>
-                                ))}
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-            ) : null}
+                        </select>
+                    )}
 
-            {/* Quick Pills (always accessible or when in chips mode, and keeps Review buttons obvious) */}
-            <div className="flex flex-wrap gap-2">
-                {suggestions.map((sugg) => (
-                    <div key={sugg.medicine_id} className="inline-flex items-center rounded-lg border border-emerald-300 bg-white shadow-2xs overflow-hidden">
+                    <select
+                        value={thermalFilter}
+                        onChange={(e) => setThermalFilter(e.target.value)}
+                        className="text-[11px] rounded-lg border-emerald-200 bg-white py-1 px-2 text-emerald-950 font-semibold focus:border-emerald-500 focus:ring-emerald-500"
+                        aria-label="Filter suggestions by thermal state"
+                    >
+                        <option value="all">All Thermals</option>
+                        <option value="Chilly">❄️ Chilly</option>
+                        <option value="Hot">🔥 Hot</option>
+                        <option value="Ambitendent">⚖️ Ambitendent</option>
+                    </select>
+
+                    <div className="inline-flex rounded-lg bg-white/90 p-0.5 border border-emerald-200 text-[11px]">
                         <button
                             type="button"
-                            onClick={() => onReviewSuggestion(sugg)}
-                            className="inline-flex items-center gap-2 text-emerald-950 px-3 py-1.5 text-xs font-bold hover:bg-emerald-100 transition cursor-pointer"
+                            onClick={() => setViewMode('matrix')}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                                viewMode === 'matrix' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-emerald-900 hover:bg-emerald-50'
+                            }`}
                         >
-                            <span>Review {sugg.medicine_name}</span>
-                            {sugg.abbreviation && (
-                                <span className="font-mono text-[10px] text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded">
-                                    {sugg.abbreviation}
-                                </span>
-                            )}
-                            <span className="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-extrabold border border-emerald-200">
-                                {sugg.reference_match_count} {sugg.reference_match_count === 1 ? 'match' : 'matches'} · {sugg.cumulative_grade ?? sugg.best_priority} pts
-                            </span>
+                            Matrix Sheet
                         </button>
-                        {sugg.keynotes && (
-                            <button
-                                type="button"
-                                onClick={() => setActiveMateriaMedica(activeMateriaMedica?.medicine_id === sugg.medicine_id ? null : sugg)}
-                                className="px-2 py-1.5 text-xs text-teal-700 hover:bg-teal-50 border-l border-emerald-200 font-semibold"
-                                title="View RADAR Keynotes & Relationships"
-                            >
-                                📖
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('chips')}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                                viewMode === 'chips' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-emerald-900 hover:bg-emerald-50'
+                            }`}
+                        >
+                            Quick Cards
+                        </button>
                     </div>
-                ))}
+                </div>
             </div>
+
+            {filteredSuggestions.length === 0 ? (
+                <div className="bg-white rounded-lg border border-emerald-200 p-4 text-center text-xs text-gray-500">
+                    No matching remedies for selected Kingdom/Thermal filter.{' '}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setKingdomFilter('all');
+                            setThermalFilter('all');
+                        }}
+                        className="text-emerald-700 font-bold underline cursor-pointer"
+                    >
+                        Reset filters
+                    </button>
+                </div>
+            ) : (
+                <>
+                    {viewMode === 'matrix' && selectedSymptoms.length > 0 && (
+                        <div className="overflow-x-auto rounded-lg border border-emerald-200 bg-white">
+                            <table className="min-w-full text-xs">
+                                <thead>
+                                    <tr className="bg-emerald-900/95 text-white">
+                                        <th className="px-3 py-2 text-left font-semibold min-w-[200px]">Selected Rubric / Symptom</th>
+                                        {topRemedies.map((rem) => (
+                                            <th key={rem.medicine_id} className="px-2.5 py-2 text-center font-bold min-w-[88px] border-l border-emerald-800">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActiveMateriaMedica(activeMateriaMedica?.medicine_id === rem.medicine_id ? null : rem)}
+                                                    className="hover:underline text-emerald-100 hover:text-white block w-full cursor-pointer"
+                                                    title={`${rem.medicine_name}${rem.common_name ? ` (${rem.common_name})` : ''} — Click for Materia Medica keynotes`}
+                                                >
+                                                    <span className="font-mono text-xs">{rem.abbreviation || rem.medicine_name.slice(0, 8)}</span>
+                                                    <span className="block text-[10px] font-normal text-emerald-200 truncate max-w-[84px] mx-auto">
+                                                        {rem.medicine_name}
+                                                    </span>
+                                                </button>
+                                            </th>
+                                        ))}
+                                    </tr>
+                                    <tr className="bg-emerald-50 text-emerald-950 border-b border-emerald-200 font-bold">
+                                        <td className="px-3 py-1.5 text-[11px] uppercase tracking-wider">Tot Rubrics / Cumul. Grade</td>
+                                        {topRemedies.map((rem) => (
+                                            <td key={`tot-${rem.medicine_id}`} className="px-2 py-1.5 text-center border-l border-emerald-100">
+                                                <span className="text-xs font-extrabold">{rem.reference_match_count}</span>
+                                                <span className="text-emerald-700 mx-0.5">/</span>
+                                                <span className="text-xs text-purple-800 font-bold">{rem.cumulative_grade ?? rem.best_priority}</span>
+                                            </td>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {selectedSymptoms.map((sym) => (
+                                        <tr key={sym.id} className="hover:bg-gray-50/70">
+                                            <td className="px-3 py-2 text-gray-800">
+                                                <span className="font-mono text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded mr-1.5">
+                                                    {sym.code || 'RUB'}
+                                                </span>
+                                                <span className="font-medium">{sym.name_en}</span>
+                                            </td>
+                                            {topRemedies.map((rem) => {
+                                                const cell = getCellGrade(rem, sym.id);
+                                                return (
+                                                    <td key={`${sym.id}-${rem.medicine_id}`} className="px-2 py-2 text-center border-l border-gray-100">
+                                                        {cell ? (
+                                                            <span
+                                                                className={`inline-flex w-6 h-6 items-center justify-center rounded-md text-[11px] ${GRADE_STYLES[cell.grade] || GRADE_STYLES[1]}`}
+                                                                title={cell.note || `Grade ${cell.grade}`}
+                                                            >
+                                                                {cell.grade}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-gray-300">—</span>
+                                                        )}
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="bg-gray-50 border-t border-emerald-200">
+                                        <td className="px-3 py-2 text-[11px] font-semibold text-gray-600">Select to review &amp; add to draft</td>
+                                        {topRemedies.map((rem) => (
+                                            <td key={`act-${rem.medicine_id}`} className="px-1.5 py-2 text-center border-l border-gray-100">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onReviewSuggestion(rem)}
+                                                    className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition shadow-2xs whitespace-nowrap cursor-pointer"
+                                                >
+                                                    Review {rem.abbreviation || ''}
+                                                </button>
+                                            </td>
+                                        ))}
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    )}
+
+                    {/* Responsive Quick Cards (Compact mobile default + accessible on desktop) */}
+                    <div className="flex flex-wrap gap-2">
+                        {filteredSuggestions.map((sugg) => (
+                            <div key={sugg.medicine_id} className="inline-flex items-center rounded-lg border border-emerald-300 bg-white shadow-2xs overflow-hidden max-w-full">
+                                <button
+                                    type="button"
+                                    onClick={() => onReviewSuggestion(sugg)}
+                                    className="inline-flex flex-wrap items-center gap-1.5 text-emerald-950 px-3 py-1.5 text-xs font-bold hover:bg-emerald-100 transition cursor-pointer"
+                                >
+                                    <span>Review {sugg.medicine_name}</span>
+                                    {sugg.abbreviation && (
+                                        <span className="font-mono text-[10px] text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded">
+                                            {sugg.abbreviation}
+                                        </span>
+                                    )}
+                                    <span className="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-extrabold border border-emerald-200">
+                                        {sugg.reference_match_count} {sugg.reference_match_count === 1 ? 'match' : 'matches'} · {sugg.cumulative_grade ?? sugg.best_priority} pts
+                                    </span>
+                                </button>
+                                {sugg.keynotes && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveMateriaMedica(activeMateriaMedica?.medicine_id === sugg.medicine_id ? null : sugg)}
+                                        className="px-2.5 py-1.5 text-xs text-teal-700 hover:bg-teal-50 border-l border-emerald-200 font-semibold cursor-pointer"
+                                        title="View RADAR Keynotes & Relationships"
+                                    >
+                                        📖
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
 
             {/* Materia Medica Quick-Peek Drawer */}
             {activeMateriaMedica && (
@@ -193,6 +266,11 @@ export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymp
                                     {activeMateriaMedica.kingdom}
                                 </span>
                             )}
+                            {activeMateriaMedica.miasm && (
+                                <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 font-semibold text-[10px]">
+                                    {activeMateriaMedica.miasm}
+                                </span>
+                            )}
                             {activeMateriaMedica.thermal_state && (
                                 <span className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
                                     activeMateriaMedica.thermal_state === 'Chilly'
@@ -206,7 +284,7 @@ export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymp
                         <button
                             type="button"
                             onClick={() => setActiveMateriaMedica(null)}
-                            className="text-gray-400 hover:text-gray-700 font-bold px-1.5 py-0.5"
+                            className="text-gray-400 hover:text-gray-700 font-bold px-1.5 py-0.5 cursor-pointer"
                         >
                             ✕
                         </button>
@@ -226,4 +304,3 @@ export default function RepertoryAnalysisMatrix({ suggestions = [], selectedSymp
         </div>
     );
 }
-

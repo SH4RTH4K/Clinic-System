@@ -166,4 +166,65 @@ class Visit extends Model
     {
         return ! empty($this->share_token) ? url('/rx/'.$this->share_token) : '';
     }
+
+    /**
+     * Validate a physical general field that may be stored as either a multi-select array or legacy string.
+     */
+    public static function stringOrTagArrayRule(string $attributeLabel = 'field'): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($attributeLabel): void {
+            if ($value === null || $value === '' || $value === []) {
+                return;
+            }
+
+            if (is_string($value)) {
+                if (mb_strlen($value) > 2000) {
+                    $fail("The {$attributeLabel} may not exceed 2000 characters.");
+                }
+
+                return;
+            }
+
+            if (is_array($value)) {
+                if (count($value) > 50) {
+                    $fail("The {$attributeLabel} may not exceed 50 selected items.");
+
+                    return;
+                }
+
+                foreach ($value as $item) {
+                    if (! is_string($item) || mb_strlen($item) > 200) {
+                        $fail("Each selected option in {$attributeLabel} must be text of at most 200 characters.");
+
+                        return;
+                    }
+                }
+
+                return;
+            }
+
+            $fail("The {$attributeLabel} must be text or a list of selected options.");
+        };
+    }
+
+    /**
+     * Format a multi-select array or legacy string physical-general value into readable text.
+     */
+    public static function formatPhysicalGeneralText(mixed $value): string
+    {
+        if (is_array($value)) {
+            $items = array_values(array_filter(
+                array_map(static fn (mixed $v): string => is_scalar($v) ? trim((string) $v) : '', $value),
+                static fn (string $v): bool => $v !== ''
+            ));
+
+            return implode(', ', $items);
+        }
+
+        if (is_string($value)) {
+            return trim($value);
+        }
+
+        return '';
+    }
 }

@@ -7,6 +7,7 @@ import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
 import ConventionalDrugHeader from '@/Components/ConventionalDrugHeader';
 import VitalsTrackerCard from '@/Components/VitalsTrackerCard';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
+import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
@@ -90,9 +91,9 @@ export default function Create({
             tongue: '',
             sweat: '',
             sleep_dreams: '',
-            modalities_aggravation: '',
-            modalities_amelioration: '',
-            mind_disposition: '',
+            modalities_aggravation: [],
+            modalities_amelioration: [],
+            mind_disposition: [],
         },
         vitals: {
             bp_systolic: '',
@@ -660,10 +661,12 @@ export default function Create({
         ]);
     };
 
-    const updateLabInvestigationRow = (idx, field, value) => {
-        const items = [...data.lab_investigations];
-        items[idx][field] = value;
-        setData('lab_investigations', items);
+    const updateLabInvestigationFields = (idx, fields) => {
+        setData((prev) => {
+            const items = [...prev.lab_investigations];
+            items[idx] = { ...items[idx], ...fields };
+            return { ...prev, lab_investigations: items };
+        });
     };
 
     const removeLabInvestigationRow = (idx) => {
@@ -1450,107 +1453,25 @@ export default function Create({
                         errors={errors}
                     />
 
-                    {/* Classical Homeopathy Physical Generals */}
-                    {!isAllopathyOnly && (
-                        <PhysicalGeneralsCard
-                            physicalGenerals={data.physical_generals}
-                            onChange={(val) => setData('physical_generals', val)}
-                        />
-                    )}
+                    {/* Practice-Adaptive Mental Status, Modalities & Physical Generals */}
+                    <PhysicalGeneralsCard
+                        physicalGenerals={data.physical_generals}
+                        onChange={(val) => setData('physical_generals', val)}
+                        practiceType={practiceType}
+                    />
 
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 2.5: Advised Lab Investigations (Collapsed in Homeopathy Mode)
                     ════════════════════════════════════════════════════════════════ */}
-                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div
-                            onClick={() => setShowLabSection(!showLabSection)}
-                            className="bg-gray-50/80 px-4 sm:px-5 py-3 border-b border-gray-200 flex items-center justify-between gap-2 cursor-pointer hover:bg-gray-100/80 transition select-none"
-                        >
-                            <div className="flex items-center gap-2 min-w-0">
-                                <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                    🧪
-                                </span>
-                                <h3 className="text-sm font-bold text-gray-900 truncate">Advised Diagnostic Investigations</h3>
-                                <span className="bg-emerald-50 text-emerald-700 font-bold text-xs px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
-                                    {data.lab_investigations.length} tests
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setShowLabSection(true);
-                                        addLabInvestigationRow();
-                                    }}
-                                    className="inline-flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
-                                >
-                                    <span>+</span> Add Test
-                                </button>
-                                <span className="text-xs text-gray-400 font-semibold">{showLabSection ? '▲' : '▼'}</span>
-                            </div>
-                        </div>
-
-                        {(showLabSection || data.lab_investigations.length > 0) && (
-                            <div className="p-4 space-y-3">
-                                {labInvestigations.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5 items-center pb-2 border-b border-gray-100">
-                                        <span className="text-[11px] font-bold text-gray-500 uppercase mr-1">Quick Select:</span>
-                                        {labInvestigations.slice(0, 10).map((test) => (
-                                            <button
-                                                key={test.id}
-                                                type="button"
-                                                onClick={() => addLabInvestigationRow(test)}
-                                                className="px-2 py-1 text-xs rounded-md bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-gray-200 text-gray-700 transition cursor-pointer flex items-center gap-1"
-                                            >
-                                                {test.code && (
-                                                    <span className="font-mono font-bold text-[10px] text-teal-700 bg-teal-50 px-1 rounded">
-                                                        {test.code}
-                                                    </span>
-                                                )}
-                                                <span>+ {test.name}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {data.lab_investigations.length === 0 ? (
-                                    <p className="text-xs text-gray-400 italic text-center py-2">No diagnostic lab investigations ordered for this visit.</p>
-                                ) : (
-                                    <div className="space-y-2">
-                                        {data.lab_investigations.map((lab, idx) => (
-                                            <div key={idx} className="flex flex-col sm:flex-row items-center gap-2 bg-gray-50/60 p-2.5 rounded-lg border border-gray-200">
-                                                <span className="text-xs font-mono font-bold text-gray-400 w-6">#{idx + 1}</span>
-                                                <input
-                                                    type="text"
-                                                    placeholder="Investigation name (e.g. CBC, RBS, USG)"
-                                                    value={lab.test_name}
-                                                    onChange={(e) => updateLabInvestigationRow(idx, 'test_name', e.target.value)}
-                                                    className="flex-1 w-full rounded-lg border-gray-300 text-xs font-semibold py-1.5"
-                                                    required
-                                                />
-                                                <input
-                                                    type="text"
-                                                    placeholder="Preparation instructions (e.g. 10hr fasting, full bladder)"
-                                                    value={lab.instructions || ''}
-                                                    onChange={(e) => updateLabInvestigationRow(idx, 'instructions', e.target.value)}
-                                                    className="flex-1 w-full rounded-lg border-gray-300 text-xs py-1.5"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeLabInvestigationRow(idx)}
-                                                    className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 cursor-pointer"
-                                                    title="Remove test"
-                                                >
-                                                    ✕
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
+                    <DiagnosticInvestigationsSection
+                        labInvestigations={labInvestigations}
+                        selectedLabs={data.lab_investigations}
+                        showSection={showLabSection}
+                        onToggleSection={() => setShowLabSection(!showLabSection)}
+                        onAddLab={addLabInvestigationRow}
+                        onUpdateLabFields={updateLabInvestigationFields}
+                        onRemoveLab={removeLabInvestigationRow}
+                    />
 
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 3: Repertory Symptom References (Hidden in Allopathy-Only Mode)
@@ -1560,7 +1481,7 @@ export default function Create({
                             symptoms={symptoms}
                             selectedSymptomIds={data.symptoms}
                             onToggleSymptom={(symptomId, checked) => {
-                                if (checked && data.symptoms.length < 10) {
+                                if (checked && data.symptoms.length < 20) {
                                     setData('symptoms', [...data.symptoms, symptomId]);
                                 } else {
                                     setData('symptoms', data.symptoms.filter((id) => id !== symptomId));

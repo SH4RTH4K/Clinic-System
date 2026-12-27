@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\ClinicSetting;
+use App\Models\Visit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -54,9 +55,9 @@ class StoreVisitRequest extends FormRequest
             'physical_generals.sleep_dreams' => 'nullable|string|max:2000',
             'physical_generals.sweat' => 'nullable|string|max:100',
             'physical_generals.tongue' => 'nullable|string|max:100',
-            'physical_generals.modalities_aggravation' => 'nullable|string|max:2000',
-            'physical_generals.modalities_amelioration' => 'nullable|string|max:2000',
-            'physical_generals.mind_disposition' => 'nullable|string|max:2000',
+            'physical_generals.modalities_aggravation' => ['nullable', Visit::stringOrTagArrayRule('aggravation modalities')],
+            'physical_generals.modalities_amelioration' => ['nullable', Visit::stringOrTagArrayRule('amelioration modalities')],
+            'physical_generals.mind_disposition' => ['nullable', Visit::stringOrTagArrayRule('mind and disposition')],
             'vitals' => 'nullable|array',
             'vitals.bp_systolic' => 'nullable|integer|min:30|max:300',
             'vitals.bp_diastolic' => 'nullable|integer|min:20|max:200',

@@ -259,9 +259,13 @@
 
                 @php
                     $pg = $visit->physical_generals ?? [];
+                    $pgMind = \App\Models\Visit::formatPhysicalGeneralText($pg['mind_disposition'] ?? null);
+                    $pgAgg = \App\Models\Visit::formatPhysicalGeneralText($pg['modalities_aggravation'] ?? null);
+                    $pgAmel = \App\Models\Visit::formatPhysicalGeneralText($pg['modalities_amelioration'] ?? null);
+                    $pgIsAllopathy = ($practiceType ?? 'homeopathy') === 'general_practice' || ($practiceType ?? 'homeopathy') === 'allopathy';
                 @endphp
-                @if(!empty($pg['thermal_state']) || !empty($pg['thirst']) || !empty($pg['modalities_aggravation']) || !empty($pg['modalities_amelioration']))
-                    <h4>Physical Generals</h4>
+                @if(!empty($pg['thermal_state']) || !empty($pg['thirst']) || $pgMind !== '' || $pgAgg !== '' || $pgAmel !== '')
+                    <h4>{{ $pgIsAllopathy ? 'Clinical Modifiers' : 'Physical Generals' }}</h4>
                     <p style="margin: 2px 0 6px 0; font-size: 11px; color: #333; line-height: 1.4;">
                         @if(!empty($pg['thermal_state']))
                             <strong>Thermal:</strong> {{ ucfirst($pg['thermal_state']) }}<br>
@@ -269,11 +273,14 @@
                         @if(!empty($pg['thirst']))
                             <strong>Thirst:</strong> {{ $pg['thirst'] }}<br>
                         @endif
-                        @if(!empty($pg['modalities_aggravation']))
-                            <strong>&lt; Agg:</strong> {{ $pg['modalities_aggravation'] }}<br>
+                        @if($pgMind !== '')
+                            <strong>{{ $pgIsAllopathy ? 'Mental Status:' : 'Mind:' }}</strong> {{ $pgMind }}<br>
                         @endif
-                        @if(!empty($pg['modalities_amelioration']))
-                            <strong>&gt; Amel:</strong> {{ $pg['modalities_amelioration'] }}<br>
+                        @if($pgAgg !== '')
+                            <strong>&lt; Agg:</strong> {{ $pgAgg }}<br>
+                        @endif
+                        @if($pgAmel !== '')
+                            <strong>&gt; Amel:</strong> {{ $pgAmel }}<br>
                         @endif
                     </p>
                 @endif

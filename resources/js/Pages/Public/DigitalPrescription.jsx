@@ -1,5 +1,6 @@
 import React from 'react';
 import { Head } from '@inertiajs/react';
+import { normalizeMultiGeneralValue } from '@/Components/PhysicalGeneralsCard';
 
 export default function DigitalPrescription({ visit, clinic, token }) {
     const patient = visit.patient;
@@ -9,6 +10,11 @@ export default function DigitalPrescription({ visit, clinic, token }) {
     const advice = visit.advice_items || [];
     const foodRestrictions = visit.food_restrictions || [];
     const labOrders = visit.lab_investigations || [];
+    const pg = visit.physical_generals || {};
+    const mindTags = normalizeMultiGeneralValue(pg.mind_disposition);
+    const aggTags = normalizeMultiGeneralValue(pg.modalities_aggravation);
+    const amelTags = normalizeMultiGeneralValue(pg.modalities_amelioration);
+    const isAllopathyOnly = clinic?.practice_type === 'general_practice' || clinic?.practice_type === 'allopathy';
 
     const handlePrint = () => {
         window.print();
@@ -149,6 +155,48 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                     </div>
                 )}
 
+                {/* Clinical Modifiers & Modalities Banner */}
+                {(mindTags.length > 0 || aggTags.length > 0 || amelTags.length > 0) && (
+                    <div className="px-6 py-3 bg-white border-b border-neutral-200 text-xs space-y-1.5">
+                        {mindTags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-purple-800 uppercase text-[10px] tracking-wider mr-1">
+                                    {isAllopathyOnly ? 'Mental Status:' : 'Mind:'}
+                                </span>
+                                {mindTags.map((tag, idx) => (
+                                    <span key={idx} className="px-2 py-0.5 bg-purple-50 text-purple-900 rounded border border-purple-200 font-medium">
+                                        {tag}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        {aggTags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-rose-700 uppercase text-[10px] tracking-wider mr-1">
+                                    &lt; {isAllopathyOnly ? 'Aggravating Factors:' : 'Aggravation:'}
+                                </span>
+                                {aggTags.map((tag, idx) => (
+                                    <span key={idx} className="px-2 py-0.5 bg-rose-50 text-rose-900 rounded border border-rose-200 font-medium">
+                                        {tag}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        {amelTags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-emerald-700 uppercase text-[10px] tracking-wider mr-1">
+                                    &gt; {isAllopathyOnly ? 'Relieving Factors:' : 'Amelioration:'}
+                                </span>
+                                {amelTags.map((tag, idx) => (
+                                    <span key={idx} className="px-2 py-0.5 bg-emerald-50 text-emerald-900 rounded border border-emerald-200 font-medium">
+                                        {tag}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Prescription Body (Rx) */}
                 <div className="p-6 sm:p-8 space-y-6">
                     <div>
@@ -267,7 +315,7 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                             <div className="flex flex-wrap gap-2">
                                 {labOrders.map((order) => (
                                     <span key={order.id} className="px-3 py-1 bg-neutral-100 text-neutral-800 text-xs font-semibold rounded-lg border border-neutral-200">
-                                        🔬 {order.lab_investigation?.name || 'Lab Test'}
+                                        🔬 {order.test_name || order.lab_investigation?.name || 'Lab Test'}
                                     </span>
                                 ))}
                             </div>

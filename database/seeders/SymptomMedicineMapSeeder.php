@@ -432,6 +432,348 @@ class SymptomMedicineMapSeeder extends Seeder
                 ['Sulphur', 4, 'Relapsing complaints from suppressed skin eruptions or discharges.'],
                 ['Psorinum', 3, 'Lack of reaction after acute illness; chronic suppressed skin conditions.'],
             ],
+
+            // Mouth, Teeth & Throat
+            'MTH-01' => [
+                ['Mercurius Solubilis', 4, 'Spongy bleeding gums, fetid breath, profuse salivation worse night.'],
+                ['Nitric Acid', 3, 'Swollen bleeding gums, offensive saliva, splinter pains in corners of mouth.'],
+                ['Carbo Vegetabilis', 3, 'Bleeding receding spongy gums with septic putrid odor.'],
+            ],
+            'MTH-02' => [
+                ['Borax Veneta', 4, 'Hot tender mouth aphthae bleeding easily; dread of downward motion in infants.'],
+                ['Arsenicum Album', 3, 'Burning aphthae relieved by warm sips; fearful restlessness.'],
+                ['Mercurius Solubilis', 3, 'Aphthae with profuse salivation and indented flabby tongue.'],
+                ['Nitric Acid', 3, 'Raw stinging splinter-like ulceration along inner cheeks.'],
+            ],
+            'MTH-03' => [
+                ['Coffea Cruda', 4, 'Intense neuralgic toothache immediately relieved by holding icy water in mouth.'],
+                ['Pulsatilla Nigricans', 3, 'Toothache better holding cold water and open air, worse warm room.'],
+                ['Bryonia Alba', 2, 'Toothache temporarily better cold water and firm pressure.'],
+            ],
+            'MTH-04' => [
+                ['Chamomilla', 4, 'Child frantic during teething, one cheek red and hot, only quiet when carried.'],
+                ['Calcarea Phosphorica', 4, 'Delayed difficult dentition with green slimy diarrhea and fontanelles open.'],
+                ['Kreosotum', 3, 'Painful dentition with rapidly decaying black teeth and spongy bleeding gums.'],
+            ],
+            'THR-01' => [
+                ['Phytolacca Decandra', 4, 'Dark red-purple tonsils, shooting pain to ears on swallowing; worse hot drinks.'],
+                ['Belladonna', 4, 'Bright red glazed tonsillitis, sudden onset, constricted throat with high fever.'],
+                ['Baryta Carbonica', 4, 'Recurrent suppurating enlargement of tonsils in chilly backward children.'],
+                ['Mercurius Solubilis', 3, 'Follicular tonsillitis with thick yellow patches, salivation, and night sweat.'],
+            ],
+            'THR-02' => [
+                ['Lachesis Mutus', 4, 'Sore throat starting left side moving right; intolerant of tight collar or sleep.'],
+                ['Lac Caninum', 4, 'Shifting alternating left-right tonsillitis; shining glazed appearance.'],
+                ['Lycopodium Clavatum', 3, 'Right-sided throat inflammation extending left; relieved by warm drinks.'],
+            ],
+            'THR-03' => [
+                ['Hepar Sulphuris Calcareum', 4, 'Fishbone-splinter pain in tonsils radiating to ear on yawning; chilly.'],
+                ['Nitric Acid', 4, 'Sharp splinter-like pricking pain in throat with foul odor.'],
+                ['Argentum Nitricum', 3, 'Splinter sensation in throat of speakers and singers with thick phlegm.'],
+            ],
+
+            // Eyes & Vision
+            'EYE-01' => [
+                ['Euphrasia', 4, 'Profuse acrid burning lachrymation excoriating cheeks; bland nasal discharge.'],
+                ['Allium Cepa', 3, 'Bland lachrymation contrasting with excoriating nasal water.'],
+                ['Apis Mellifica', 3, 'Hot stinging edematous eyelids better cold compresses.'],
+            ],
+            'EYE-02' => [
+                ['Staphysagria', 4, 'Recurrent styes leaving hard indurated chalazion nodules on lids.'],
+                ['Pulsatilla Nigricans', 3, 'Acute styes on upper lid with bland yellow discharge; better cool air.'],
+                ['Graphites', 3, 'Cracked weeping lid margins with chronic recurrent styes.'],
+            ],
+            'VIS-01' => [
+                ['Ruta Graveolens', 4, 'Eyestrain and bruised aching eyeballs from fine sewing or prolonged screen reading.'],
+                ['Onosmodium Virginianum', 3, 'Blurred vision and dull frontal headache from slight ocular exertion.'],
+                ['Gelsemium Sempervirens', 3, 'Double vision and drooping heavy lids during vertigo or fever.'],
+            ],
+
+            // Male & Prostate
+            'MALE-01' => [
+                ['Sabal Serrulata', 4, 'Prostatic hypertrophy with difficult slow stream, smarting, and frequent night calls.'],
+                ['Conium Maculatum', 4, 'Interrupted flow stopping and starting in elderly indurated prostate.'],
+                ['Baryta Carbonica', 3, 'Senile prostate enlargement with hard swelling and chilliness.'],
+                ['Thuja Occidentalis', 3, 'Split urine stream with post-voiding sensation of trickle down urethra.'],
+            ],
+            'MALE-02' => [
+                ['Pulsatilla Nigricans', 4, 'Acute painful orchitis after suppressed discharge or mumps.'],
+                ['Clematis Erecta', 4, 'Indurated stony bruised swelling of right testis sensitive to jarring.'],
+                ['Rhododendron Chrysanthum', 3, 'Testicular swelling drawn up toward abdomen worse cold wet storm.'],
+            ],
+            'MALE-03' => [
+                ['Selenium Metallicum', 4, 'Dribbling involuntary emissions with utter spinal exhaustion and hairloss.'],
+                ['Phosphoric Acid', 4, 'Marked prostration, milky urine, and apathy after loss of vital fluids.'],
+                ['Agnus Castus', 3, 'Complete loss of erectile tone with cold relaxed parts and melancholia.'],
+            ],
+
+            // Female & Menses
+            'FEM-01' => [
+                ['Pulsatilla Nigricans', 4, 'Late, scanty, changeable menses after getting feet wet; mild tearful.'],
+                ['Sepia Officinalis', 3, 'Delayed scanty flow with heavy bearing down and chilliness.'],
+                ['Graphites', 3, 'Late pale scanty menses in chilly stout women with cracked skin.'],
+            ],
+            'FEM-02' => [
+                ['Sabina', 4, 'Profuse bright-red gushing blood mixed with dark clots; pain sacrum to pubes.'],
+                ['Belladonna', 3, 'Bright hot gushing menorrhagia with throbbing pelvic congestion.'],
+                ['Secale Cornutum', 3, 'Passive dark thin continuous uterine bleeding in wasted chilly-feeling patient craving cool air.'],
+                ['Phosphorus', 3, 'Bright painless bleeding tendencies in tall anxious constitutional types.'],
+            ],
+            'FEM-03' => [
+                ['Sepia Officinalis', 4, 'Intense bearing down as if everything would fall out; must cross legs.'],
+                ['Lilium Tigrinum', 4, 'Bearing down urgent in pelvis requiring hand support; hurried anxious mood.'],
+                ['Murex Purpurea', 3, 'Sharp pains diagonally across womb with urge to press thighs tight.'],
+            ],
+            'FEM-04' => [
+                ['Magnesia Phosphorica', 4, 'Lightning-like spasmodic cramps immediately relieved by hot bottle and bending double.'],
+                ['Cimicifuga Racemosa', 4, 'Severe darting uterine pains across pelvis; the more the flow, the worse the pain.'],
+                ['Viburnum Opulus', 3, 'Spasmodic bearing-down cramps extending down anterior thighs before scanty flow.'],
+                ['Caulophyllum Thalictroides', 3, 'Intermittent needle-like uterine spasms and small-joint stiffness.'],
+            ],
+            'FEM-05' => [
+                ['Kreosotum', 4, 'Putrid corrosive acrid yellow leucorrhea causing intense vulval itching and swelling.'],
+                ['Pulsatilla Nigricans', 3, 'Thick bland creamy milky leucorrhea with backache.'],
+                ['Borax Veneta', 3, 'Hot clear albuminous leucorrhea feeling like warm water flowing down.'],
+            ],
+            'FEM-06' => [
+                ['Lachesis Mutus', 4, 'Classic climacteric hot flashes worse after sleep and tight waistband; loquacious.'],
+                ['Sepia Officinalis', 4, 'Hot flashes ascending with faintness, perspiration, and chilliness.'],
+                ['Sulphur', 3, 'Heat at vertex, burning palms/soles, and sudden flashes driving off bed covers.'],
+            ],
+
+            // Heart & Circulation
+            'HRT-01' => [
+                ['Cactus Grandiflorus', 4, 'Angina sensation as if heart were squeezed by an iron band contracting tight.'],
+                ['Lachesis Mutus', 3, 'Constriction of chest/heart worse sleep and tight collars.'],
+                ['Spigelia Anthelmia', 3, 'Stitching pain around heart radiating left arm; pulse visible through chest.'],
+            ],
+            'HRT-02' => [
+                ['Spigelia Anthelmia', 4, 'Tumultuous audible palpitation worse lying left side or deep inspiration.'],
+                ['Phosphorus', 3, 'Palpitation with chest anxiety worse lying on left side and twilight.'],
+                ['Digitalis Purpurea', 3, 'Slow intermittent pulse with fear that heart will stop if moving.'],
+            ],
+            'HRT-03' => [
+                ['Glonoinum', 4, 'Sudden pounding arterial surges, confused head, cannot bear hat or sun heat.'],
+                ['Belladonna', 4, 'Hypertensive throbbing carotids, red flushed face, hot head, cold feet.'],
+                ['Aconitum Napellus', 3, 'Sudden BP spike with panic, tachycardia, and fear of death.'],
+            ],
+            'HRT-04' => [
+                ['Crataegus Oxyacantha', 4, 'Heart tonic for weak failing myocardium, dyspnea on slight exertion, ankle edema.'],
+                ['Digitalis Purpurea', 4, 'Feeble very slow pulse with liver enlargement and dropsy.'],
+                ['Arsenicum Album', 3, 'Cardiac dyspnea worse midnight with extreme restlessness and exhaustion.'],
+            ],
+
+            // Expanded Mind, Vertigo, Head, ENT
+            'MIND-09' => [
+                ['Kalium Phosphoricum', 4, 'Classic nerve tonic for brain-fag, exhaustion from over-study, anxiety, and insomnia.'],
+                ['Picricum Acidum', 4, 'Complete mental prostration and occipital heaviness after slight intellectual work.'],
+                ['Phosphoric Acid', 3, 'Mental sluggishness and indifference following grief or exhaustion.'],
+            ],
+            'MIND-10' => [
+                ['Staphysagria', 4, 'Deep ailments from suppressed indignation, humiliation, and brooding over insults.'],
+                ['Colocynthis', 4, 'Violent neuralgia or colic triggered immediately after anger or wounded pride.'],
+                ['Ignatia Amara', 3, 'Sighing grief and sensitivity after emotional reprimand.'],
+            ],
+            'MIND-11' => [
+                ['Tarentula Hispanica', 4, 'Extreme hurried restlessness, cunning impulsivity, markedly soothed by lively music.'],
+                ['Stramonium', 3, 'Hyperactive excitement, terror of dark, violent motor agitation.'],
+                ['Veratrum Album', 3, 'Restless destructive hyperactivity in precocious chilled children.'],
+            ],
+            'MIND-12' => [
+                ['Phosphorus', 4, 'Fears darkness, thunderstorms, and solitude; markedly reassured by sympathy and company.'],
+                ['Stramonium', 4, 'Intense terror of dark and glistening objects; clings to parent/company.'],
+                ['Arsenicum Album', 3, 'Dreads being alone in evening due to fear of sudden catastrophe or death.'],
+            ],
+            'VERT-03' => [
+                ['Conium Maculatum', 4, 'Classic vertigo on turning in bed or looking up; everything turns in a circle.'],
+                ['Borax Veneta', 4, 'Acute vertigo/dread on downward motion such as stairs, elevator, or rocking cradle.'],
+                ['Calcarea Carbonica', 3, 'Vertigo on ascending heights or turning head rapidly.'],
+            ],
+            'HEAD-07' => [
+                ['Iris Versicolor', 4, 'Periodic Sunday migraine preceded by blurry spots, ending in sour/bilious vomiting.'],
+                ['Sanguinaria Canadensis', 4, '7-day periodic right-sided sun headache better quiet sleep.'],
+                ['Sulphur', 3, 'Weekly congestive weekend headache with hot vertex.'],
+            ],
+            'HEAD-08' => [
+                ['Phosphoric Acid', 4, 'Rapid early hairfall after grief, acute fever, or mental exhaustion.'],
+                ['Sepia Officinalis', 3, 'Postpartum hairloss with sensitive scalp and bearing down.'],
+                ['Fluoricum Acidum', 3, 'Alopecia areata in spots with brittle nails and warm predisposition.'],
+            ],
+            'ENT-08' => [
+                ['Allium Cepa', 4, 'Violent sneezing with burning excoriating watery coryza worse warm room.'],
+                ['Sabadilla', 4, 'Spasmodic sneezing paroxysms from odors/pollen with frontal pain and watery nose.'],
+                ['Arsenicum Album', 3, 'Thin scalding nasal drip with stuffed nose worse open cool air, better warmth.'],
+            ],
+            'ENT-09' => [
+                ['Belladonna', 4, 'Sudden throbbing acute otitis media with flushed cheek and tearing pains worse jar.'],
+                ['Chamomilla', 4, 'Violent crying earache worse warmth/night; child demands to be carried.'],
+                ['Pulsatilla Nigricans', 4, 'Right earache at night with thick bland yellow-green discharge; better cool air.'],
+            ],
+            'ENT-10' => [
+                ['China Officinalis', 4, 'Ringing roaring tinnitus after fluid loss or quinine with extreme scalp tenderness.'],
+                ['Gelsemium Sempervirens', 2, 'Tinnitus with auditory vertigo, heavy occipital dullness, and trembling.'],
+                ['Graphites', 3, 'Cracking noises in ears on chewing; hears better in noisy traffic or riding.'],
+            ],
+
+            // Digestion, Abdomen, Stool Extensions
+            'DIG-09' => [
+                ['Robinia', 4, 'Intensely sour eructations and burning acid reflux worse at night lying flat.'],
+                ['Natrium Phosphoricum', 4, 'Sour creamy-yellow coating on base of tongue with acid dyspepsia.'],
+                ['Nux Vomica', 3, 'Sour bitter regurgitations 1-2 hours after heavy spiced food or coffee.'],
+            ],
+            'DIG-10' => [
+                ['Abies Nigra', 4, 'Feeling of a hard-boiled egg lodged persistently in cardiac end of stomach after eating.'],
+                ['Nux Vomica', 3, 'Stone-like weight in stomach an hour after meal with desire to loosen belt.'],
+                ['Bryonia Alba', 3, 'Heavy pressure like a stone immediately after eating bread/meat; irritable.'],
+            ],
+            'DIG-11' => [
+                ['Ipecacuanha', 4, 'Constant deathly nausea NOT relieved by vomiting; clean moist tongue.'],
+                ['Tabacum', 3, 'Deathly sinking nausea with icy cold sweat better uncovering abdomen.'],
+                ['Cocculus Indicus', 3, 'Nausea from looking at moving objects or sleep loss with metallic taste.'],
+            ],
+            'ABD-08' => [
+                ['Chelidonium Majus', 4, 'Fixed pain under inferior angle of right scapula with clay-colored stool and yellow tongue.'],
+                ['Carduus Marianus', 3, 'Left lobe liver fullness with nausea from lying on left side and varicose veins.'],
+                ['Lycopodium Clavatum', 3, 'Right hypochondriac tenderness worse 4-8 PM and tight waistband.'],
+            ],
+            'ABD-09' => [
+                ['Aesculus Hippocastanum', 4, 'Purplish hemorrhoids rarely bleeding; sensation as if rectum filled with small sticks + backache.'],
+                ['Aloe Socotrina', 4, 'Bunch-of-grapes protruding piles burning intensely, markedly better cold bathing.'],
+                ['Hamamelis Virginiana', 3, 'Dark venous bleeding piles with sore bruised pelvic ache.'],
+                ['Collinsonia Canadensis', 3, 'Obstinate constipation with sharp sticking rectal piles during pregnancy.'],
+            ],
+            'ABD-10' => [
+                ['Alumina', 4, 'Complete rectal inactivity; even soft stool requires great abdominal straining.'],
+                ['Bryonia Alba', 4, 'Dry hard burnt dark stools without urging due to mucosal dryness.'],
+                ['Plumbum Metallicum', 3, 'Hard black sheep-dung balls with spasmodic retraction of abdomen.'],
+            ],
+            'ABD-11' => [
+                ['Mercurius Corrosivus', 4, 'Intense unending tenesmus of both rectum and bladder; bloody shreddy mucus.'],
+                ['Mercurius Solubilis', 3, 'Slimy green/bloody stools with chilliness and "never-get-done" straining.'],
+                ['Capsicum', 3, 'Smarting burning rectal tenesmus followed by thirst immediately after stool.'],
+            ],
+            'ABD-12' => [
+                ['Croton Tiglium', 4, 'Yellow explosive watery gush like shot from gun as soon as patient eats/drinks.'],
+                ['Podophyllum', 4, 'Profuse painless offensive morning gush draining the patient hollow.'],
+                ['Aloe Socotrina', 3, 'Uncertain sphincter: passes stool unexpectedly on passing flatus, worse 5 AM.'],
+            ],
+
+            // Urinary Extensions
+            'URI-06' => [
+                ['Berberis Vulgaris', 4, 'Radiating bubbling renal pain left/right toward groin/thighs; red mealy sediment.'],
+                ['Lycopodium Clavatum', 4, 'Right-sided renal colic with red brick-dust sand staining diaper/pot.'],
+                ['Ocimum Canum', 3, 'Right renal colic with vomiting every 15 minutes and brick-red turbid urine.'],
+            ],
+            'URI-07' => [
+                ['Causticum', 4, 'Enuresis during first deep sleep; involuntary urine escape on coughing or laughing.'],
+                ['Equisetum Hyemale', 4, 'Habitual night bedwetting without organic cause; dreams of urinating.'],
+                ['Cina Maritima', 3, 'Worm-ridden irritable child grinding teeth and wetting bed at night.'],
+                ['Kreosotum', 3, 'Deep sleep enuresis: child cannot be roused easily when wetting bed.'],
+            ],
+            'URI-08' => [
+                ['Sarsaparilla Officinalis', 4, 'Unbearable cutting pain strictly at the close of urination; cries before voiding.'],
+                ['Equisetum Hyemale', 3, 'Dull painful tenderness in bladder NOT relieved after voiding.'],
+                ['Lycopodium Clavatum', 3, 'Child screams before urine passes; red sand in diaper.'],
+            ],
+
+            // Respiratory Extensions
+            'RESP-08' => [
+                ['Drosera Rotundifolia', 4, 'Choking deep spasmodic barking cough after midnight ending in retching/vomiting.'],
+                ['Corallium Rubrum', 3, 'Rapid-fire minute-gun whooping cough smothered until cyanotic.'],
+                ['Ipecacuanha', 3, 'Suffocative gagging cough with rattling chest and persistent nausea.'],
+            ],
+            'RESP-09' => [
+                ['Rumex Crispus', 4, 'Tickling in throat-pit triggered immediately by cold air or undressing; covers head.'],
+                ['Phosphorus', 3, 'Tight cough going from warm room into cold air with chest tightness.'],
+                ['Spongia Tosta', 3, 'Dry sawing cough better eating or warm drinks.'],
+            ],
+            'RESP-10' => [
+                ['Stannum Metallicum', 4, 'Sweetish/salty thick green-yellow sputum with extreme hollow weakness in chest.'],
+                ['Kalium Bichromicum', 3, 'Ropy elastic yellow plugs pulled out in long strings.'],
+                ['Pulsatilla Nigricans', 3, 'Copious thick bland yellow-green morning expectoration.'],
+            ],
+            'RESP-11' => [
+                ['Aconitum Napellus', 4, 'First stage of croup: wakes before midnight with sharp barking cough after cold dry wind.'],
+                ['Spongia Tosta', 4, 'Dry barking sawing like a saw through pine board; better warm drinks.'],
+                ['Hepar Sulphuris Calcareum', 4, 'Loose rattling croup worse after midnight and slightest cold air exposure.'],
+            ],
+
+            // Back, Extremities, Trauma Extensions
+            'BACK-03' => [
+                ['Colocynthis', 4, 'Left/right tearing sciatica crampy down thigh, better flexing knee, warmth, firm pressure.'],
+                ['Gnaphalium Polycephalum', 4, 'Intense sciatic pain alternating with marked numbness along leg, better sitting up.'],
+                ['Rhus Toxicodendron', 3, 'Stiff painful sciatica after damp cold exposure better continued motion.'],
+            ],
+            'EXT-09' => [
+                ['Arnica Montana', 4, 'Master remedy for bruises, falls, muscle overuse; soreness makes bed feel too hard.'],
+                ['Bellis Perennis', 4, 'Deep soft-tissue contusions of trunk/pelvis and soreness after cold chill when heated.'],
+                ['Rhus Toxicodendron', 3, 'Sprained ligaments sore and stiff on initial movement.'],
+            ],
+            'EXT-10' => [
+                ['Hypericum Perforatum', 4, 'Crushed fingertips, tailbone falls, and punctured wounds with shooting nerve pain.'],
+                ['Ledum Palustre', 4, 'Puncture wounds from nails/stings where part feels icy cold yet relieved by ice compresses.'],
+                ['Kalmia Latifolia', 3, 'Lightning-like neuralgic pains shooting downward with numbness.'],
+            ],
+            'EXT-11' => [
+                ['Symphytum Officinale', 4, 'Non-union of fractures, periosteal bone injuries, and blunt globe trauma.'],
+                ['Ruta Graveolens', 4, 'Torn/sprained flexor tendons, bruised bone membrane, carpal tunnel soreness.'],
+                ['Calcarea Phosphorica', 3, 'Promotes callus formation in slow-healing bone fractures.'],
+            ],
+            'EXT-12' => [
+                ['Ledum Palustre', 4, 'Ascending gout starting in swollen great toe/feet; cold to touch yet better icy water.'],
+                ['Pulsatilla Nigricans', 4, 'Wandering erratic shifting joint pains better open cold air and slow walking.'],
+                ['Colchicum Autumnale', 3, 'Exquisitely touch-sensitive red hot gouty toes worse evening dampness and odor of cooking.'],
+                ['Kalmia Latifolia', 3, 'Shifting rheumatic pains moving downward from upper joints to lower limbs.'],
+            ],
+
+            // Skin Extensions
+            'SKIN-08' => [
+                ['Petroleum', 4, 'Rough leathery fingertips and hands cracking and bleeding painfully every winter.'],
+                ['Graphites', 4, 'Cracks between fingers and behind ears oozing sticky honey-like serum.'],
+                ['Nitric Acid', 3, 'Deep painful bleeding mucocutaneous fissures.'],
+            ],
+            'SKIN-09' => [
+                ['Thuja Occidentalis', 4, 'Large seedy jagged cauliflower warts and sycotic growths sensitive to touch.'],
+                ['Causticum', 4, 'Flat painful horny warts on fingertips, eyelids, and nose tip.'],
+                ['Nitric Acid', 3, 'Large jagged yellow warts bleeding on slight washing with splinter pain.'],
+            ],
+            'SKIN-10' => [
+                ['Dolichos Pruriens', 4, 'Intense generalized pruritus without any eruption, markedly worse night warmth.'],
+                ['Sulphur', 3, 'Itching from warmth of bed relieved temporarily by scratching until burning.'],
+                ['Alumina', 3, 'Dry senile winter itching on undressing without rash; scratches until bleeding.'],
+            ],
+            'SKIN-11' => [
+                ['Silicea (Silica)', 4, 'Crippled white-spotted brittle nails with profuse fetid ulcerating foot sweat.'],
+                ['Graphites', 4, 'Thickened deformed split toe and fingernails.'],
+                ['Thuja Occidentalis', 3, 'Brittle corrugated nails crumbling softly; foul foot perspiration.'],
+            ],
+
+            // Sleep, Fever, Generalities Extensions
+            'SLP-03' => [
+                ['Nux Vomica', 4, 'Wakes 3-4 AM thinking about work/debts; falls back asleep just before dawn wakes tired.'],
+                ['Kalium Carbonicum', 4, 'Wakes precisely 2-4 AM with asthma, stitching pains, or gastric dread.'],
+                ['Arsenicum Album', 3, 'Wakes midnight to 2 AM in restless anxiety.'],
+            ],
+            'FEV-05' => [
+                ['Tuberculinum Bovinum Kent', 4, 'Recurring colds, chronic wasting feverish flush, cosmopolitan urge to travel/change.'],
+                ['Phosphorus', 3, 'Afternoon hectic flush with bright cheeks and craving ice water.'],
+                ['Sulphur', 3, 'Chronic evening burning palms/soles after poorly resolved acute infections.'],
+            ],
+            'FEV-06' => [
+                ['Pyrogenium', 4, 'Classic sepsis mismatch: high fever with slow pulse OR low temp with racing pulse; bruised bed soreness.'],
+                ['Baptisia Tinctoria', 4, 'Rapid typhoid/septic stupor, scattered-body sensation, foul discharges, dusky besotted face.'],
+                ['Echinacea Angustifolia', 3, 'Septic exhaustion, lymphadenitis, foul ulcerative tendencies with aching chills.'],
+            ],
+            'GEN-09' => [
+                ['Apis Mellifica', 4, 'Puffy lower-lid bag edema with stinging heat, thirstlessness, better cold compress.'],
+                ['Kalium Carbonicum', 3, 'Swellings like little bags strictly over upper eyelids between brow and lid.'],
+                ['Arsenicum Album', 3, 'Pale puffy general edema around eyes with excessive thirst and midnight aggravation.'],
+            ],
+            'GEN-10' => [
+                ['Iodium', 4, 'Ravenous constant hunger yet rapidly loses flesh; extremely hot constitution.'],
+                ['Abrotanum', 4, 'Marasmus/emaciation starting in lower legs upward despite big appetite; cross irritable.'],
+                ['Calcarea Phosphorica', 4, 'Thin scrawny necked child slow to walk with growing pains and open fontanelles.'],
+            ],
         ];
 
         $remediesByName = Medicine::query()

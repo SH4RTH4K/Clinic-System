@@ -25,7 +25,7 @@ class SymptomMedicineSuggestionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'symptoms' => ['sometimes', 'array', 'max:10'],
+            'symptoms' => ['sometimes', 'array', 'max:20'],
             'symptoms.*' => ['required', 'integer', 'distinct', Rule::exists('symptoms', 'id')->where('is_active', true)],
         ];
     }
