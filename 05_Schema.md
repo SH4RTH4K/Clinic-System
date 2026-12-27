@@ -286,13 +286,16 @@ CREATE TABLE `visit_advice` (
 
 ### 2.6 Homeopathic Master Catalog
 ```sql
--- symptoms (Kent Repertory Rubrics Catalog)
+-- symptoms (Kent / Synthesis Repertory Rubrics Catalog)
 CREATE TABLE `symptoms` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `code` varchar(50) NULL,
   `name_en` varchar(255) NOT NULL,
   `name_bn` varchar(255) NULL,
   `category` varchar(100) NOT NULL DEFAULT 'generalities',
+  `rubric_path` varchar(500) NULL,
+  `repertory_source` varchar(120) NULL,
+  `cross_references` varchar(500) NULL,
   `modalities` varchar(255) NULL,
   `description` text NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
@@ -300,19 +303,34 @@ CREATE TABLE `symptoms` (
   `updated_at` timestamp NULL,
   KEY `symptoms_code_index` (`code`),
   KEY `symptoms_category_index` (`category`),
+  KEY `symptoms_rubric_path_index` (`rubric_path`),
   KEY `symptoms_is_active_index` (`is_active`)
 );
 
--- medicines (Homeopathic remedies)
+-- medicines (Homeopathic remedies with RADAR 10 Materia Medica taxonomy)
 CREATE TABLE `medicines` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `name` varchar(255) NOT NULL UNIQUE,
-  `slug` varchar(255) NOT NULL UNIQUE,
+  `name` varchar(255) NOT NULL,
+  `name_bn` varchar(255) NULL,
+  `abbreviation` varchar(60) NULL,
   `common_name` varchar(255) NULL,
-  `potencies` json NULL,
+  `kingdom` varchar(100) NULL,
+  `family` varchar(150) NULL,
+  `miasm` varchar(120) NULL,
+  `thermal_state` varchar(80) NULL,
+  `potency` varchar(50) NOT NULL,
+  `form` varchar(50) NOT NULL DEFAULT 'drops',
+  `default_instructions_bn` varchar(500) NULL,
+  `default_instructions_en` varchar(500) NULL,
+  `keynotes` text NULL,
+  `relationships` text NULL,
   `description` text NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp NULL,
-  `updated_at` timestamp NULL
+  `updated_at` timestamp NULL,
+  KEY `medicines_abbreviation_index` (`abbreviation`),
+  KEY `medicines_kingdom_index` (`kingdom`),
+  KEY `medicines_thermal_state_index` (`thermal_state`)
 );
 
 -- symptom_medicine_map

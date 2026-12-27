@@ -165,22 +165,24 @@ The clinic's clinical behavior adapts dynamically based on the configured `pract
 ### Module 4: Dual Medication & Repertory Database
 
 #### 4.1 Homeopathy Domain
-- `[x] Done` **Symptom Master Catalog**: Hierarchical Kent Repertory rubrics catalog categorized across 11 classical chapters (`mind`, `head`, `eyes_ent`, `digestion`, `abdomen_stool`, `urinary`, `respiratory`, `extremities`, `skin`, `fever`, `generalities`).
-- `[x] Done` **Standardized Rubric Attributes**: Code identifiers (e.g. `MIND-01`, `FEV-01`), bilingual titles (English & Bengali), and clinical modalities (`<` / `>`).
-- `[x] Done` **Homeopathic Remedy Database**: Comprehensive catalog containing remedy scientific names, common names, origin, and standard potencies.
-- `[x] Done` **Rubric-to-Remedy Mapping**: Grading system (Grades 1 to 4: Ordinary, Moderate, Strong, Keynote) mapping remedies to specific symptoms with classical literature citation (Kent, Boericke, Boger, Allen).
+- `[x] Done` **RADAR 10 Classical Materia Medica & Pharmacopoeia (`344+` Remedies)**: Pre-seeded Homeopathic Pharmacopoeia enriched from RADAR 10 (`RADAR.DAT`, `ALLEN.DAT`, `BOER_ENG.DAT`) storing standardized RADAR abbreviations (`acon.`, `ars.`, `nux-v.`, `puls.`), common names, kingdom (`Plant`, `Mineral`, `Animal`, `Nosode`, `Sarcodes`, `Imponderabilia`), botanical/mineral family, miasmatic predisposition, thermal state (`Hot`, `Chilly`, `Ambitendent`), classical keynote summaries, clinical relationships (`Complementary`, `Antidotes`, `Follows Well`, `Inimical`), and standard potencies (`6C`–`CM`, `LM/Q`, `X`, `MT`).
+- `[x] Done` **Symptom Master Catalog**: Hierarchical Kent / Synthesis Repertory rubrics catalog (`80+` bilingual rubrics) categorized across 14+ classical chapters (`mind`, `head`, `vertigo`, `eyes_ent`, `respiratory`, `digestion`, `abdomen_stool`, `urinary`, `back`, `extremities`, `skin`, `sleep`, `fever`, `generalities`) with `rubric_path` breadcrumbs, `repertory_source` citation, and `cross_references`.
+- `[x] Done` **Standardized Rubric Attributes**: Code identifiers (e.g. `MIND-01`, `VERT-01`, `BACK-01`, `SLP-01`, `FEV-01`), bilingual titles (English & Bengali), and clinical modalities (`<` / `>`).
+- `[x] Done` **Homeopathic Remedy Database**: Comprehensive catalog containing remedy scientific names, RADAR abbreviations, common names, kingdoms, families, miasms, thermal reactions, keynotes, relationships, and standard potencies with quick keynote modal inspection and kingdom/thermal filtering.
+- `[x] Done` **Rubric-to-Remedy Mapping**: Classical Grade 1–4 repertory scoring (`4 = Keynote / Bold`, `3 = Strong / Italics`, `2 = Moderate`, `1 = Ordinary`) mapping remedies to specific symptoms with classical literature citation (`Kent`, `Synthesis 8.1v`, `Boericke`, `Boger`, `Allen`).
 - `[x] Done` **Repertory Knowledge Graph Workstation (`/admin/symptom_medicine_map`)**:
   - Top executive KPI ribbon: Total References, Active in CDSS, Pending Review queue, Drafts, Inactive.
-  - Multi-parameter search & filtering: 300ms debounced search matching rubric English/Bengali, code, remedy name, potency, notes, and source citation.
+  - Multi-parameter search & filtering: 300ms debounced search matching rubric English/Bengali, rubric path, code, remedy name, RADAR abbreviation, kingdom, potency, notes, and source citation.
   - Review lifecycle tabs: `All`, `Approved (Active CDSS) ✅`, `Pending Review ⏳`, `Drafts 📝`, `Inactive 🚫`.
-  - Kent Repertory chapter and Grade (1–4) dropdown filters.
+  - Kent/Synthesis Repertory chapter and Grade (1–4) dropdown filters.
   - Cross-module deep linking: seamless filter isolation when navigated via `?symptom_id={id}` or `?medicine_id={id}` with dismissible active filter badges.
-  - Multi-screen responsive layout: desktop `DataTable` alongside high-density mobile touch cards (`block md:hidden`) with 44px+ touch-friendly actions (`Review`, `Edit`, `Restore`, `Delete`).
+  - Multi-screen responsive layout: desktop `DataTable` alongside high-density mobile touch cards (`block md:hidden`) with 44px+ touch-friendly actions (`Review`, `Edit`, `Restore`, `Delete`) and sidebar-aware grids (`md`, `lg`, `xl`).
   - Collapsible CSV batch ingestion workstation with validation summary and row error inspector.
   - Fast-Track 1-Click Classical Literature Presets in Create and Edit studios (*Kent*, *Boericke*, *Boger*, *Allen*).
 - `[x] Done` **Repertory Review & Versioning**: Multi-tier review workflow supporting Draft, Pending Review, Approved, and Deprecated statuses with immutable `SymptomMedicineMapVersion` historical auditing.
-- `[x] Done` **Live Repertory Suggestions**: Selecting symptoms dynamically surfaces the most indicated remedies ranked by cumulative grade.
-- `[x] Done` **Bulk CSV Import**: Preview and batch import repertory mappings with validation.
+- `[x] Done` **Live Repertory Suggestions & RADAR Analysis Matrix**: Selecting symptoms in Consultation Workbench (`Visits/Create.jsx`, `Visits/Edit.jsx`) dynamically filters across 14 chapter tabs (`HomeopathicRepertorySection.jsx`), displays selected rubric chips, and surfaces top remedies ranked by rubric match count + cumulative Grade 1–4 sum (`SUM(priority) DESC`), rendered in both Ranked Quick Cards and an interactive **RADAR-style Repertorization Matrix** (Rubrics × Top Remedies table with color-coded Grade 1–4 badges and inline Materia Medica Keynotes quick-peek).
+- `[x] Done` **RADAR Remedy Selector & Workbench Ergonomics**: Instant searchable `HomeopathicRemedySelector` (`SearchableCombobox` matching Latin name, `[abbreviation]`, `common_name`, Bengali name, kingdom, and potency) with inline Materia Medica Keynotes/Relationships expansion per Rx row, plus practice-mode collapsible diagnostic labs section in pure Homeopathy consultations.
+- `[x] Done` **Bulk CSV & JSON Import/Export**: Preview, template download, and batch import/export of medicines and repertory mappings including RADAR taxonomy columns (`Abbreviation`, `Common Name`, `Kingdom`, `Family`, `Miasm`, `Thermal State`, `Keynotes`, `Relationships`).
 - `[x] Done` **Clinical Advice & Lifestyle Instructions Catalog (`/admin/advice_items`)**:
   - Pre-seeded catalog of 25 bilingual clinical advice guidelines across 6 clinical disciplines: Homeopathic Rules (30-min rule, olfactory protection), General Health & Hydration, Diet & Nutrition, Lifestyle & Rest, Hygiene, and Emergency Safety Signs.
   - Auto-selected default presets (`is_default: true`) automatically attaching to Step 5 of new consultations.
@@ -198,16 +200,16 @@ The clinic's clinical behavior adapts dynamically based on the configured `pract
 - `[x] Done` **Homeopathic Scale Specifications**: Native support for Centesimal (CH), Decimal (X), 50-Millesimal (LM/Q), and Mother Tinctures (Q/MT) across medicines pharmacopoeia, potency scale filtering, prescription builder, and multi-batch inventory.
 
 #### 4.2 General Medicine / Allopathy Domain
-- `[x] Done` **Conventional Pharmaceutical Database**:
-  - Generic Name (e.g., Paracetamol, Amoxicillin, Omeprazole).
-  - Brand Trade Name (e.g., Napa, Ace, Moxaclav, Seclo).
-  - Form & Route (Tablet, Capsule, Syrup, Suspension, Drop, Injection, Ointment, Inhaler).
-  - Strength / Concentration (e.g., 500mg, 650mg, 20mg/5ml, 1g).
-  - Manufacturer / Pharmaceutical Company.
+- `[x] Done` **Conventional Pharmaceutical Database (`80+` Seeded Formulations)**:
+  - Pre-seeded primary-care and Bangladeshi commercial formulary (`PharmaceuticalSeeder.php`) integrated into `DatabaseSeeder.php` and `/admin/system-health` zero-SSH sync.
+  - Generic Name (e.g., Paracetamol, Amoxicillin, Omeprazole, Azithromycin, Metformin HCl), Brand Trade Name (e.g., Napa, Ace, Moxaclav, Seclo, Zimax, Commet), Dosage Form & Route (`Tablet`, `Capsule`, `Syrup`, `Suspension`, `Drops`, `Injection`, `Inhaler`, `Ointment`, `Cream`, `Nasal Spray`, `Eye Drops`), Strength / Concentration, and Manufacturer.
+  - Executive KPI summary ribbon (`Total Drugs`, `Generic Molecules`, `Dosage Forms`, `Rx Ready`, `In-Stock Batches`) on `/admin/pharmaceuticals` with `usePermission()` RBAC guards and sidebar-aware responsive breakpoints.
+  - Searchable `ConventionalDrugHeader` (`SearchableCombobox`) in Consultation Workbench (`Visits/Create.jsx`, `Visits/Edit.jsx`) with instant Brand + Generic filtering across the full active formulary.
 - `[x] Done` **Lab Investigations Master Catalog**:
   - Pre-seeded catalog of common diagnostic investigations categorized by discipline (Hematology, Biochemistry, Radiology, Ultrasound, Microbiology).
   - Standardized short codes (`CBC`, `FBS`, `LFT`, `USG-WA`), Bengali names, specimen types (`blood`, `urine`, `imaging`), reference ranges, and turnaround times.
   - Standard in-house fees (৳) auto-populating patient billing invoices via `BillingService`.
+  - Standardized `PageHeader` (`subtitle` + `actions` with `+ Add Investigation` CTA), `usePermission()` checks, and sidebar-aware responsive KPI grid (`grid-cols-2 lg:grid-cols-4`).
   - Debounced multi-field search (300ms) matching name, code, Bengali name, specimen, and instructions with instant category pill filtering.
   - Multi-screen responsive layout: desktop data table + high-density mobile touch cards (`block md:hidden`).
   - 1-Click Clinical Presets Toolbar in `Create.jsx` for fast-track package onboarding (Lipid Profile, Thyroid TSH, Dengue NS1, etc.).
@@ -326,6 +328,7 @@ The clinic's clinical behavior adapts dynamically based on the configured `pract
 - `[x] Done` **cPanel Deployment Package**: One-click generation and download of complete cPanel deployment zip bundles.
 - `[x] Done` **In-App Git Repository Manager**: Super Admin can check for updates from remote GitHub repository, inspect commits, pull updates, run database migrations, and clear application caches directly from the UI without SSH.
 - `[x] Done` **Cryptographic Migration Manifest Verification**: All database migrations strictly verified via SHA-256 manifest (`deploy/cpanel/reviewed-migrations.sha256`) during cPanel split deployments, preventing unverified or broken database mutations.
+- `[x] Done` **Schema-Safe Defensive Resilience & Pending-Migration Sync (`systemAlerts` + `syncDatabase`)**: Catalog controllers/models guard newly evolved RADAR 10 columns via `Schema::hasColumns(...)` to prevent HTTP 500 `42S22` crashes when files update ahead of `migrate`; Super Admins receive a live pending-migration banner in `AuthenticatedLayout` with 1-click `[⚡ Run Migrations & Sync RADAR Catalog]` in `/admin/system-health` (`sync_database`).
 - `[x] Done` **Rate-Limiting & Security Controls**: All sensitive system health operations protected by strict rate-limiters (`throttle`) and Super Admin role enforcement.
 
 ---
@@ -391,7 +394,7 @@ The clinic's clinical behavior adapts dynamically based on the configured `pract
 
 ### Module 15: Executive Command Dashboard & 1-Click Clinical Launchers
 - `[x] Done` **Executive Command Dashboard (`/admin/dashboard`)**: Centralized, role-adaptive operational cockpit with RemediQ standard `PageHeader` (bilingual clinic title, live today open/closed schedule status pill, practice mode badge `🌿 Classical Homeopathy` / `🩺 General Practice` / `🌐 Integrative Dual Practice`, and Super Admin settings shortcut).
-- `[x] Done` **RBAC-Verified 1-Click Action Launchers**: Route-aligned launchers (`New Visit`, `Issue Token`, `Doctor Workbench`, `New Patient`, `POS Billing`, `Cash Register`, `Book Slot`, `Calendar`, `Reports`) gated strictly by exact server-side permissions (`visits.create` + `clinical_records.view`, `queue.manage`, `patients.create`, `billing.create`, `billing.view`, `appointments.create`, `calendar.view`, `reports.view` + clinical access) eliminating 403 navigation dead-ends.
-- `[x] Done` **Operational Attention & Bottleneck Strip**: Real-time actionable alerts surfacing unfinalized draft visits, follow-ups due today, unbilled finalized consultations today, outstanding due invoices, and low-stock / expiring / expired inventory batches with direct deep-links.
-- `[x] Done` **6-Tile Adaptive Operational KPI Ribbon**: Balanced responsive grid (`Queue Now`, `Today Visits`, `Pending Intake`, `Today Revenue & Cash Drawer`, `Stock Alerts`, `Total Patients`) plus practice-mode adaptive Clinical Knowledge Base strip (`Practicing Doctors`, `Homeo Remedies`, `Repertory Rubrics`, `Mapped Indications`, `Pharmaceuticals`, `Lab Investigations`).
-- `[x] Done` **Dual-Purpose Operational & Clinical Feeds**: Switchable 7-day Visits / Revenue Pulse chart, Appointments Triage breakdown, Today's Doctor Roster (with live queue load and schedule deep-links), Recent Patients with gender demographics bar, Live Chamber Queue (with `+ Visit`, Workbench, and TV Display links), Scheduled Follow-Ups (excluding cancelled visits, with 1-tap `tel:` phone links), Recent Invoices & Dues, Pharmacy Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`medicine_id` + `pharmaceutical_id` across 30 days).
+- `[x] Done` **RBAC-Verified 1-Click Action Launchers**: Route-aligned launchers (`New Visit`, `Issue Token`, `Doctor Workbench`, `New Patient`, `POS Billing`, `Cash Register`, `Book Slot`, `Calendar`, `Inventory`, `Communications`, `Reports`) gated strictly by exact server-side permissions (`visits.create` + `clinical_records.view`, `queue.manage`, `patients.create`, `billing.create`, `billing.view`, `appointments.create`, `calendar.view`, `inventory.view`, `communications.view`, `reports.view` + clinical access) in a balanced responsive grid eliminating trailing orphans and 403 traps across all screen sizes (`sm`, `md`, `lg`, `xl`).
+- `[x] Done` **Operational Attention & Bottleneck Strip**: Real-time actionable alerts surfacing unfinalized draft visits, follow-ups due today, unbilled finalized consultations today, outstanding due invoices, low-stock / expiring / expired inventory batches, and failed SMS/notification deliveries (`failed_notifications_count`) with direct deep-links.
+- `[x] Done` **6-Tile Adaptive Operational KPI Ribbon & Practice-Mode Knowledge Base**: Balanced sidebar-aware responsive KPI ribbon (`Queue Now`, `Today Visits`, `Pending Intake`, `Today Revenue & Cash Drawer`, `Stock Alerts`, `Total Patients`) prioritized directly under Launchers alongside Live Queue, Follow-Ups, and Doctors Today; Knowledge Base strip cleanly filters domain catalogs (`Lab Investigations` & `Pharmaceuticals` hidden in Homeopathy-only mode; Homeopathy catalogs hidden in General Practice-only mode) and sits cleanly in the secondary reference tier.
+- `[x] Done` **Dual-Purpose Operational & Clinical Feeds**: Compact switchable 7-day Visits / Revenue Pulse chart paired side-by-side with balanced Appointments Triage (`xl:col-span-7` + `xl:col-span-5`), Recent Patients with gender demographics bar, Live Chamber Queue (with `+ Visit`, Workbench, and TV Display links), Scheduled Follow-Ups (excluding cancelled visits, with 1-tap `tel:` phone links), Recent Invoices & Dues, Pharmacy Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`medicine_id` + `pharmaceutical_id` across 30 days).

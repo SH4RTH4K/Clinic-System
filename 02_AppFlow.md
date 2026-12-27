@@ -100,10 +100,11 @@ flowchart TD
     
     %% Homeopathy Path
     CheckMode -- Homeopathy Mode --> HomeoWorkbench[Homeopathic Consultation]
-    HomeoWorkbench --> CollectGenerals[Physical Generals & Modalities]
-    HomeoWorkbench --> SelectRubrics[Select Rubrics from Symptoms Catalog]
-    SelectRubrics --> AutoRepertorize[System Suggests Remedies by Grade]
-    AutoRepertorize --> PrescribeRemedy[Add Remedies, Potency 30C/200C/LM, Dosage]
+    HomeoWorkbench --> CollectGenerals[Physical Generals & Thermal State]
+    HomeoWorkbench --> SelectRubrics[Select Rubrics from Kent/Synthesis Catalog]
+    SelectRubrics --> AutoRepertorize["RADAR Repertorization Matrix (Rubrics × Remedies, Grades 4→1)"]
+    AutoRepertorize --> InspectKeynotes[Inspect Remedy Keynotes & Relationships]
+    InspectKeynotes --> PrescribeRemedy[Add Remedies, Potency 30C/200C/LM, Dosage]
     PrescribeRemedy --> AddDietary[Add Food Restrictions & Dietary Advice]
     AddDietary --> FinalizeCommon[Review & Finalize Consultation]
 
@@ -255,7 +256,13 @@ sequenceDiagram
     UI->>SysCtrl: Fetch system diagnostics (Disk, PHP, MySQL, Git HEAD)
     SysCtrl-->>UI: Render status badges & available actions
 
-    alt In-App Backup Download
+    alt Pending Migrations / RADAR Sync Banner
+        SysCtrl-->>UI: Super Admin sees systemAlerts.pending_migrations > 0 banner
+        SuperAdmin->>UI: Clicks "Run Migrations & Sync RADAR Catalog" (/admin/system-health)
+        UI->>SysCtrl: POST /admin/system-health/maintenance/sync-database
+        SysCtrl->>Storage: Execute pending migrations + idempotent Medicine/Symptom/Map seeders
+        SysCtrl-->>UI: Redirect with sync confirmation
+    else In-App Backup Download
         SuperAdmin->>UI: Selects "cPanel package" or "Database SQL"
         UI->>SysCtrl: POST /admin/system-health/backups
         SysCtrl->>Storage: Generate zip / SQL dump in private storage
@@ -783,6 +790,8 @@ flowchart TD
     LaunchersStrip -->|"billing.view"| L_Cash["[💵 Cash Register] -> /admin/billing/cash-register"]
     LaunchersStrip -->|"appointments.create"| L_Appt["[📅 Book Slot] -> /admin/appointment-requests/create"]
     LaunchersStrip -->|"calendar.view (Non-Doctor)"| L_Cal["[📆 Calendar] -> /admin/calendar"]
+    LaunchersStrip -->|"inventory.view"| L_Inv["[📦 Inventory] -> /admin/inventory"]
+    LaunchersStrip -->|"communications.view"| L_Comm["[💬 Communications] -> /admin/communications"]
     LaunchersStrip -->|"reports + clinical + visits + patients"| L_Rep["[📊 Reports] -> /admin/reports"]
 
     DashboardEntry --> BottleneckStrip{"Operational Attention Strip (Action Needed)"}
@@ -791,14 +800,14 @@ flowchart TD
     BottleneckStrip -->|"unbilled_visits_today > 0"| AlertUnbilled["Unbilled Visits Today -> /admin/visits"]
     BottleneckStrip -->|"due_invoices_count > 0"| AlertDue["Due Invoices -> /admin/invoices?status=due"]
     BottleneckStrip -->|"low_stock / expiring / expired > 0"| AlertStock["Stock Alerts -> /admin/inventory"]
+    BottleneckStrip -->|"failed_notifications_count > 0"| AlertSMS["Failed Notifications -> /admin/communications"]
 
     DashboardEntry --> OperationalRibbon["Adaptive Operational KPI Ribbon: Queue Now | Today Visits | Pending Intake | Today Revenue & Cash Drawer | Stock Alerts | Total Patients"]
-    DashboardEntry --> KnowledgeStrip["Practice-Mode Knowledge Base: Homeo Remedies & Rubrics (Homeo/Dual) | Pharmaceuticals & Lab Tests (General/Dual)"]
-
-    DashboardEntry --> PulseRow["7-Day Clinical & Financial Pulse (Visits <-> Revenue Switcher) + Appointments Triage + Today's Doctor Roster (with Queue Load)"]
-    DashboardEntry --> CareRow["Care Delivery Row: Recent Patients & Demographics | Live Chamber Queue (+ Visit / TV Display) | Scheduled Follow-Ups (1-Tap Call)"]
-    DashboardEntry --> FinanceStockRow["Finance & Watchlist Row: Recent Invoices & Dues | Pharmacy Stock & Expiry Watchlist (PO Draft CSV)"]
-    DashboardEntry --> ActivityRow["Clinical Activity Row: Recent Appointments (Scheduled/Preferred) | Recent Consultations (Resume Draft / + Bill) | Top Prescribed Medications (Homeo + Pharma)"]
+    OperationalRibbon --> CareRow["Priority Row 1 (Real-Time Triage): Live Chamber Queue | Scheduled Follow-Ups | Today's Doctor Roster"]
+    CareRow --> PulseRow["Priority Row 2 (Balanced 7/5 Grid): 7-Day Visits/Revenue Pulse Chart + Appointments Triage"]
+    PulseRow --> FinancePatientsRow["Priority Row 3: Recent Patients & Demographics | Recent Invoices & Dues | Pharmacy Stock & Expiry Watchlist"]
+    FinancePatientsRow --> ActivityRow["Priority Row 4: Recent Appointments | Recent Consultations | Top Prescribed Medications"]
+    ActivityRow --> KnowledgeStrip["Footer Reference Strip (Practice-Mode Filtered): Doctors | Homeo Remedies & Rubrics | Pharma & Lab Tests"]
 ```
 
 ### 12.1 Role-Based Dashboard Entry Matrix
@@ -809,5 +818,5 @@ flowchart TD
 | **Doctor** | New Visit, Issue Token, Workbench, New Patient, Book Slot, Reports | Queue, Visits & 7-Day Pulse, Follow-Ups, Doctor Roster, Top Prescribed (Homeo/Pharma), Patient Demographics | Financial revenue/cash register hidden unless granted `billing.view`. |
 | **Receptionist** | Issue Token, New Patient, Book Slot, Calendar | Live Queue, Appointments Triage, Doctor Roster & Chamber Slots, Recent Patients | Zero clinical diagnosis, chief complaint, or visit history exposure. |
 | **Accountant / Cashier** | POS Billing, Cash Register | Today Revenue vs Cash Drawer Collected, Weekly Revenue Pulse, Due Invoices, Recent Bills | Zero clinical chart exposure; `/admin/reports` hidden without clinical grants to prevent 403 traps. |
-| **Pharmacist** | Inventory / Watchlist Shortcuts | Stock Alerts (Low Stock, Expiring <=30d, Expired), Batch Valuations, Medicine/Pharma Catalogs | Zero clinical notes or unmasked patient charts unless explicitly permitted. |
+| **Pharmacist** | Inventory, Add Batch / Stock Watchlist, Communications (if permitted) | Stock Alerts (Low Stock, Expiring <=30d, Expired), Batch Valuations, Medicine/Pharma Catalogs | Zero clinical notes or unmasked patient charts unless explicitly permitted. |
 

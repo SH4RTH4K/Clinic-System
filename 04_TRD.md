@@ -139,10 +139,17 @@ Route::post('/appointment-requests', [AppointmentRequestController::class, 'stor
 // System operations
 Route::post('/system-health/backups', [SystemHealthController::class, 'backup'])
     ->middleware('system_health_backup_rate_limit');
+Route::post('/system-health/maintenance/sync-database', [SystemHealthController::class, 'syncDatabase'])
+    ->middleware(['role:Super Admin', 'throttle:4,1']);
 Route::post('/system/git-repository/check', [...])
     ->middleware('throttle:6,1');
 Route::post('/system/git-repository/database/migrate', [...])
     ->middleware('throttle:10,1');
+```
+
+### 5.4 Pending-Migration Schema Resilience & cPanel Zero-SSH Sync
+- All catalog models and controllers referencing newly evolved columns (`Medicine::hasRadarColumns()`, `Symptom::hasRepertoryColumns()`) guard queries and import/export field lists via schema checks so deployments do not hard-crash with `SQLSTATE[42S22]` if files are updated before `php artisan migrate` completes.
+- `HandleInertiaRequests` exposes `systemAlerts.pending_migrations` exclusively to `Super Admin` roles, rendering an in-app alert banner in `AuthenticatedLayout` linked directly to `/admin/system-health` (`syncDatabase` endpoint for 1-click pending migrations + idempotent RADAR 10 seed sync without SSH).
 ```
 
 ---

@@ -984,6 +984,59 @@
   - Expanded `tests/Feature/ExecutiveDashboardTest.php` and `tests/Feature/DashboardAuthorizationTest.php` covering RBAC launcher alignment, dual-purpose top medications, cancelled visit exclusion, cash drawer telemetry, and doctor waiting counts.
   - Formatted PHP code with Laravel Pint (`vendor/bin/pint --dirty --format agent`) and built production Vite assets (`npm run build`).
 
+### Phase 62: RADAR 10 Homeopathic Enrichment, Repertorization Matrix & Multi-Screen Positioning (`[x] COMPLETED`)
+- [x] **Task 62.1**: RADAR 10 Data Extraction & Schema Enrichment (`database/data/radar_homeopathic_catalog.json`, migrations, seeders)
+  - Analyzed RADAR 10 (`Data/Keynotes/*.DAT`, `KENT_E.11`, `SYNT_E.81V`) and curated 344 classical remedies into UTF-8 `database/data/radar_homeopathic_catalog.json`.
+  - Added RADAR taxonomy columns to `medicines` (`abbreviation`, `common_name`, `kingdom`, `family`, `miasm`, `thermal_state`, `keynotes`, `relationships`) and `symptoms` (`rubric_path`, `repertory_source`, `cross_references`).
+  - Upgraded `MedicineSeeder`, `SymptomSeeder` (55+ rubrics across 14 Kent/Synthesis chapters), and `SymptomMedicineMapSeeder` (fixed Grade `4 = Keynote` .. `1 = Ordinary` scoring + abbreviation matching), plus added `advice_items.view` and `food_restrictions.view` to Doctor role grants.
+- [x] **Task 62.2**: Repertorization Scoring Engine & RADAR Matrix UI (`VisitController`, `RepertoryAnalysisMatrix.jsx`, `RepertoryChapters.js`)
+  - Fixed `VisitController@suggestions` ranking (`SUM(priority)` cumulative Grade 4→1) and returned `matched_symptoms` breakdown + Materia Medica keynotes/relationships.
+  - Built `RepertoryAnalysisMatrix.jsx` (Rubrics × Remedies matrix table + Grade 1–4 cells + inline Keynotes modal) integrated into `Visits/Create.jsx` and `Visits/Edit.jsx`.
+  - Resolved `SymptomMedicineMapController::create` (`common_name` SQL bug), added kingdom/thermal filters in `MedicineController`, fixed `MedicineImportExportService` CSV header (`Remedy Name`), and restored missing `PageHeader` `+ Add Rubric` CTA in `Symptoms/Index.jsx`.
+- [x] **Task 62.3**: Executive Command Center Workflow Repositioning & Multi-Screen Polish (`DashboardController.php`, `Dashboard.jsx`, `AuthenticatedLayout.jsx`)
+  - Prioritized Live Chamber Queue, Scheduled Follow-Ups, and Today's Doctor Roster above the chart; balanced `7/5` chart + triage layout; eliminated `7+1` launcher orphan; added Pharmacist Inventory & Communications launchers plus `failed_notifications_count` alert badge.
+  - Filtered practice-mode Knowledge Base tiles and Sidebar links so Homeopathy-only mode hides Conventional Labs/Pharmaceuticals and vice versa.
+  - Eliminated double container padding and tuned `md`/`lg`/`xl` responsive grids across Dashboard, Medicines, Symptoms, Symptom Map, Advice Items, and Food Restrictions.
+- [x] **Task 62.4**: Verification & Canonical Documentation Synchronization
+  - Verified Pint formatting, Vite production bundle (`npm run build`), expanded feature tests across Dashboard/Medicines/Symptoms/Repertory Map, and synchronized `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `05_Schema.md`, and `06_Plan.md`.
+
+### Phase 63: RADAR Repertory Coverage Expansion & Consultation Workbench Ergonomics (`[x] COMPLETED`)
+- [x] **Task 63.1**: Expanded RADAR 10 Classical Rubrics & Mapping Coverage (`SymptomSeeder.php`, `SymptomMedicineMapSeeder.php`)
+  - Expanded Kent/Synthesis rubric catalog from 55 to 80 bilingual rubrics spanning all 14 classical chapters (`MIND-06..08`, `VERT-02`, `HEAD-06`, `ENT-06..07`, `DIG-07..08`, `ABD-06..07`, `URI-04..05`, `RESP-06..07`, `BACK-02`, `EXT-07..08`, `SLP-02`, `SKIN-06..07`, `FEV-04`, `GEN-06..08`).
+  - Expanded `SymptomMedicineMapSeeder` to 200+ curated Grade 1–4 clinical mappings connecting nosodes, polycrests, tissue salts, and organopathic remedies verified against `radar_homeopathic_catalog.json`.
+- [x] **Task 63.2**: Shared Repertory & Remedy Selector Components (`HomeopathicRepertorySection.jsx`, `HomeopathicRemedySelector.jsx`, `SearchableCombobox.jsx`)
+  - Extracted reusable `HomeopathicRepertorySection.jsx` with 14-chapter filter pills strip, removable selected rubric chips, `code`/`modalities` cards, and embedded `<RepertoryAnalysisMatrix>` for both `Visits/Create.jsx` and `Visits/Edit.jsx`.
+  - Built `HomeopathicRemedySelector.jsx` and enhanced `SearchableCombobox.jsx` to filter instantaneously across 344 remedies by Latin name, RADAR `[abbreviation]`, `common_name`, Bengali name, `kingdom`, `thermal_state`, and `potency`, with collapsible inline Materia Medica Keynotes & Relationships inspection.
+- [x] **Task 63.3**: Consultation Workbench Practice-Mode & Container Spacing Polish (`Visits/Create.jsx`, `Visits/Edit.jsx`, `Visits/Show.jsx`)
+  - Made Diagnostic Lab Investigations collapsible by default in pure Homeopathy mode (when 0 tests ordered) while staying expanded in General Practice and Dual modes.
+  - Eliminated duplicate outer padding (`py-6 px-4 sm:px-6 lg:px-8`) across consultation pages to improve `md`/`lg` tablet and laptop viewport ergonomics inside `AuthenticatedLayout`.
+- [x] **Task 63.4**: Automated Testing, Formatting & Vite Verification
+  - Expanded `MedicineWorkstationTest.php` asserting `>= 75` rubrics and `>= 200` approved repertory mappings end-to-end.
+  - Verified Pint formatting, Vite production bundle (`npm run build`), and targeted Consultation + Seeder + Repertory PHPUnit suites.
+
+### Phase 64: Schema Resilience, Pending Migration Alerting & In-App RADAR Sync (`[x] COMPLETED`)
+- [x] **Task 64.1**: Schema-Safe Guards Across Models, Controllers & CSV Export (`Medicine.php`, `Symptom.php`, `SymptomMedicineMap.php`, `MedicineController.php`, `SymptomController.php`, `SymptomMedicineMapController.php`, `MedicineImportExportService.php`)
+  - Added `Medicine::hasRadarColumns()` and `Symptom::hasRepertoryColumns()` guards preventing `SQLSTATE[42S22]` crashes whenever source files are updated ahead of `php artisan migrate`.
+- [x] **Task 64.2**: Super Admin Pending Migration Banner & Zero-SSH Sync (`HandleInertiaRequests.php`, `AuthenticatedLayout.jsx`, `DatabaseMigrationService.php`, `SystemHealthController.php`, `SystemHealth.jsx`, `routes/admin.php`)
+  - Shared `systemAlerts.pending_migrations` exclusively for `Super Admin` roles and rendered an actionable banner in `AuthenticatedLayout.jsx` + `error` flash toast visibility.
+  - Added `syncDatabaseAndRadarCatalog()` and `POST /admin/system-health/maintenance/sync-database` (`role:Super Admin`, `throttle:4,1`) with 1-click triggers on `SystemHealth.jsx` (Diagnostics & Maintenance tabs).
+- [x] **Task 64.3**: Multi-Screen KPI Reflow & Verification (`Medicines/Index.jsx`, docs, tests)
+  - Refined `Medicines/Index.jsx` KPI grid (`grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5`) to prevent card crowding inside the `260px` desktop sidebar at `1280px`.
+  - Verified regression safety with new pre-migration fallback tests (`MedicineWorkstationTest`) and `sync_database` authorization/execution tests (`SystemHealthWorkstationTest`), Pint formatting, Vite build, and canonical docs (`01_PRD.md`, `02_AppFlow.md`, `04_TRD.md`, `06_Plan.md`).
+
+### Phase 65: Practice-Mode Dynamic Switching, Allopathic Formulary Expansion & Multi-Screen Fixes (`[x] COMPLETED`)
+- [x] **Task 65.1**: Allopathic Formulary Expansion & Complete Seeder Wiring (`PharmaceuticalSeeder.php`, `DatabaseSeeder.php`, `DatabaseMigrationService.php`)
+  - Expanded `PharmaceuticalSeeder` from 20 to 80+ primary-care Bangladeshi & clinical formulations across Analgesics, PPIs/GI, Antibiotics, Respiratory/Antihistamines, Cardiometabolic, Vitamins, and Topical/ENT categories.
+  - Registered `PharmaceuticalSeeder::class` in `DatabaseSeeder` and added `ManufacturerSeeder`, `PharmaceuticalSeeder`, and `LabInvestigationSeeder` to zero-SSH `syncDatabaseAndRadarCatalog()`.
+- [x] **Task 65.2**: Strict Practice-Mode Isolation & Searchable Drug Picker (`Visits/Create.jsx`, `Visits/Edit.jsx`, `ConventionalDrugHeader.jsx`, `VisitController.php`, `AuthenticatedLayout.jsx`, `Dashboard.jsx`)
+  - Isolated Step 3 (`HomeopathicRepertorySection`) out of `general_practice` / `allopathy` consultations, removed `.limit(50)` cap on `VisitController` pharma preloading, and extracted `ConventionalDrugHeader.jsx` (`SearchableCombobox`) for instant Brand + Generic search.
+  - Added Practice Mode indicator + quick `Switch` shortcut to Clinic Settings under `Medicines & Repertory` sidebar group and made Dashboard practice-mode badge clickable.
+- [x] **Task 65.3**: Pharmaceuticals KPI Ribbon, Broken Lab Investigation CTA Fix & Multi-Screen Layout (`PharmaceuticalController.php`, `Pharmaceuticals/*`, `LabInvestigations/*`)
+  - Fixed deprecated `description`/`action` props in `LabInvestigations/Index.jsx`, `Create.jsx`, and `Edit.jsx` restoring the `+ Add Investigation` CTA, switched to `usePermission()`, removed duplicate outer padding across all Allopathy catalog screens, and added 5-card KPI ribbon on `Pharmaceuticals/Index.jsx`.
+- [x] **Task 65.4**: Automated Testing, Formatting & Build Verification
+  - Expanded `PharmaceuticalCatalogTest` and `DualPracticeModeTest` verifying KPI metrics, 80+ seeded drugs, and all three clinic practice modes (`homeopathy`, `general_practice`, `integrative_dual`).
+  - Formatted PHP with Pint, compiled Vite production assets (`npm run build`), and synchronized `01_PRD.md`, `03_UI_Spec.md`, and `06_Plan.md`.
+
 
 
 

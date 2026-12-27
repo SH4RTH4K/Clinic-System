@@ -51,18 +51,18 @@ The Doctor Workbench (`resources/js/Pages/Visits/Create.jsx` and `Edit.jsx`) inc
 
 ### 3.1 Mode 1: Homeopathy Workbench
 - **Clinical Left Column**:
-  - Chief complaints textarea.
-  - Symptoms multi-select combobox with live rubric search.
-  - Ranked remedy recommendation cards showing repertory scores (Grades 1 to 4).
-  - Physical Generals accordion (Thermal reaction, Thirst, Cravings, Aversions, Sleep).
+  - Chief complaints textarea with auto-imported Medical History & Allergies.
+  - **Chapter-Filtered Repertory Selector (`HomeopathicRepertorySection.jsx`)**: 14-chapter filter pills (`mind`, `vertigo`, `head`, `eyes_ent`, `respiratory`, `digestion`, `abdomen_stool`, `urinary`, `back`, `extremities`, `skin`, `sleep`, `fever`, `generalities`), removable selected rubric chips (`MIND-01 ×`), rubric search, `code` + `< / >` modalities preview cards.
+  - **RADAR Repertorization Analysis Matrix (`RepertoryAnalysisMatrix.jsx`)**:
+    - Ranked Remedy Suggestion Quick Cards showing match counts, cumulative Grade 4→1 scores, RADAR abbreviations, kingdom badges, and thermal states.
+    - Full Rubrics × Remedies comparison grid displaying Grade 1–4 cells (`4` Keynote, `3` Strong, `2` Moderate, `1` Ordinary), one-click **Materia Medica Keynotes & Relationships** quick-inspect drawer, and one-click `+ Add Rx` insertion.
+  - Physical Generals accordion (Thermal reaction, Thirst, Cravings, Aversions, Sleep), with Diagnostic Lab Investigations collapsed by default in pure Homeopathy mode unless explicitly opened or ordered.
 - **Prescription Right Column**:
-  - Remedy selector (Autocomplete against `medicines` table).
-  - Potency selector (e.g., 30C, 200C, 1M, LM-01).
-  - Dosage vehicle (Pills, Dilution, Globules, Biochemic).
-  - Frequency & Duration pills.
-  - Bengali instructions & Dietary restrictions checklist.
+  - Instant searchable RADAR Remedy Selector (`HomeopathicRemedySelector.jsx` / `SearchableCombobox.jsx`) matching Latin name, `[abbreviation]`, `common_name`, Bengali name, `kingdom`, and `potency`, with inline Materia Medica Keynotes & Relationships quick-peek strip.
+  - Potency selector (e.g., 30C, 200C, 1M, LM-01), Dosage vehicle, Frequency & Duration pills, Bengali instructions & Dietary restrictions checklist.
 
 ### 3.2 Mode 2: General Practice (Allopathy) Workbench (`[x] Implemented`)
+- **Strict Mode Isolation**: Hides `PhysicalGeneralsCard`, Homeopathic Repertory Consultation (`HomeopathicRepertorySection`), and Homeopathic Remedy actions in pure General Practice / Allopathy mode, while automatically expanding Diagnostic Lab Investigations.
 - **Clinical Left Column**:
   - Patient Vitals Strip: BP (`120/80 mmHg`), Pulse (`76 bpm`), Temp (`98.4 °F`), Weight (`68 kg`), Blood Sugar (`6.2 mmol/L`).
   - Chief complaints & Onset duration.
@@ -70,7 +70,7 @@ The Doctor Workbench (`resources/js/Pages/Visits/Create.jsx` and `Edit.jsx`) inc
   - Provisional / Final Diagnosis field with ICD-10 search or free-text tagger.
   - Diagnostic Lab Investigation Order builder (Multi-select chip picker for CBC, Lipid Profile, LFT, X-Ray, etc.).
 - **Prescription Right Column**:
-  - Drug Search Combobox: Autocomplete matching Generic Name (e.g., *Paracetamol*) or Brand Name (e.g., *Napa*).
+  - **Searchable Brand & Generic Combobox (`ConventionalDrugHeader.jsx`)**: Instant autocomplete via `SearchableCombobox` matching Generic Name (*Paracetamol*, *Azithromycin*, *Omeprazole*), Brand Name (*Napa*, *Seclo*, *Zimax*), Strength, Dosage Form, and Manufacturer (auto-filling form & strength, plus custom drug typing support).
   - Strength indicator (e.g., *500mg*, *650mg*, *20mg/5ml*).
   - Dosage Form selector (Tablet, Capsule, Syrup, Suspension, Drop, Injection, Inhaler).
   - Frequency presets: Standard `1+0+1`, `1+1+1`, `0+0+1`, `1+0+0` or dropdowns.
@@ -175,18 +175,20 @@ The Doctor Workbench (`resources/js/Pages/Visits/Create.jsx` and `Edit.jsx`) inc
 
 ## 6. Executive Command Dashboard UI Specification (`[x] Implemented`)
 
-The primary landing screen (`resources/js/Pages/Admin/Dashboard.jsx`) is organized into progressive operational tiers that collapse cleanly when a role lacks access to a given domain:
+The primary landing screen (`resources/js/Pages/Admin/Dashboard.jsx`) is organized into priority operational tiers that collapse cleanly when a role lacks access to a given domain and eliminate viewport cramping/dead-space inside `AuthenticatedLayout` (`260px` desktop sidebar):
 
 1. **Command Header (`PageHeader`)**:
    - Bilingual clinic display title (`clinic_name_bn` when `locale === 'bn'`, else `clinic_name_en`).
    - Live clinic open/closed schedule status pill (`bg-teal-50` when open, `bg-slate-100` when closed) + Practice Mode badge + Super Admin Clinic Settings link.
 2. **1-Click Action Launchers Strip**:
-   - Auto-fitting responsive grid (`grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(145px,1fr))]`) preventing trailing whitespace for specialized roles (Accountant, Receptionist, Pharmacist).
+   - Auto-fitting responsive grid (`grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`) preventing awkward `7+1` trailing orphans on `1440px` desktops and ensuring Pharmacist (`Inventory`) and Reception/Marketing (`Communications`) have direct 1-click tiles.
    - Every launcher uses server-verified `access.*` flags aligned 1:1 with `routes/admin.php`.
 3. **Operational Attention Strip**:
-   - Conditional pill banner surfacing real-time bottlenecks (unfinalized drafts, follow-ups due today, unbilled finalized visits, due invoices, low/expiring/expired batches) with 1-click filtered links.
-4. **Operational KPI Ribbon & Practice-Mode Knowledge Base**:
-   - Auto-fitting KPI tiles with live Queue, Visits, Pending Intake, Revenue/Cash Drawer, Inventory Alerts, and Total Patients.
-   - Practice-mode filtered Knowledge Base tiles (hiding homeopathy-only rubric counters in General Practice mode while spotlighting Pharmaceuticals and Lab Investigations).
-5. **Multi-Column Operational Feeds**:
-   - Switchable 7-Day Visits/Revenue Pulse bar chart, Appointments Triage, Today's Doctor Roster (with queue count pills), Recent Patients, Live Chamber Queue (with `+ Visit` and `Workbench` shortcuts), Scheduled Follow-Ups (with 1-tap `tel:` links), Recent Invoices & Stock Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`Homeo` vs `Rx` badges).
+   - Conditional pill banner surfacing real-time bottlenecks (unfinalized drafts, follow-ups due today, unbilled finalized visits, due invoices, low/expiring/expired batches, and failed SMS notifications) with 1-click filtered links.
+4. **Operational KPI Ribbon (`grid-cols-2 md:grid-cols-3 xl:grid-cols-6`) & Priority Triage Row**:
+   - Balanced 6-tile KPI ribbon (`Queue Now`, `Today Visits`, `Pending Intake`, `Today Revenue & Cash Drawer`, `Stock Alerts`, `Total Patients`).
+   - Live Chamber Queue (`+ Visit` and `Workbench`), Scheduled Follow-Ups (1-tap `tel:` links), and Today's Doctor Roster positioned directly beneath KPIs for immediate daily workflow triage.
+5. **Visual Pulse, Financial Watchlist, Clinical Activity & Practice-Mode Knowledge Reference**:
+   - Compact `7/5` balanced grid pairing the Switchable 7-Day Visits/Revenue Pulse bar chart alongside Appointments Triage (eliminating vertical height voids).
+   - Recent Patients & Demographics bar, Recent Invoices & Dues, Pharmacy Watchlist, Recent Consultations (with draft resume and `+ Bill` triggers), and Dual-Mode Top Prescribed Medications (`Homeo` vs `Rx` badges).
+   - Practice-mode filtered Knowledge Base Reference Strip positioned cleanly at the bottom (`Lab Investigations` & `Pharmaceuticals` hidden in Homeopathy-only mode; Homeopathy catalogs hidden in General Practice-only mode).
