@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -23,6 +24,15 @@ class Symptom extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logAll()->logOnlyDirty()->dontSubmitEmptyLogs();
+    }
+
+    public static function hasRepertoryColumns(): bool
+    {
+        return Schema::hasColumns('symptoms', [
+            'rubric_path',
+            'repertory_source',
+            'cross_references',
+        ]);
     }
 
     public function scopeActive(Builder $query): Builder
@@ -45,12 +55,20 @@ class Symptom extends Model
             return $query;
         }
 
-        return $query->where(function (Builder $sub) use ($term): void {
+        $hasRepertoryColumns = static::hasRepertoryColumns();
+
+        return $query->where(function (Builder $sub) use ($term, $hasRepertoryColumns): void {
             $sub->where('name_en', 'like', "%{$term}%")
                 ->orWhere('name_bn', 'like', "%{$term}%")
                 ->orWhere('code', 'like', "%{$term}%")
                 ->orWhere('category', 'like', "%{$term}%")
                 ->orWhere('modalities', 'like', "%{$term}%");
+
+            if ($hasRepertoryColumns) {
+                $sub->orWhere('rubric_path', 'like', "%{$term}%")
+                    ->orWhere('repertory_source', 'like', "%{$term}%")
+                    ->orWhere('cross_references', 'like', "%{$term}%");
+            }
         });
     }
 

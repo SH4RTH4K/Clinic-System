@@ -50,16 +50,28 @@ class SymptomMedicineMap extends Model
         }
 
         $search = trim($search);
+        $hasRepertoryColumns = Symptom::hasRepertoryColumns();
+        $hasRadarColumns = Medicine::hasRadarColumns();
 
-        return $query->where(function ($q) use ($search) {
-            $q->whereHas('symptom', function ($sq) use ($search) {
+        return $query->where(function ($q) use ($search, $hasRepertoryColumns, $hasRadarColumns) {
+            $q->whereHas('symptom', function ($sq) use ($search, $hasRepertoryColumns) {
                 $sq->where('name_en', 'like', "%{$search}%")
                     ->orWhere('name_bn', 'like', "%{$search}%")
                     ->orWhere('code', 'like', "%{$search}%");
-            })->orWhereHas('medicine', function ($mq) use ($search) {
+
+                if ($hasRepertoryColumns) {
+                    $sq->orWhere('rubric_path', 'like', "%{$search}%");
+                }
+            })->orWhereHas('medicine', function ($mq) use ($search, $hasRadarColumns) {
                 $mq->where('name', 'like', "%{$search}%")
-                    ->orWhere('common_name', 'like', "%{$search}%")
                     ->orWhere('potency', 'like', "%{$search}%");
+
+                if ($hasRadarColumns) {
+                    $mq->orWhere('abbreviation', 'like', "%{$search}%")
+                        ->orWhere('common_name', 'like', "%{$search}%")
+                        ->orWhere('kingdom', 'like', "%{$search}%")
+                        ->orWhere('family', 'like', "%{$search}%");
+                }
             })->orWhere('note', 'like', "%{$search}%")
                 ->orWhere('source_title', 'like', "%{$search}%")
                 ->orWhere('source_author', 'like', "%{$search}%");

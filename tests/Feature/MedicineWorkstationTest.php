@@ -3,7 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Medicine;
+use App\Models\Symptom;
+use App\Models\SymptomMedicineMap;
 use App\Models\User;
+use Database\Seeders\MedicineSeeder;
+use Database\Seeders\SymptomMedicineMapSeeder;
+use Database\Seeders\SymptomSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
@@ -78,6 +83,7 @@ class MedicineWorkstationTest extends TestCase
                     ->where('x_count', 1)
                     ->where('mother_tincture_count', 1)
                     ->has('in_stock_count')
+                    ->where('with_keynotes_count', 0)
                 )
             );
     }
@@ -222,5 +228,150 @@ class MedicineWorkstationTest extends TestCase
         $this->actingAs($user)
             ->get(route('admin.medicines.index'))
             ->assertForbidden();
+    }
+
+    public function test_radar_homeopathic_metadata_can_be_stored_and_filtered(): void
+    {
+        $this->actingAs($this->authorizedUser)
+            ->post(route('admin.medicines.store'), [
+                'name' => 'Aconitum Napellus',
+                'abbreviation' => 'acon.',
+                'common_name' => 'Monkshood',
+                'kingdom' => 'Plant',
+                'family' => 'Ranunculaceae',
+                'miasm' => 'Acute',
+                'thermal_state' => 'Chilly',
+                'potency' => '30C',
+                'form' => 'drops',
+                'keynotes' => 'Sudden violent onset with fear of death.',
+                'relationships' => 'Ars., Bell., Sulph.',
+                'is_active' => true,
+            ])
+            ->assertRedirect(route('admin.medicines.index'));
+
+        Medicine::create([
+            'name' => 'Sulphur',
+            'abbreviation' => 'sulph.',
+            'kingdom' => 'Mineral',
+            'thermal_state' => 'Hot',
+            'potency' => '200C',
+            'form' => 'pills',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->authorizedUser)
+            ->get(route('admin.medicines.index', ['kingdom' => 'Plant', 'thermal_state' => 'Chilly']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Medicines/Index')
+                ->has('medicines.data', 1)
+                ->where('medicines.data.0.abbreviation', 'acon.')
+                ->where('filters.kingdom', 'Plant')
+            );
+
+        $this->actingAs($this->authorizedUser)
+            ->get(route('admin.medicines.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.search', null)
+                ->where('filters.kingdom', null)
+            );
+    }
+
+    public function test_radar_seeders_and_repertory_suggestions_work_end_to_end(): void
+    {
+        $this->seed([
+            MedicineSeeder::class,
+            SymptomSeeder::class,
+            SymptomMedicineMapSeeder::class,
+        ]);
+
+        $this->assertGreaterThanOrEqual(340, Medicine::count());
+        $this->assertGreaterThanOrEqual(75, Symptom::count());
+        $this->assertGreaterThanOrEqual(200, SymptomMedicineMap::count());
+
+        Permission::findOrCreate('symptom_medicine_map.create', 'web');
+        Permission::findOrCreate('clinical_records.view', 'web');
+        Permission::findOrCreate('visits.view', 'web');
+
+        $doctorRole = Role::findOrCreate('RepertoryDoctor', 'web');
+        $doctorRole->givePermissionTo(['symptom_medicine_map.create', 'clinical_records.view', 'visits.view']);
+
+        $doctor = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $doctor->assignRole($doctorRole);
+
+        $this->actingAs($doctor)
+            ->get(route('admin.symptom_medicine_map.create'))
+            ->assertOk();
+
+        $symptom = Symptom::query()->whereHas('symptomMedicineMaps', fn ($q) => $q->where('is_approved', true))->firstOrFail();
+
+        $this->actingAs($doctor)
+            ->getJson(route('admin.visits.suggestions', [
+                'symptoms' => [$symptom->id],
+            ]))
+            ->assertOk()
+            ->assertJsonStructure([
+                '*' => [
+                    'medicine_id',
+                    'medicine_name',
+                    'abbreviation',
+                    'kingdom',
+                    'thermal_state',
+                    'cumulative_grade',
+                    'matched_symptoms',
+                ],
+            ]);
+    }
+
+    public function test_medicines_and_repertory_routes_degrade_gracefully_before_radar_migrations_run(): void
+    {
+        Permission::findOrCreate('symptoms.view', 'web');
+        Permission::findOrCreate('symptom_medicine_map.create', 'web');
+
+        $superAdminRole = Role::findOrCreate('Super Admin', 'web');
+        $superAdminRole->givePermissionTo(['medicines.view', 'symptoms.view', 'symptom_medicine_map.create']);
+
+        $superAdmin = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $superAdmin->assignRole($superAdminRole);
+
+        Medicine::create([
+            'name' => 'Belladonna',
+            'potency' => '30C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        Symptom::create([
+            'name_en' => 'Throbbing headache',
+            'category' => 'head',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('migrate:rollback', ['--step' => 2, '--force' => true]);
+
+        try {
+            $this->actingAs($superAdmin)
+                ->get(route('admin.medicines.index', ['search' => 'Bell', 'kingdom' => 'Plant', 'thermal_state' => 'Hot']))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('systemAlerts.pending_migrations', 2)
+                    ->where('kpis.with_keynotes_count', 0)
+                );
+
+            $this->actingAs($superAdmin)
+                ->get(route('admin.symptoms.index', ['search' => 'Throbbing']))
+                ->assertOk();
+
+            $this->actingAs($superAdmin)
+                ->get(route('admin.symptom_medicine_map.create'))
+                ->assertOk();
+
+            $this->actingAs($superAdmin)
+                ->get(route('admin.medicines.export'))
+                ->assertOk();
+        } finally {
+            $this->artisan('migrate', ['--force' => true]);
+        }
     }
 }

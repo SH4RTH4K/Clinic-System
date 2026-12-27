@@ -63,8 +63,18 @@ class SymptomMedicineMapController extends Controller
 
         $chapters = Symptom::whereNotNull('category')->distinct()->orderBy('category')->pluck('category');
 
-        $selectedSymptom = $symptomId ? Symptom::find($symptomId, ['id', 'name_en', 'name_bn', 'code', 'category']) : null;
-        $selectedMedicine = $medicineId ? Medicine::find($medicineId, ['id', 'name', 'potency']) : null;
+        $symptomCols = ['id', 'name_en', 'name_bn', 'code', 'category', 'modalities'];
+        if (Symptom::hasRepertoryColumns()) {
+            array_push($symptomCols, 'rubric_path', 'repertory_source');
+        }
+
+        $medicineCols = ['id', 'name', 'potency', 'form'];
+        if (Medicine::hasRadarColumns()) {
+            array_push($medicineCols, 'abbreviation', 'common_name', 'kingdom', 'family', 'thermal_state', 'keynotes');
+        }
+
+        $selectedSymptom = $symptomId ? Symptom::find($symptomId, array_intersect($symptomCols, ['id', 'name_en', 'name_bn', 'code', 'category', 'rubric_path'])) : null;
+        $selectedMedicine = $medicineId ? Medicine::find($medicineId, array_intersect($medicineCols, ['id', 'name', 'abbreviation', 'common_name', 'potency'])) : null;
 
         return Inertia::render('Admin/SymptomMedicineMap/Index', [
             'maps' => $query->paginate(15)->withQueryString(),
@@ -87,9 +97,19 @@ class SymptomMedicineMapController extends Controller
 
     public function create(Request $request)
     {
+        $symptomCols = ['id', 'name_en', 'name_bn', 'code', 'category', 'modalities'];
+        if (Symptom::hasRepertoryColumns()) {
+            array_push($symptomCols, 'rubric_path', 'repertory_source');
+        }
+
+        $medicineCols = ['id', 'name', 'potency', 'form'];
+        if (Medicine::hasRadarColumns()) {
+            array_push($medicineCols, 'abbreviation', 'common_name', 'kingdom', 'family', 'thermal_state', 'keynotes');
+        }
+
         return Inertia::render('Admin/SymptomMedicineMap/Create', [
-            'symptoms' => Symptom::where('is_active', true)->orderBy('name_en')->get(['id', 'name_en', 'name_bn', 'code', 'category', 'modalities']),
-            'medicines' => Medicine::where('is_active', true)->orderBy('name')->get(['id', 'name', 'common_name', 'potency', 'form']),
+            'symptoms' => Symptom::where('is_active', true)->orderBy('category')->orderBy('name_en')->get($symptomCols),
+            'medicines' => Medicine::where('is_active', true)->orderBy('name')->get($medicineCols),
             'preselectedSymptomId' => $request->query('symptom_id'),
             'preselectedMedicineId' => $request->query('medicine_id'),
         ]);

@@ -20,21 +20,29 @@ const FORM_LABELS = {
     liquid: 'Liquid Dilution (লিকুইড)',
 };
 
-export default function Index({ medicines, filters = {}, availableForms = [], kpis = {} }) {
+export default function Index({ medicines, filters = {}, availableForms = [], availableKingdoms = [], kpis = {} }) {
     const { auth = {} } = usePage().props;
-    const permissions = auth.permissions || [];
+    const permissions = Array.isArray(auth.permissions) ? auth.permissions : [];
+    const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
+    const safeMedicines = medicines && typeof medicines === 'object' ? medicines : { data: [], links: [] };
+    const safeData = Array.isArray(safeMedicines.data) ? safeMedicines.data : [];
+
     const canCreate = permissions.includes('medicines.create');
     const canUpdate = permissions.includes('medicines.update');
     const canDelete = permissions.includes('medicines.delete');
     const canViewInventory = permissions.includes('inventory.view');
+    const canViewMap = permissions.includes('symptom_medicine_map.view');
 
-    const [searchTerm, setSearchTerm] = useState(filters.search || '');
-    const [selectedScale, setSelectedScale] = useState(filters.scale || 'all');
-    const [selectedForm, setSelectedForm] = useState(filters.form || 'all');
-    const [selectedStatus, setSelectedStatus] = useState(filters.status || 'all');
-    const [selectedStock, setSelectedStock] = useState(filters.stock_status || 'all');
-    const [perPage, setPerPage] = useState(filters.per_page || '15');
+    const [searchTerm, setSearchTerm] = useState(safeFilters.search || '');
+    const [selectedScale, setSelectedScale] = useState(safeFilters.scale || 'all');
+    const [selectedForm, setSelectedForm] = useState(safeFilters.form || 'all');
+    const [selectedKingdom, setSelectedKingdom] = useState(safeFilters.kingdom || 'all');
+    const [selectedThermal, setSelectedThermal] = useState(safeFilters.thermal_state || 'all');
+    const [selectedStatus, setSelectedStatus] = useState(safeFilters.status || 'all');
+    const [selectedStock, setSelectedStock] = useState(safeFilters.stock_status || 'all');
+    const [perPage, setPerPage] = useState(safeFilters.per_page || '15');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [keynoteModal, setKeynoteModal] = useState(null);
     const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
@@ -44,6 +52,8 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
             search: overrides.search !== undefined ? overrides.search : searchTerm,
             scale: overrides.scale !== undefined ? overrides.scale : selectedScale,
             form: overrides.form !== undefined ? overrides.form : selectedForm,
+            kingdom: overrides.kingdom !== undefined ? overrides.kingdom : selectedKingdom,
+            thermal_state: overrides.thermal_state !== undefined ? overrides.thermal_state : selectedThermal,
             status: overrides.status !== undefined ? overrides.status : selectedStatus,
             stock_status: overrides.stock_status !== undefined ? overrides.stock_status : selectedStock,
             per_page: overrides.per_page !== undefined ? overrides.per_page : perPage,
@@ -52,6 +62,8 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         if (!query.search) delete query.search;
         if (query.scale === 'all') delete query.scale;
         if (query.form === 'all') delete query.form;
+        if (query.kingdom === 'all') delete query.kingdom;
+        if (query.thermal_state === 'all') delete query.thermal_state;
         if (query.status === 'all') delete query.status;
         if (query.stock_status === 'all') delete query.stock_status;
         if (query.per_page === '15') delete query.per_page;
@@ -63,7 +75,6 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         });
     };
 
-    // Debounced search (300ms)
     useEffect(() => {
         if (isFirstRender.current) {
             isFirstRender.current = false;
@@ -87,6 +98,16 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         applyFilters({ form });
     };
 
+    const handleKingdomSelect = (kingdom) => {
+        setSelectedKingdom(kingdom);
+        applyFilters({ kingdom });
+    };
+
+    const handleThermalSelect = (thermal_state) => {
+        setSelectedThermal(thermal_state);
+        applyFilters({ thermal_state });
+    };
+
     const handleStatusSelect = (status) => {
         setSelectedStatus(status);
         applyFilters({ status });
@@ -107,6 +128,8 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         setSearchTerm('');
         setSelectedScale('all');
         setSelectedForm('all');
+        setSelectedKingdom('all');
+        setSelectedThermal('all');
         setSelectedStatus('all');
         setSelectedStock('all');
         setPerPage('15');
@@ -141,31 +164,50 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         search: searchTerm || undefined,
         scale: selectedScale !== 'all' ? selectedScale : undefined,
         form: selectedForm !== 'all' ? selectedForm : undefined,
+        kingdom: selectedKingdom !== 'all' ? selectedKingdom : undefined,
+        thermal_state: selectedThermal !== 'all' ? selectedThermal : undefined,
         status: selectedStatus !== 'all' ? selectedStatus : undefined,
     });
 
     const columns = [
         {
-            header: 'Remedy & Potency',
+            header: 'Remedy, Abbreviation & Taxonomy',
             accessor: 'name',
             cell: (m) => {
                 const scaleInfo = getPotencyScaleBadge(m.potency);
                 return (
-                    <div>
-                        <div className="font-bold text-gray-900 text-sm flex items-center gap-2">
+                    <div className="space-y-1">
+                        <div className="font-bold text-gray-900 text-sm flex flex-wrap items-center gap-1.5">
                             <span>{m.name}</span>
+                            {m.abbreviation && (
+                                <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                                    {m.abbreviation}
+                                </span>
+                            )}
                             <span className="font-mono text-xs font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">
                                 {m.potency}
                             </span>
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
-                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${scaleInfo.class}`}>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${scaleInfo.class}`}>
                                 {scaleInfo.label}
                             </span>
-                            {m.default_instruction && (
-                                <span className="text-xs text-gray-500 truncate max-w-xs" title={m.default_instruction}>
-                                    · {m.default_instruction}
+                            {m.kingdom && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                    {m.kingdom}{m.family ? ` · ${m.family}` : ''}
                                 </span>
+                            )}
+                            {m.thermal_state && (
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                                    m.thermal_state === 'Chilly'
+                                        ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                        : 'bg-orange-50 text-orange-700 border-orange-200'
+                                }`}>
+                                    {m.thermal_state}
+                                </span>
+                            )}
+                            {m.common_name && (
+                                <span className="text-[11px] text-gray-500 italic">({m.common_name})</span>
                             )}
                         </div>
                     </div>
@@ -173,16 +215,28 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
             },
         },
         {
-            header: 'Formulation',
+            header: 'Formulation & Keynotes',
             accessor: 'form',
             cell: (m) => {
                 const icon = FORM_ICONS[m.form] || '🧪';
                 const label = FORM_LABELS[m.form] || m.form;
                 return (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs">
-                        <span>{icon}</span>
-                        <span>{label}</span>
-                    </span>
+                    <div className="space-y-1 max-w-xs">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs">
+                            <span>{icon}</span>
+                            <span>{label}</span>
+                        </span>
+                        {m.keynotes && (
+                            <button
+                                type="button"
+                                onClick={() => setKeynoteModal(m)}
+                                className="block text-left text-[11px] text-gray-600 hover:text-teal-700 line-clamp-1 underline decoration-dotted"
+                                title="Click to read Materia Medica keynotes & relationships"
+                            >
+                                📖 {m.keynotes}
+                            </button>
+                        )}
+                    </div>
                 );
             },
         },
@@ -228,7 +282,16 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
             header: 'Actions',
             className: 'text-right',
             cell: (m) => (
-                <div className="flex justify-end gap-2 text-xs">
+                <div className="flex justify-end gap-1.5 text-xs">
+                    {canViewMap && (
+                        <Link
+                            href={route('admin.symptom_medicine_map.index', { medicine_id: m.id })}
+                            className="px-2 py-1 text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md font-medium transition shadow-2xs"
+                            title="View Repertory Mappings"
+                        >
+                            Rubrics
+                        </Link>
+                    )}
                     {canUpdate ? (
                         <Link
                             href={route('admin.medicines.edit', m.id)}
@@ -254,35 +317,34 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
         },
     ];
 
+    const hasActiveFilters = Boolean(
+        searchTerm ||
+        selectedScale !== 'all' ||
+        selectedForm !== 'all' ||
+        selectedKingdom !== 'all' ||
+        selectedThermal !== 'all' ||
+        selectedStatus !== 'all' ||
+        selectedStock !== 'all'
+    );
+
     return (
         <AuthenticatedLayout>
             <Head title="Homeopathic Medicines Catalog" />
 
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 pb-20 sm:pb-8">
-                {/* RemediQ Standard PageHeader with Quick Links */}
+            <div className="max-w-7xl mx-auto space-y-6 pb-16 sm:pb-6">
                 <PageHeader
-                    title="Homeopathic Medicines Catalog &amp; Pharmacopoeia (হোমিওপ্যাথিক ঔষধ তালিকা)"
-                    subtitle="Manage classical remedies, potencies (CH, LM, X, Q), formulation types, and real-time dispensary batch inventory"
+                    title="Homeopathic Medicines Catalog &amp; Materia Medica (হোমিওপ্যাথিক ঔষধ তালিকা)"
+                    subtitle="RADAR-aligned classical remedies with abbreviations, kingdoms, thermal states, potencies (CH, LM, X, Q), and batch stock"
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                                href={route('admin.pharmaceuticals.index')}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
-                            >
-                                <span>💊</span> Pharmaceuticals
-                            </Link>
-                            <Link
-                                href={route('admin.inventory.index')}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
-                            >
-                                <span>📦</span> Pharmacy Inventory
-                            </Link>
-                            <Link
-                                href={route('admin.manufacturers.index')}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
-                            >
-                                <span>🏭</span> Manufacturers
-                            </Link>
+                            {canViewInventory && (
+                                <Link
+                                    href={route('admin.inventory.index')}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
+                                >
+                                    <span>📦</span> Pharmacy Inventory
+                                </Link>
+                            )}
                             <a
                                 href={exportUrl}
                                 target="_blank"
@@ -297,9 +359,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                     onClick={() => setShowImportModal(true)}
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-primary-300 bg-primary-50 px-3.5 py-1.5 text-xs font-bold text-primary-700 shadow-2xs transition hover:bg-primary-100"
                                 >
-                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                                    </svg>
+                                    <span>⬆️</span>
                                     <span>Import (ইমপোর্ট)</span>
                                 </button>
                             )}
@@ -308,40 +368,40 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                     href={route('admin.medicines.create')}
                                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-primary-700"
                                 >
-                                    <span>➕</span> New Medicine
+                                    <span>➕</span> New Remedy
                                 </Link>
                             )}
                         </div>
                     }
                 />
 
-                {/* Executive 5-Card KPI Summary Ribbon */}
-                <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" aria-label="Pharmacopoeia Metrics">
+                {/* Sidebar-aware 5-Card KPI Summary Ribbon */}
+                <section className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3" aria-label="Pharmacopoeia Metrics">
                     <div className="bg-white p-3.5 rounded-xl border border-sky-200 shadow-2xs flex flex-col justify-between">
                         <div className="text-[11px] font-semibold text-sky-700 uppercase tracking-wider">Total Remedies 🌿</div>
                         <div className="text-2xl font-bold text-gray-900 mt-1">{kpis.total_remedies ?? 0}</div>
-                        <div className="text-[11px] text-gray-500 mt-0.5">মোট সংরক্ষিত রেমেডি ক্যাটালগ</div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">{kpis.with_keynotes_count ?? 0} with RADAR keynotes</div>
                     </div>
 
                     <div className="bg-white p-3.5 rounded-xl border border-blue-200 shadow-2xs flex flex-col justify-between">
                         <div className="text-[11px] font-semibold text-blue-700 uppercase tracking-wider">Centesimal (CH) 🔵</div>
                         <div className="text-2xl font-bold text-blue-800 mt-1">{kpis.ch_count ?? 0}</div>
-                        <div className="text-[11px] text-blue-600 mt-0.5">সেন্টিসিমেল স্কেল (30C, 200C, 1M)</div>
+                        <div className="text-[11px] text-blue-600 mt-0.5">30C, 200C, 1M, 10M</div>
                     </div>
 
                     <div className="bg-white p-3.5 rounded-xl border border-purple-200 shadow-2xs flex flex-col justify-between">
                         <div className="text-[11px] font-semibold text-purple-700 uppercase tracking-wider">50-Millesimal (LM/Q) 🟣</div>
                         <div className="text-2xl font-bold text-purple-900 mt-1">{kpis.lm_count ?? 0}</div>
-                        <div className="text-[11px] text-purple-600 mt-0.5">পঞ্চাশ সহস্রতমিক (0/1-0/30, LM)</div>
+                        <div className="text-[11px] text-purple-600 mt-0.5">0/1 – 0/30, LM scales</div>
                     </div>
 
                     <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-2xs flex flex-col justify-between">
                         <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Decimal &amp; Tinctures 🟡</div>
                         <div className="text-2xl font-bold text-amber-900 mt-1">{(kpis.x_count ?? 0) + (kpis.mother_tincture_count ?? 0)}</div>
-                        <div className="text-[11px] text-amber-700 mt-0.5">ডেসিমেল (X) ও মাদার টিংচার (Q)</div>
+                        <div className="text-[11px] text-amber-700 mt-0.5">Decimal (X) &amp; Mother Tincture (Q)</div>
                     </div>
 
-                    <div className="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1">
+                    <div className="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs flex flex-col justify-between col-span-2 lg:col-span-2 xl:col-span-2 2xl:col-span-1">
                         <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">In-Stock Batches 📦</div>
                         <div className="text-2xl font-bold text-emerald-800 mt-1">{kpis.in_stock_count ?? 0}</div>
                         <div className="text-[11px] text-emerald-600 mt-0.5">ডিসপেনসারিতে স্টক যুক্ত রেমেডি</div>
@@ -350,15 +410,14 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
 
                 {/* Universal Search & Multi-Parameter Filter Studio */}
                 <div className="bg-white rounded-xl shadow-2xs border border-gray-200 p-4 space-y-4">
-                    {/* Search bar with instant clear */}
-                    <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-                        <div className="relative w-full sm:max-w-md">
+                    <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+                        <div className="relative w-full lg:max-w-md">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
                             <input
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Search by Latin name, potency, instruction..."
+                                placeholder="Search by name, abbr (acon.), common name, keynote..."
                                 className="w-full rounded-lg border-gray-300 pl-9 pr-9 text-xs sm:text-sm shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             />
                             {searchTerm && (
@@ -372,8 +431,29 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                             )}
                         </div>
 
-                        {/* Status, Stock & Per Page dropdowns */}
-                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                            <select
+                                value={selectedKingdom}
+                                onChange={(e) => handleKingdomSelect(e.target.value)}
+                                className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
+                            >
+                                <option value="all">All Kingdoms</option>
+                                {(availableKingdoms.length ? availableKingdoms : ['Plant', 'Mineral', 'Animal', 'Nosode', 'Sarcode']).map((k) => (
+                                    <option key={k} value={k}>{k}</option>
+                                ))}
+                            </select>
+
+                            <select
+                                value={selectedThermal}
+                                onChange={(e) => handleThermalSelect(e.target.value)}
+                                className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
+                            >
+                                <option value="all">All Thermals</option>
+                                <option value="Chilly">Chilly</option>
+                                <option value="Hot">Hot</option>
+                                <option value="Ambithermal">Ambithermal</option>
+                            </select>
+
                             <select
                                 value={selectedStock}
                                 onChange={(e) => handleStockSelect(e.target.value)}
@@ -406,29 +486,29 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                 <option value="100">100 / page</option>
                             </select>
 
-                            {(searchTerm || selectedScale !== 'all' || selectedForm !== 'all' || selectedStatus !== 'all' || selectedStock !== 'all') && (
+                            {hasActiveFilters && (
                                 <button
                                     type="button"
                                     onClick={clearAllFilters}
                                     className="px-2.5 py-1.5 text-xs text-rose-600 hover:text-rose-800 font-bold hover:underline transition"
                                 >
-                                    Reset Filters
+                                    Reset
                                 </button>
                             )}
                         </div>
                     </div>
 
-                    {/* 1-Click Potency Scale Filter Pills Strip */}
+                    {/* 1-Click Potency Scale Filter Pills Strip (scrollable on mobile) */}
                     <div className="space-y-1.5 pt-2 border-t border-gray-100">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
                             <span>⚖️</span>
                             <span>Potency Scale Filter (পোটেন্সি স্কেল ফিল্টার):</span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
                             <button
                                 type="button"
                                 onClick={() => handleScaleSelect('all')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                                     selectedScale === 'all'
                                         ? 'bg-primary-600 text-white font-bold shadow-2xs'
                                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -439,7 +519,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                             <button
                                 type="button"
                                 onClick={() => handleScaleSelect('ch')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                                     selectedScale === 'ch'
                                         ? 'bg-blue-600 text-white font-bold shadow-2xs'
                                         : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
@@ -450,7 +530,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                             <button
                                 type="button"
                                 onClick={() => handleScaleSelect('lm')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                                     selectedScale === 'lm'
                                         ? 'bg-purple-600 text-white font-bold shadow-2xs'
                                         : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
@@ -461,7 +541,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                             <button
                                 type="button"
                                 onClick={() => handleScaleSelect('x')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                                     selectedScale === 'x'
                                         ? 'bg-emerald-600 text-white font-bold shadow-2xs'
                                         : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
@@ -472,7 +552,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                             <button
                                 type="button"
                                 onClick={() => handleScaleSelect('q')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                                     selectedScale === 'q'
                                         ? 'bg-amber-600 text-white font-bold shadow-2xs'
                                         : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
@@ -483,7 +563,6 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                         </div>
                     </div>
 
-                    {/* Formulation Pills Strip */}
                     {availableForms.length > 0 && (
                         <div className="space-y-1.5 pt-2 border-t border-gray-100">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
@@ -526,25 +605,25 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                     )}
                 </div>
 
-                {/* Dual-Mode Presentation: Desktop Table vs Mobile Touch Cards */}
+                {/* Desktop Table (>= 768px) */}
                 <div className="hidden md:block">
                     <DataTable
                         columns={columns}
-                        data={medicines.data}
+                        data={safeData}
                         emptyMessage="No homeopathic medicines found matching your filters."
                     />
                 </div>
 
                 {/* Mobile Touch Cards (< 768px) */}
                 <div className="md:hidden space-y-3">
-                    {medicines.data.length === 0 ? (
+                    {safeData.length === 0 ? (
                         <div className="bg-white rounded-xl border border-dashed border-gray-300 p-8 text-center">
                             <span className="text-3xl">🌿</span>
                             <p className="mt-2 text-sm font-semibold text-gray-800">No homeopathic medicines found</p>
                             <p className="text-xs text-gray-500 mt-1">Try adjusting your search or scale filters.</p>
                         </div>
                     ) : (
-                        medicines.data.map((m) => {
+                        safeData.map((m) => {
                             const scaleInfo = getPotencyScaleBadge(m.potency);
                             const icon = FORM_ICONS[m.form] || '🧪';
                             const stock = Number(m.total_stock || 0);
@@ -553,14 +632,27 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                 <div key={m.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-2xs space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <h3 className="font-bold text-gray-900 text-sm">{m.name}</h3>
-                                            <div className="flex items-center gap-1.5 mt-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <h3 className="font-bold text-gray-900 text-sm">{m.name}</h3>
+                                                {m.abbreviation && (
+                                                    <span className="font-mono text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                                                        {m.abbreviation}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {m.common_name && <p className="text-xs text-gray-500 italic">{m.common_name}</p>}
+                                            <div className="flex items-center flex-wrap gap-1.5 mt-1">
                                                 <span className="font-mono text-xs font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">
                                                     {m.potency}
                                                 </span>
                                                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${scaleInfo.class}`}>
                                                     {scaleInfo.label}
                                                 </span>
+                                                {m.kingdom && (
+                                                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
+                                                        {m.kingdom}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
                                         <StatusBadge status={m.is_active ? 'active' : 'inactive'} />
@@ -587,10 +679,14 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                         </div>
                                     </div>
 
-                                    {m.default_instruction && (
-                                        <p className="text-xs text-gray-500 italic bg-gray-50 p-2 rounded">
-                                            "{m.default_instruction}"
-                                        </p>
+                                    {m.keynotes && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setKeynoteModal(m)}
+                                            className="w-full text-left text-xs text-teal-800 bg-teal-50/70 p-2 rounded border border-teal-100 line-clamp-2"
+                                        >
+                                            📖 {m.keynotes}
+                                        </button>
                                     )}
 
                                     <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
@@ -599,7 +695,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                                 href={route('admin.medicines.edit', m.id)}
                                                 className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-lg bg-primary-50 text-primary-700 border border-primary-200 text-xs font-bold hover:bg-primary-100 transition"
                                             >
-                                                Edit Remedy
+                                                Edit
                                             </Link>
                                         )}
                                         {canViewInventory && (
@@ -607,7 +703,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                                                 href={route('admin.inventory.index', { search: m.name })}
                                                 className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-lg bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold hover:bg-gray-100 transition"
                                             >
-                                                View Batches
+                                                Batches
                                             </Link>
                                         )}
                                         {canDelete && (
@@ -627,9 +723,40 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                     )}
                 </div>
 
-                <Pagination links={medicines.links} />
+                <Pagination links={safeMedicines.links} />
 
-                {/* Deactivation Confirmation Dialog */}
+                {/* Keynote Quick-Inspect Modal */}
+                {keynoteModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setKeynoteModal(null)}>
+                        <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-2xl space-y-3" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-start justify-between gap-2 border-b border-gray-100 pb-2">
+                                <div>
+                                    <h3 className="text-base font-bold text-gray-900">
+                                        {keynoteModal.name} {keynoteModal.abbreviation ? `(${keynoteModal.abbreviation})` : ''}
+                                    </h3>
+                                    <p className="text-xs text-gray-500">
+                                        {[keynoteModal.common_name, keynoteModal.kingdom, keynoteModal.family, keynoteModal.thermal_state].filter(Boolean).join(' · ')}
+                                    </p>
+                                </div>
+                                <button type="button" onClick={() => setKeynoteModal(null)} className="text-gray-400 hover:text-gray-700 font-bold px-2 py-1">
+                                    ✕
+                                </button>
+                            </div>
+                            <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-line">{keynoteModal.keynotes}</p>
+                            {keynoteModal.relationships && (
+                                <div className="text-xs text-teal-800 bg-teal-50 p-2.5 rounded-lg border border-teal-100">
+                                    <strong>Complementary / Compare:</strong> {keynoteModal.relationships}
+                                </div>
+                            )}
+                            {keynoteModal.default_instruction && (
+                                <div className="text-xs text-gray-600 bg-gray-50 p-2.5 rounded-lg border border-gray-100">
+                                    <strong>Default Dosage:</strong> {keynoteModal.default_instruction}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
                 <ConfirmDialog
                     isOpen={!!deleteTarget}
                     title="Deactivate Homeopathic Medicine"
@@ -640,7 +767,6 @@ export default function Index({ medicines, filters = {}, availableForms = [], kp
                     onClose={() => setDeleteTarget(null)}
                 />
 
-                {/* Medicine Catalog Import Modal */}
                 <MedicineImportModal
                     show={showImportModal}
                     onClose={() => setShowImportModal(false)}

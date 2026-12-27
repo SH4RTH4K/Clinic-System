@@ -197,7 +197,7 @@ export default function Index({
         <AuthenticatedLayout>
             <Head title="Advice Templates & Instructions" />
 
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title="Advice Templates &amp; Instructions (পরামর্শ ও স্বাস্থ্যবিধি)"
                     subtitle="Manage pre-configured clinical advice, homeopathic rules, and lifestyle guidelines attached to prescriptions"
@@ -214,7 +214,7 @@ export default function Index({
                 />
 
                 {/* KPI Ribbon */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                     <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between">
                         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Guidelines</div>
                         <div className="text-2xl font-bold text-gray-900 mt-1">{kpis.total}</div>
@@ -235,7 +235,7 @@ export default function Index({
                         <div className="text-2xl font-bold text-blue-800 mt-1">{kpis.general + kpis.diet}</div>
                         <div className="text-[11px] text-blue-600 mt-1">Lifestyle &amp; nutrition advice</div>
                     </div>
-                    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between col-span-2 sm:col-span-1">
+                    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between col-span-2 lg:col-span-2 xl:col-span-1">
                         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">Active Templates</div>
                         <div className="text-2xl font-bold text-gray-900 mt-1">{kpis.active}</div>
                         <div className="text-[11px] text-gray-400 mt-1">Available in workbench</div>

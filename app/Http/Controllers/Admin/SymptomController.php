@@ -64,7 +64,12 @@ class SymptomController extends Controller
 
         return Inertia::render('Admin/Symptoms/Index', [
             'symptoms' => $symptoms,
-            'filters' => $request->only(['search', 'category', 'status', 'mapped']),
+            'filters' => [
+                'search' => $request->input('search'),
+                'category' => $request->input('category'),
+                'status' => $request->input('status'),
+                'mapped' => $request->input('mapped'),
+            ],
             'metrics' => $metrics,
         ]);
     }
@@ -78,7 +83,12 @@ class SymptomController extends Controller
 
     public function store(StoreSymptomRequest $request): RedirectResponse
     {
-        Symptom::create($request->validated());
+        $validated = $request->validated();
+        if (! Symptom::hasRepertoryColumns()) {
+            unset($validated['rubric_path'], $validated['repertory_source'], $validated['cross_references']);
+        }
+
+        Symptom::create($validated);
 
         return redirect()->route('admin.symptoms.index')
             ->with('success', 'Symptom rubric created successfully.');
@@ -97,7 +107,12 @@ class SymptomController extends Controller
 
     public function update(UpdateSymptomRequest $request, Symptom $symptom): RedirectResponse
     {
-        $symptom->update($request->validated());
+        $validated = $request->validated();
+        if (! Symptom::hasRepertoryColumns()) {
+            unset($validated['rubric_path'], $validated['repertory_source'], $validated['cross_references']);
+        }
+
+        $symptom->update($validated);
 
         return redirect()->route('admin.symptoms.index')
             ->with('success', 'Symptom rubric updated successfully.');

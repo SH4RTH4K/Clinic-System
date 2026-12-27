@@ -17,23 +17,31 @@ class MedicineController extends Controller
     public function index(Request $request): Response
     {
         $query = Medicine::query()
-            ->withSum(['batches as total_stock' => function ($q) {
+            ->withSum(['batches as total_stock' => function ($q): void {
                 $q->active();
             }], 'current_quantity')
-            ->withCount(['batches as active_batches_count' => function ($q) {
+            ->withCount(['batches as active_batches_count' => function ($q): void {
                 $q->active();
             }]);
 
         if ($search = $request->input('search')) {
-            $query->search($search);
+            $query->search((string) $search);
         }
 
         if ($request->filled('scale') && $request->input('scale') !== 'all') {
-            $query->scale($request->input('scale'));
+            $query->scale((string) $request->input('scale'));
         }
 
         if ($request->filled('form') && $request->input('form') !== 'all') {
             $query->where('form', $request->input('form'));
+        }
+
+        if ($request->filled('kingdom') && $request->input('kingdom') !== 'all') {
+            $query->kingdom((string) $request->input('kingdom'));
+        }
+
+        if ($request->filled('thermal_state') && $request->input('thermal_state') !== 'all') {
+            $query->thermal((string) $request->input('thermal_state'));
         }
 
         if ($request->filled('status') && $request->input('status') !== 'all') {
@@ -55,12 +63,23 @@ class MedicineController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
+        $hasRadarColumns = Medicine::hasRadarColumns();
+
         $availableForms = Medicine::query()
             ->select('form')
             ->distinct()
             ->whereNotNull('form')
             ->orderBy('form')
             ->pluck('form');
+
+        $availableKingdoms = $hasRadarColumns
+            ? Medicine::query()
+                ->select('kingdom')
+                ->distinct()
+                ->whereNotNull('kingdom')
+                ->orderBy('kingdom')
+                ->pluck('kingdom')
+            : collect();
 
         $kpis = [
             'total_remedies' => Medicine::count(),
@@ -69,12 +88,25 @@ class MedicineController extends Controller
             'x_count' => Medicine::scale('x')->count(),
             'mother_tincture_count' => Medicine::scale('q')->count(),
             'in_stock_count' => Medicine::whereHas('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0))->count(),
+            'with_keynotes_count' => $hasRadarColumns
+                ? Medicine::whereNotNull('keynotes')->where('keynotes', '!=', '')->count()
+                : 0,
         ];
 
         return Inertia::render('Admin/Medicines/Index', [
             'medicines' => $medicines,
-            'filters' => $request->only(['search', 'scale', 'form', 'status', 'stock_status', 'per_page']),
+            'filters' => [
+                'search' => $request->input('search'),
+                'scale' => $request->input('scale'),
+                'form' => $request->input('form'),
+                'kingdom' => $request->input('kingdom'),
+                'thermal_state' => $request->input('thermal_state'),
+                'status' => $request->input('status'),
+                'stock_status' => $request->input('stock_status'),
+                'per_page' => $request->input('per_page'),
+            ],
             'availableForms' => $availableForms,
+            'availableKingdoms' => $availableKingdoms,
             'kpis' => $kpis,
         ]);
     }
@@ -88,12 +120,33 @@ class MedicineController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'abbreviation' => 'nullable|string|max:32',
+            'common_name' => 'nullable|string|max:255',
+            'kingdom' => 'nullable|string|max:50',
+            'family' => 'nullable|string|max:120',
+            'miasm' => 'nullable|string|max:50',
+            'thermal_state' => 'nullable|string|max:30',
             'potency' => 'required|string|max:50',
             'form' => 'required|in:drops,pills,liquid',
-            'default_instruction' => 'nullable|string',
+            'default_instruction' => 'nullable|string|max:2000',
+            'keynotes' => 'nullable|string|max:5000',
+            'relationships' => 'nullable|string|max:500',
             'stock_qty' => 'nullable|integer|min:0',
             'is_active' => 'boolean',
         ]);
+
+        if (! Medicine::hasRadarColumns()) {
+            unset(
+                $validated['abbreviation'],
+                $validated['common_name'],
+                $validated['kingdom'],
+                $validated['family'],
+                $validated['miasm'],
+                $validated['thermal_state'],
+                $validated['keynotes'],
+                $validated['relationships'],
+            );
+        }
 
         Medicine::create($validated);
 
@@ -109,12 +162,33 @@ class MedicineController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'abbreviation' => 'nullable|string|max:32',
+            'common_name' => 'nullable|string|max:255',
+            'kingdom' => 'nullable|string|max:50',
+            'family' => 'nullable|string|max:120',
+            'miasm' => 'nullable|string|max:50',
+            'thermal_state' => 'nullable|string|max:30',
             'potency' => 'required|string|max:50',
             'form' => 'required|in:drops,pills,liquid',
-            'default_instruction' => 'nullable|string',
+            'default_instruction' => 'nullable|string|max:2000',
+            'keynotes' => 'nullable|string|max:5000',
+            'relationships' => 'nullable|string|max:500',
             'stock_qty' => 'nullable|integer|min:0',
             'is_active' => 'boolean',
         ]);
+
+        if (! Medicine::hasRadarColumns()) {
+            unset(
+                $validated['abbreviation'],
+                $validated['common_name'],
+                $validated['kingdom'],
+                $validated['family'],
+                $validated['miasm'],
+                $validated['thermal_state'],
+                $validated['keynotes'],
+                $validated['relationships'],
+            );
+        }
 
         $medicine->update($validated);
 

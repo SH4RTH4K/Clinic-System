@@ -80,6 +80,7 @@ export default function Create({
         const q = medicineSearch.toLowerCase();
         return (
             m.name?.toLowerCase().includes(q) ||
+            m.abbreviation?.toLowerCase().includes(q) ||
             m.common_name?.toLowerCase().includes(q) ||
             m.potency?.toLowerCase().includes(q)
         );
@@ -121,7 +122,7 @@ export default function Create({
         <AuthenticatedLayout>
             <Head title="Add Repertory Mapping" />
 
-            <div className="py-6 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-4xl mx-auto space-y-6">
                 <PageHeader
                     title="Add Repertory Mapping"
                     subtitle="Create a clinical relationship between a symptom rubric and an indicated homeopathic remedy"
@@ -208,7 +209,7 @@ export default function Create({
                                         <option value="">-- Choose Homeopathic Remedy --</option>
                                         {filteredMedicines.map((m) => (
                                             <option key={m.id} value={m.id}>
-                                                {m.name} {m.common_name ? `(${m.common_name})` : ''} {m.potency ? `[${m.potency}]` : ''}
+                                                {m.name}{m.abbreviation ? ` (${m.abbreviation})` : ''} {m.common_name ? `- ${m.common_name}` : ''} {m.potency ? `[${m.potency}]` : ''}
                                             </option>
                                         ))}
                                     </select>

@@ -57,15 +57,19 @@ export default function SearchableCombobox({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [value, allowCustom, options]);
 
-    const filteredOptions = query.trim() === ''
+    const filteredOptions = (query.trim() === ''
         ? options
         : options.filter((opt) => {
             const q = query.toLowerCase();
             const textFields = [
                 opt[labelKey],
                 opt.name,
+                opt.abbreviation,
+                opt.common_name,
                 opt.short_name,
                 opt.name_bn,
+                opt.kingdom,
+                opt.thermal_state,
                 opt.type,
                 opt.brand_name,
                 opt.generic_name,
@@ -75,7 +79,7 @@ export default function SearchableCombobox({
             ].filter(Boolean);
 
             return textFields.some((field) => String(field).toLowerCase().includes(q));
-        });
+        })).slice(0, 60);
 
     const handleInputChange = (e) => {
         const text = e.target.value;

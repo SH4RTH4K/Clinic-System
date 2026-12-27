@@ -320,4 +320,64 @@ class SymptomManagementTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    public function test_repertorization_ranks_higher_grade_and_cumulative_score_first_with_radar_metadata(): void
+    {
+        $symptom = Symptom::create([
+            'name_en' => 'Fear of death with restlessness',
+            'code' => 'MIND-01',
+            'rubric_path' => 'MIND > FEAR > death, of',
+            'repertory_source' => 'Synthesis 8.1 / Kent',
+            'category' => 'mind',
+            'is_active' => true,
+        ]);
+
+        $ordinary = Medicine::create([
+            'name' => 'Rhus Toxicodendron',
+            'abbreviation' => 'rhus-t.',
+            'potency' => '30C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        $keynote = Medicine::create([
+            'name' => 'Aconitum Napellus',
+            'abbreviation' => 'acon.',
+            'common_name' => 'Monkshood',
+            'kingdom' => 'Plant',
+            'thermal_state' => 'Chilly',
+            'keynotes' => 'Sudden panic and fear of death.',
+            'relationships' => 'Ars., Bell.',
+            'potency' => '30C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        SymptomMedicineMap::create([
+            'symptom_id' => $symptom->id,
+            'medicine_id' => $ordinary->id,
+            'priority' => 1,
+            'review_status' => 'approved',
+            'is_approved' => true,
+        ]);
+
+        SymptomMedicineMap::create([
+            'symptom_id' => $symptom->id,
+            'medicine_id' => $keynote->id,
+            'priority' => 4,
+            'note' => 'Primary acute keynote.',
+            'review_status' => 'approved',
+            'is_approved' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('admin.visits.suggestions', ['symptoms' => [$symptom->id]]))
+            ->assertOk()
+            ->assertJsonPath('0.medicine_id', $keynote->id)
+            ->assertJsonPath('0.abbreviation', 'acon.')
+            ->assertJsonPath('0.cumulative_grade', 4)
+            ->assertJsonPath('0.best_priority', 4)
+            ->assertJsonPath('0.matched_symptoms.0.grade', 4)
+            ->assertJsonPath('1.medicine_id', $ordinary->id);
+    }
 }

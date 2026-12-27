@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -19,6 +20,20 @@ class Medicine extends Model
         'is_active' => 'boolean',
         'stock_qty' => 'integer',
     ];
+
+    public static function hasRadarColumns(): bool
+    {
+        return Schema::hasColumns('medicines', [
+            'abbreviation',
+            'common_name',
+            'kingdom',
+            'family',
+            'miasm',
+            'thermal_state',
+            'keynotes',
+            'relationships',
+        ]);
+    }
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -41,12 +56,43 @@ class Medicine extends Model
             return $query;
         }
 
-        return $query->where(function (Builder $sub) use ($term): void {
+        $hasRadar = static::hasRadarColumns();
+
+        return $query->where(function (Builder $sub) use ($term, $hasRadar): void {
             $sub->where('name', 'like', "%{$term}%")
                 ->orWhere('potency', 'like', "%{$term}%")
                 ->orWhere('form', 'like', "%{$term}%")
                 ->orWhere('default_instruction', 'like', "%{$term}%");
+
+            if ($hasRadar) {
+                $sub->orWhere('abbreviation', 'like', "%{$term}%")
+                    ->orWhere('common_name', 'like', "%{$term}%")
+                    ->orWhere('kingdom', 'like', "%{$term}%")
+                    ->orWhere('family', 'like', "%{$term}%")
+                    ->orWhere('miasm', 'like', "%{$term}%")
+                    ->orWhere('thermal_state', 'like', "%{$term}%")
+                    ->orWhere('keynotes', 'like', "%{$term}%")
+                    ->orWhere('relationships', 'like', "%{$term}%");
+            }
         });
+    }
+
+    public function scopeKingdom(Builder $query, ?string $kingdom): Builder
+    {
+        if (blank($kingdom) || $kingdom === 'all' || ! static::hasRadarColumns()) {
+            return $query;
+        }
+
+        return $query->where('kingdom', $kingdom);
+    }
+
+    public function scopeThermal(Builder $query, ?string $thermal): Builder
+    {
+        if (blank($thermal) || $thermal === 'all' || ! static::hasRadarColumns()) {
+            return $query;
+        }
+
+        return $query->where('thermal_state', $thermal);
     }
 
     public function scopeScale(Builder $query, ?string $scale): Builder

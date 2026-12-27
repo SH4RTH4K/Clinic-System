@@ -248,8 +248,13 @@ export default function Index({
             accessor: 'medicine.name',
             cell: (m) => (
                 <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-teal-900">{m.medicine?.name || 'Unknown'}</span>
+                        {m.medicine?.abbreviation && (
+                            <span className="px-1.5 py-0.2 text-[10px] font-mono font-bold rounded bg-teal-50 text-teal-800 border border-teal-200">
+                                {m.medicine.abbreviation}
+                            </span>
+                        )}
                         {m.medicine?.potency && (
                             <span className="px-1.5 py-0.2 text-[11px] font-semibold rounded bg-blue-50 text-blue-700 border border-blue-200">
                                 {m.medicine.potency}
@@ -335,7 +340,7 @@ export default function Index({
         <AuthenticatedLayout>
             <Head title="Symptom-Medicine Knowledge Graph" />
 
-            <div className="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6">
                 <PageHeader
                     title="Symptom &amp; Medicine Repertory Knowledge Graph"
                     subtitle="Define, grade, and clinically govern relationships between homeopathic symptoms and remedies for CDSS recommendations"
@@ -368,8 +373,8 @@ export default function Index({
                     </div>
                 </div>
 
-                {/* KPI Metric Ribbon */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {/* Sidebar-aware KPI Metric Ribbon */}
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                     <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between">
                         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">Total References</div>
                         <div className="text-2xl font-bold text-gray-900 mt-1">{kpis.total}</div>
@@ -390,7 +395,7 @@ export default function Index({
                         <div className="text-2xl font-bold text-blue-700 mt-1">{kpis.draft}</div>
                         <div className="text-[11px] text-blue-600/80 mt-1">Work in progress</div>
                     </div>
-                    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between col-span-2 sm:col-span-1">
+                    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between col-span-2 lg:col-span-2 xl:col-span-1">
                         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">Inactive / Archived</div>
                         <div className="text-2xl font-bold text-gray-600 mt-1">{kpis.inactive}</div>
                         <div className="text-[11px] text-gray-400 mt-1">Excluded from CDSS</div>
@@ -574,8 +579,8 @@ export default function Index({
                     </div>
 
                     {/* Search and Dropdowns */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        <div className="relative lg:col-span-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+                        <div className="relative md:col-span-2 xl:col-span-2">
                             <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
                                 🔍
                             </span>

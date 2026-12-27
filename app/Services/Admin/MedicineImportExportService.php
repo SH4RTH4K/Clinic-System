@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MedicineImportExportService
@@ -40,18 +41,33 @@ class MedicineImportExportService
             $query->where('form', (string) $request->input('form'));
         }
 
+        if ($request->filled('kingdom') && $request->input('kingdom') !== 'all') {
+            $query->kingdom((string) $request->input('kingdom'));
+        }
+
+        if ($request->filled('thermal_state') && $request->input('thermal_state') !== 'all') {
+            $query->thermal((string) $request->input('thermal_state'));
+        }
+
         if ($request->filled('status') && $request->input('status') !== 'all') {
             $query->where('is_active', $request->input('status') === 'active');
         }
 
         $medicines = $query->orderBy('name')->get();
 
+        $hasRadar = Medicine::hasRadarColumns();
+
+        return $this->streamImportedCsv($medicines, $hasRadar);
+    }
+
+    private function streamImportedCsv($medicines, bool $hasRadar): StreamedResponse
+    {
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="homeopathic-medicines-catalog-'.now()->format('Y-m-d').'.csv"',
         ];
 
-        return response()->stream(function () use ($medicines): void {
+        return response()->stream(function () use ($medicines, $hasRadar): void {
             $file = fopen('php://output', 'wb');
             if ($file === false) {
                 return;
@@ -60,26 +76,38 @@ class MedicineImportExportService
             // UTF-8 BOM for Microsoft Excel compatibility
             fwrite($file, "\xEF\xBB\xBF");
 
-            fputcsv($file, [
-                'Name',
-                'Potency',
-                'Form',
-                'Default Instruction',
-                'Is Active',
-                'Stock Qty',
-                'Physical Batch Stock (Ref)',
-            ]);
+            $rowHeader = ['Remedy Name'];
+            if ($hasRadar) {
+                array_push($rowHeader, 'Abbreviation', 'Common Name', 'Kingdom', 'Family', 'Miasm', 'Thermal State');
+            }
+            array_push($rowHeader, 'Potency', 'Form', 'Default Instruction');
+            if ($hasRadar) {
+                array_push($rowHeader, 'Keynotes', 'Relationships');
+            }
+            array_push($rowHeader, 'Is Active', 'Stock Qty', 'Physical Batch Stock (Ref)');
+
+            fputcsv($file, $rowHeader);
 
             foreach ($medicines as $m) {
-                fputcsv($file, [
-                    $m->name,
-                    $m->potency,
-                    $m->form,
-                    $m->default_instruction ?? '',
-                    $m->is_active ? '1' : '0',
-                    $m->stock_qty ?? 0,
-                    (float) ($m->total_stock ?? 0),
-                ]);
+                $row = [$m->name];
+                if ($hasRadar) {
+                    array_push(
+                        $row,
+                        $m->abbreviation ?? '',
+                        $m->common_name ?? '',
+                        $m->kingdom ?? '',
+                        $m->family ?? '',
+                        $m->miasm ?? '',
+                        $m->thermal_state ?? ''
+                    );
+                }
+                array_push($row, $m->potency, $m->form, $m->default_instruction ?? '');
+                if ($hasRadar) {
+                    array_push($row, $m->keynotes ?? '', $m->relationships ?? '');
+                }
+                array_push($row, $m->is_active ? '1' : '0', $m->stock_qty ?? 0, (float) ($m->total_stock ?? 0));
+
+                fputcsv($file, $row);
             }
 
             fclose($file);
@@ -146,7 +174,7 @@ class MedicineImportExportService
             : $this->parseCsv($file);
 
         if (count($parsedRows) > self::MAX_IMPORT_ROWS) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'The file exceeds the maximum limit of '.self::MAX_IMPORT_ROWS.' records per import.',
             ]);
         }
@@ -162,7 +190,9 @@ class MedicineImportExportService
             ->get()
             ->keyBy(fn (Medicine $m): string => $this->makeKey($m->name, $m->potency));
 
-        DB::transaction(function () use ($parsedRows, $duplicateStrategy, &$created, &$updated, &$skipped, &$errors, $existingCatalog): void {
+        $hasRadarColumns = Medicine::hasRadarColumns();
+
+        DB::transaction(function () use ($parsedRows, $duplicateStrategy, &$created, &$updated, &$skipped, &$errors, $existingCatalog, $hasRadarColumns): void {
             foreach ($parsedRows as $index => $row) {
                 $lineNumber = $index + 2; // +1 for header, +1 for 1-based index
 
@@ -179,6 +209,14 @@ class MedicineImportExportService
                 $defaultInstruction = isset($row['default_instruction']) && trim((string) $row['default_instruction']) !== ''
                     ? trim((string) $row['default_instruction'])
                     : null;
+                $abbreviation = $this->nullableTrimmed($row['abbreviation'] ?? null);
+                $commonName = $this->nullableTrimmed($row['common_name'] ?? null);
+                $kingdom = $this->nullableTrimmed($row['kingdom'] ?? null);
+                $family = $this->nullableTrimmed($row['family'] ?? null);
+                $miasm = $this->nullableTrimmed($row['miasm'] ?? null);
+                $thermalState = $this->nullableTrimmed($row['thermal_state'] ?? null);
+                $keynotes = $this->nullableTrimmed($row['keynotes'] ?? null);
+                $relationships = $this->nullableTrimmed($row['relationships'] ?? null);
                 $isActive = $this->normalizeBoolean($row['is_active'] ?? true);
                 $stockQty = isset($row['stock_qty']) && is_numeric($row['stock_qty'])
                     ? max(0, (int) $row['stock_qty'])
@@ -202,6 +240,17 @@ class MedicineImportExportService
                             'is_active' => $isActive,
                         ];
 
+                        if ($hasRadarColumns) {
+                            $updateData['abbreviation'] = $abbreviation ?? $existing->abbreviation;
+                            $updateData['common_name'] = $commonName ?? $existing->common_name;
+                            $updateData['kingdom'] = $kingdom ?? $existing->kingdom;
+                            $updateData['family'] = $family ?? $existing->family;
+                            $updateData['miasm'] = $miasm ?? $existing->miasm;
+                            $updateData['thermal_state'] = $thermalState ?? $existing->thermal_state;
+                            $updateData['keynotes'] = $keynotes ?? $existing->keynotes;
+                            $updateData['relationships'] = $relationships ?? $existing->relationships;
+                        }
+
                         if ($stockQty !== null) {
                             $updateData['stock_qty'] = $stockQty;
                         }
@@ -216,14 +265,27 @@ class MedicineImportExportService
                 }
 
                 // Create new record
-                $medicine = Medicine::create([
+                $createPayload = [
                     'name' => $name,
                     'potency' => $potency,
                     'form' => $form,
                     'default_instruction' => $defaultInstruction,
                     'is_active' => $isActive,
                     'stock_qty' => $stockQty ?? 0,
-                ]);
+                ];
+
+                if ($hasRadarColumns) {
+                    $createPayload['abbreviation'] = $abbreviation;
+                    $createPayload['common_name'] = $commonName;
+                    $createPayload['kingdom'] = $kingdom;
+                    $createPayload['family'] = $family;
+                    $createPayload['miasm'] = $miasm;
+                    $createPayload['thermal_state'] = $thermalState;
+                    $createPayload['keynotes'] = $keynotes;
+                    $createPayload['relationships'] = $relationships;
+                }
+
+                $medicine = Medicine::create($createPayload);
 
                 $existingCatalog->put($key, $medicine);
                 $created++;
@@ -248,7 +310,7 @@ class MedicineImportExportService
     {
         $content = file_get_contents($file->getRealPath());
         if ($content === false) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'Could not read the uploaded CSV file.',
             ]);
         }
@@ -284,7 +346,7 @@ class MedicineImportExportService
         $rawHeader = fgetcsv($stream, 0, $delimiter);
         if (! is_array($rawHeader) || empty($rawHeader)) {
             fclose($stream);
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'The uploaded CSV file is empty or missing headers.',
             ]);
         }
@@ -293,7 +355,7 @@ class MedicineImportExportService
 
         if (! isset($normalizedHeaderMap['name']) || ! isset($normalizedHeaderMap['potency'])) {
             fclose($stream);
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'CSV file must include columns for Remedy Name ("name") and Potency ("potency").',
             ]);
         }
@@ -328,14 +390,14 @@ class MedicineImportExportService
     {
         $content = file_get_contents($file->getRealPath());
         if ($content === false) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'Could not read the uploaded JSON file.',
             ]);
         }
 
         $decoded = json_decode($content, true);
         if (! is_array($decoded)) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'file' => 'The uploaded file is not a valid JSON array.',
             ]);
         }
@@ -355,9 +417,17 @@ class MedicineImportExportService
 
             $rows[] = [
                 'name' => $item['name'] ?? $item['remedy_name'] ?? $item['remedy'] ?? '',
+                'abbreviation' => $item['abbreviation'] ?? $item['abbr'] ?? null,
+                'common_name' => $item['common_name'] ?? null,
+                'kingdom' => $item['kingdom'] ?? null,
+                'family' => $item['family'] ?? null,
+                'miasm' => $item['miasm'] ?? null,
+                'thermal_state' => $item['thermal_state'] ?? null,
                 'potency' => $item['potency'] ?? $item['power'] ?? '',
                 'form' => $item['form'] ?? $item['formulation'] ?? 'drops',
                 'default_instruction' => $item['default_instruction'] ?? $item['instruction'] ?? null,
+                'keynotes' => $item['keynotes'] ?? null,
+                'relationships' => $item['relationships'] ?? null,
                 'is_active' => $item['is_active'] ?? $item['status'] ?? true,
                 'stock_qty' => $item['stock_qty'] ?? $item['quantity'] ?? null,
             ];
@@ -386,12 +456,28 @@ class MedicineImportExportService
 
             if (in_array($clean, ['name', 'remedyname', 'remedy', 'medicinename', 'medicine'], true)) {
                 $map['name'] = $index;
+            } elseif (in_array($clean, ['abbreviation', 'abbr', 'radarabbr', 'shortname'], true)) {
+                $map['abbreviation'] = $index;
+            } elseif (in_array($clean, ['commonname', 'synonym', 'englishname'], true)) {
+                $map['common_name'] = $index;
+            } elseif (in_array($clean, ['kingdom', 'sourcekingdom'], true)) {
+                $map['kingdom'] = $index;
+            } elseif (in_array($clean, ['family', 'botanicalfamily', 'group'], true)) {
+                $map['family'] = $index;
+            } elseif (in_array($clean, ['miasm', 'miasmatic'], true)) {
+                $map['miasm'] = $index;
+            } elseif (in_array($clean, ['thermalstate', 'thermal', 'temperament'], true)) {
+                $map['thermal_state'] = $index;
             } elseif (in_array($clean, ['potency', 'power', 'scale'], true)) {
                 $map['potency'] = $index;
             } elseif (in_array($clean, ['form', 'formulation', 'type'], true)) {
                 $map['form'] = $index;
             } elseif (in_array($clean, ['defaultinstruction', 'instruction', 'instructions', 'dosage', 'direction'], true)) {
                 $map['default_instruction'] = $index;
+            } elseif (in_array($clean, ['keynotes', 'keynote', 'materiamedica'], true)) {
+                $map['keynotes'] = $index;
+            } elseif (in_array($clean, ['relationships', 'related', 'complementary', 'dd'], true)) {
+                $map['relationships'] = $index;
             } elseif (in_array($clean, ['isactive', 'active', 'status'], true)) {
                 $map['is_active'] = $index;
             } elseif (in_array($clean, ['stockqty', 'stock', 'quantity', 'qty'], true)) {
@@ -432,6 +518,17 @@ class MedicineImportExportService
         $str = strtolower(trim((string) $val));
 
         return in_array($str, ['1', 'true', 'yes', 'active', 'y'], true);
+    }
+
+    private function nullableTrimmed(mixed $val): ?string
+    {
+        if ($val === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $val);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**

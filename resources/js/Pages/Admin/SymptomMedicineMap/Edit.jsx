@@ -125,7 +125,7 @@ export default function Edit({ mapping, symptoms = [], medicines = [], versions 
     return (
         <AuthenticatedLayout>
             <Head title="Edit Repertory Reference" />
-            <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-4xl space-y-6">
                 <PageHeader
                     title={canUpdate ? 'Edit Repertory Reference' : 'Review Repertory Reference'}
                     subtitle={`${mapping.symptom?.name_en || 'Symptom'} → ${mapping.medicine?.name || 'Medicine'}`}
@@ -210,7 +210,9 @@ export default function Edit({ mapping, symptoms = [], medicines = [], versions 
                                 >
                                     {medicines.map((medicine) => (
                                         <option key={medicine.id} value={medicine.id}>
-                                            {medicine.name} ({medicine.potency})
+                                            {medicine.name}
+                                            {medicine.abbreviation ? ` [${medicine.abbreviation}]` : ''}
+                                            {medicine.common_name ? ` — ${medicine.common_name}` : ''} ({medicine.potency})
                                             {medicine.is_active ? '' : ' (inactive — current reference)'}
                                         </option>
                                     ))}

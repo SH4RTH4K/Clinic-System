@@ -1,29 +1,18 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
+import { REPERTORY_CHAPTER_OPTIONS, REPERTORY_SOURCES } from '@/Components/RepertoryChapters';
 import { Head, Link, useForm } from '@inertiajs/react';
-
-const REPERTORY_CHAPTERS = [
-    { value: 'mind', label: 'Mind & Emotion (মন ও আবেগ) 🧠' },
-    { value: 'head', label: 'Head & Vertigo (মাথা ও মাথাঘোরা) 🤕' },
-    { value: 'eyes_ent', label: 'Eyes, Ears, Nose & Throat (চোখ, কান, নাক ও গলা) 👃' },
-    { value: 'digestion', label: 'Stomach, Thirst & Appetite (পাকস্থলী, পিপাসা ও ক্ষুধা) 🍽️' },
-    { value: 'abdomen_stool', label: 'Abdomen, Rectum & Stool (তলপেট ও মল) 🩺' },
-    { value: 'urinary', label: 'Urinary Organs (মূত্রযন্ত্র) 🧪' },
-    { value: 'respiratory', label: 'Respiratory, Cough & Chest (শ্বাসযন্ত্র ও কাশি) 🫁' },
-    { value: 'extremities', label: 'Joints & Extremities (হাত-পা ও বাতের ব্যথা) 🦵' },
-    { value: 'skin', label: 'Skin & Eruptions (চর্মরোগ ও চুলকানি) 🩹' },
-    { value: 'fever', label: 'Fever, Chills & Sweat (জ্বর, শীতভাব ও ঘাম) 🌡️' },
-    { value: 'generalities', label: 'Generalities & Modalities (সাধারণ লক্ষণ ও উপশম/বৃদ্ধি) ⚡' },
-    { value: 'other', label: 'Other Repertory Rubrics (অন্যান্য) 📋' },
-];
 
 export default function Edit({ symptom }) {
     const { data, setData, put, processing, errors } = useForm({
         name_en: symptom.name_en || '',
         code: symptom.code || '',
+        rubric_path: symptom.rubric_path || '',
         name_bn: symptom.name_bn || '',
         category: symptom.category || 'mind',
+        repertory_source: symptom.repertory_source || 'Kent Repertory',
         modalities: symptom.modalities || '',
+        cross_references: symptom.cross_references || '',
         is_active: Boolean(symptom.is_active),
     });
 
@@ -37,10 +26,18 @@ export default function Edit({ symptom }) {
     return (
         <AuthenticatedLayout>
             <Head title={`Edit ${symptom.name_en}`} />
-            <div className="py-6 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="max-w-4xl mx-auto space-y-6">
                 <PageHeader
                     title={`Edit Rubric: ${symptom.name_en}`}
-                    description="Update homeopathic repertory rubric details and clinical modalities."
+                    subtitle="Update homeopathic repertory rubric hierarchy, source, cross-references, and clinical modalities."
+                    actions={
+                        <Link
+                            href={route('admin.symptoms.index')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition"
+                        >
+                            ← Back to Rubrics
+                        </Link>
+                    }
                 />
 
                 {/* Knowledge Graph Linked Remedies Banner */}
@@ -118,21 +115,66 @@ export default function Edit({ symptom }) {
                                 {errors.name_bn && <p className="mt-1 text-xs text-red-600">{errors.name_bn}</p>}
                             </div>
 
-                            {/* Row 3: Repertory Chapter */}
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-800 dark:text-gray-200 mb-1">
-                                    Repertory Chapter (রেপার্টরি অধ্যায়/বিভাগ) <span className="text-red-500">*</span>
-                                </label>
-                                <select
-                                    value={data.category}
-                                    onChange={(e) => setData('category', e.target.value)}
-                                    className="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:border-teal-500 focus:ring-teal-500"
-                                >
-                                    {REPERTORY_CHAPTERS.map((chap) => (
-                                        <option key={chap.value} value={chap.value}>{chap.label}</option>
-                                    ))}
-                                </select>
-                                {errors.category && <p className="mt-1 text-xs text-red-600">{errors.category}</p>}
+                            {/* Row 3: Repertory Chapter & Source */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-800 mb-1">
+                                        Repertory Chapter (রেপার্টরি অধ্যায়/বিভাগ) <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={data.category}
+                                        onChange={(e) => setData('category', e.target.value)}
+                                        className="w-full text-xs rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
+                                    >
+                                        {REPERTORY_CHAPTER_OPTIONS.map((chap) => (
+                                            <option key={chap.value} value={chap.value}>{chap.label}</option>
+                                        ))}
+                                    </select>
+                                    {errors.category && <p className="mt-1 text-xs text-red-600">{errors.category}</p>}
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-800 mb-1">
+                                        Repertory Source
+                                    </label>
+                                    <select
+                                        value={data.repertory_source}
+                                        onChange={(e) => setData('repertory_source', e.target.value)}
+                                        className="w-full text-xs rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
+                                    >
+                                        {REPERTORY_SOURCES.map((src) => (
+                                            <option key={src} value={src}>{src}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Row 3b: Rubric Path & Cross References */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-800 mb-1">
+                                        RADAR / Kent Rubric Hierarchy Path
+                                    </label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. MIND > FEAR > death, of"
+                                        value={data.rubric_path}
+                                        onChange={(e) => setData('rubric_path', e.target.value)}
+                                        className="w-full text-xs font-mono rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-800 mb-1">
+                                        Cross-References (See Also)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. FEV-01, DIG-02"
+                                        value={data.cross_references}
+                                        onChange={(e) => setData('cross_references', e.target.value)}
+                                        className="w-full text-xs font-mono rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
+                                    />
+                                </div>
                             </div>
 
                             {/* Row 4: Clinical Modalities */}
