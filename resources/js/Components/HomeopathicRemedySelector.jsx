@@ -7,6 +7,7 @@ export default function HomeopathicRemedySelector({
     onChange,
     error,
     index,
+    wrapperClassName = '',
 }) {
     const [showMateriaMedica, setShowMateriaMedica] = useState(false);
 
@@ -26,7 +27,7 @@ export default function HomeopathicRemedySelector({
     );
 
     return (
-        <div className="flex-1 min-w-[240px] max-w-xl space-y-1.5">
+        <div className={wrapperClassName || 'flex-1 min-w-0 sm:min-w-[240px] max-w-xl space-y-1.5'}>
             <SearchableCombobox
                 id={`remedy-combobox-${index}`}
                 value={value || ''}

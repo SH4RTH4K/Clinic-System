@@ -1587,6 +1587,9 @@ export default function Edit({
                     suggestion={pendingRepertorySuggestion}
                     medicines={medicines}
                     config={config}
+                    existingMedicineIds={data.prescription_items
+                        .filter((item) => item.item_type !== 'pharmaceutical' && item.medicine_id)
+                        .map((item) => item.medicine_id)}
                     onCancel={() => setPendingRepertorySuggestion(null)}
                     onAdd={(reviewedDetails) => {
                         addPrescriptionRow(reviewedDetails.medicine_id, reviewedDetails);
