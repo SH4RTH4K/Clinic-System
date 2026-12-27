@@ -373,4 +373,182 @@ class ClinicalVitalsAndCaseTakingTest extends TestCase
         $this->assertSame(1, $visit->amendments()->count());
         $this->assertContains('physical_generals', $visit->amendments()->first()->changed_fields);
     }
+
+    public function test_visit_supports_expanded_thermal_states_and_multi_select_generals_including_sleep(): void
+    {
+        $doctorUser = User::factory()->create(['is_active' => true]);
+        $doctorUser->assignRole('Doctor');
+
+        Doctor::create([
+            'user_id' => $doctorUser->id,
+            'name' => 'Dr. Siddiqui BHMS',
+            'degrees' => 'BHMS',
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create();
+        $remedy = Medicine::create([
+            'name' => 'Pulsatilla Nigricans',
+            'potency' => '200C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        // Reject unsupported thermal_state key
+        $this->actingAs($doctorUser)
+            ->post(route('admin.visits.store'), [
+                'patient_id' => $patient->id,
+                'visit_date' => now()->toDateString(),
+                'chief_complaint' => 'Migratory joint pain',
+                'physical_generals' => [
+                    'thermal_state' => 'unsupported_thermal_value',
+                ],
+            ])
+            ->assertSessionHasErrors('physical_generals.thermal_state');
+
+        // Store and finalize with expanded thermal state + multi-select arrays for all 10 traits
+        $payload = [
+            'patient_id' => $patient->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Chilly predisposition yet craves open air; waking 3 AM',
+            'physical_generals' => [
+                'thermal_state' => 'chilly_open_air',
+                'thirst' => ['Thirstless (পিপাসাহীন)', 'Dry Mouth Yet Thirstless (মুখ শুষ্ক কিন্তু পিপাসা নেই)'],
+                'food_cravings' => ['বরফ / আইসক্রিম (Ice / Ice Cream)', 'টক (Sour)'],
+                'food_aversions' => ['চর্বি (Fat)', 'গরম বা রান্না করা খাবার (Hot / Cooked Food)'],
+                'tongue' => ['Yellow Coated (হলুদ লেপযুক্ত)', 'Flabby & Indented (দাঁতের দাগযুক্ত)'],
+                'sweat' => ['One-Sided / Unilateral Sweat (শরীরের একপাশে ঘাম)', 'Night Sweats (রাতে ঘাম)'],
+                'sleep_dreams' => ['Wakes 2-4 AM Unable to Sleep (রাত ২-৪টায় ঘুম ভেঙে যাওয়া)', 'Dreams of Flying'],
+                'mind_disposition' => ['Mild / Yielding / Weeping (নম্র ও সহজে কান্না)'],
+                'modalities_aggravation' => ['Warm Room / Heat (গরম ঘর/তাপ)'],
+                'modalities_amelioration' => ['Open Cool Air (খোলা ঠান্ডা বাতাস)'],
+            ],
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $remedy->id,
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'before',
+                    'dose_qty' => 4,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 7,
+                ],
+            ],
+        ];
+
+        $this->actingAs($doctorUser)
+            ->post(route('admin.visits.finalize'), $payload)
+            ->assertRedirect();
+
+        $visit = Visit::where('patient_id', $patient->id)->firstOrFail();
+
+        $this->assertSame('chilly_open_air', $visit->physical_generals['thermal_state']);
+        $this->assertContains('Dry Mouth Yet Thirstless (মুখ শুষ্ক কিন্তু পিপাসা নেই)', $visit->physical_generals['thirst']);
+        $this->assertContains('Yellow Coated (হলুদ লেপযুক্ত)', $visit->physical_generals['tongue']);
+        $this->assertContains('Night Sweats (রাতে ঘাম)', $visit->physical_generals['sweat']);
+        $this->assertContains('Dreams of Flying', $visit->physical_generals['sleep_dreams']);
+
+        $this->actingAs($doctorUser)
+            ->get(route('admin.visits.show', $visit))
+            ->assertOk();
+
+        $pdfResponse = $this->actingAs($doctorUser)->get(route('admin.visits.pdf', $visit));
+        $pdfResponse->assertOk();
+        $this->assertSame('application/pdf', $pdfResponse->headers->get('Content-Type'));
+
+        $this->get(route('rx.show', $visit->share_token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Public/DigitalPrescription'));
+    }
+
+    public function test_respiratory_rate_fbs_spo2_and_vitals_notes_persist_and_render_across_views(): void
+    {
+        $doctorUser = User::factory()->create(['is_active' => true]);
+        $doctorUser->assignRole('Doctor');
+
+        Doctor::create([
+            'user_id' => $doctorUser->id,
+            'name' => 'Dr. Rahman BHMS',
+            'degrees' => 'BHMS',
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create();
+
+        // Out-of-range respiratory rate / FBS must trigger validation errors
+        $this->actingAs($doctorUser)
+            ->post(route('admin.visits.store'), [
+                'patient_id' => $patient->id,
+                'visit_date' => now()->toDateString(),
+                'chief_complaint' => 'Dyspnea and fasting fatigue',
+                'vitals' => [
+                    'respiratory_rate' => 150,
+                    'blood_sugar_fbs' => 95,
+                ],
+            ])
+            ->assertSessionHasErrors(['vitals.respiratory_rate', 'vitals.blood_sugar_fbs']);
+
+        $remedy = Medicine::create([
+            'name' => 'Bryonia Alba',
+            'potency' => '30C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        $payload = [
+            'patient_id' => $patient->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Cough & Cold / Coryza (কাশি ও সর্দি), [2-3 Days (২-৩ দিন)]',
+            'bp_symptoms_notes' => 'Chest: B/L Clear, No Added Sounds (বুক পরিষ্কার), Pallor: Negative (রক্তশূন্যতা নেই)',
+            'vitals' => [
+                'spo2' => 97,
+                'respiratory_rate' => 20,
+                'blood_sugar_fbs' => 5.4,
+                'notes' => 'Regular Pulse Rhythm (নিয়মিত নাড়ি)',
+            ],
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $remedy->id,
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'after',
+                    'dose_qty' => 4,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 5,
+                ],
+            ],
+        ];
+
+        $this->actingAs($doctorUser)
+            ->post(route('admin.visits.finalize'), $payload)
+            ->assertRedirect();
+
+        $visit = Visit::where('patient_id', $patient->id)->firstOrFail();
+
+        $this->assertDatabaseHas('patient_vitals', [
+            'visit_id' => $visit->id,
+            'spo2' => 97,
+            'respiratory_rate' => 20,
+            'blood_sugar_fbs' => 5.4,
+            'notes' => 'Regular Pulse Rhythm (নিয়মিত নাড়ি)',
+        ]);
+
+        $this->actingAs($doctorUser)
+            ->get(route('admin.visits.show', $visit))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('visit.vital.respiratory_rate', 20)
+                ->where('visit.vital.blood_sugar_fbs', 5.4)
+                ->where('visit.vital.spo2', 97)
+                ->where('visit.vital.notes', 'Regular Pulse Rhythm (নিয়মিত নাড়ি)')
+            );
+
+        $pdfResponse = $this->actingAs($doctorUser)->get(route('admin.visits.pdf', $visit));
+        $pdfResponse->assertOk();
+        $this->assertSame('application/pdf', $pdfResponse->headers->get('Content-Type'));
+
+        $this->get(route('rx.show', $visit->share_token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Public/DigitalPrescription'));
+    }
 }
