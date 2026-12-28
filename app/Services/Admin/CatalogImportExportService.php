@@ -1021,15 +1021,15 @@ class CatalogImportExportService
             [
                 'item_type' => ['itemtype', 'type'],
                 'item_name' => ['itemname', 'name', 'medicinename', 'brandname'],
-                'potency_or_strength' => ['potencyorstrength', 'potency', 'strength'],
+                'potency_or_strength' => ['potencyorstrength', 'potencystrength', 'potency', 'strength'],
                 'batch_number' => ['batchnumber', 'batch', 'batchno'],
                 'expiry_date' => ['expirydate', 'expiry', 'exp'],
-                'purchase_price' => ['purchaseprice', 'cost', 'buyprice'],
-                'selling_price' => ['sellingprice', 'mrp', 'price'],
+                'purchase_price' => ['purchaseprice', 'purchasepricebdt', 'cost', 'buyprice'],
+                'selling_price' => ['sellingprice', 'sellingpricebdt', 'mrp', 'price'],
                 'initial_quantity' => ['initialquantity', 'quantity', 'qty', 'stock', 'currentstock'],
                 'unit' => ['unit', 'packunit'],
                 'reorder_level' => ['reorderlevel', 'minstock', 'reorder'],
-                'supplier_name' => ['suppliername', 'supplier', 'vendor', 'manufacturer'],
+                'supplier_name' => ['suppliername', 'suppliermanufacturer', 'supplier', 'vendor', 'manufacturer'],
                 'purchase_invoice' => ['purchaseinvoice', 'invoice', 'referenceno'],
                 'notes' => ['notes', 'remarks'],
             ],
@@ -1064,39 +1064,13 @@ class CatalogImportExportService
                 $isPharma = str_contains($rawType, 'pharma') || str_contains($rawType, 'allo') || str_contains($rawType, 'conventional');
                 $itemType = $isPharma ? 'pharmaceutical' : 'remedy';
                 $spec = trim((string) ($row['potency_or_strength'] ?? ''));
-
-                $medicineId = null;
-                $pharmaId = null;
-
-                if ($itemType === 'remedy') {
-                    $match = $medicines->first(function (Medicine $m) use ($itemName, $spec): bool {
-                        $sameName = mb_strtolower($m->name) === mb_strtolower($itemName);
-
-                        return $sameName && ($spec === '' || mb_strtolower((string) $m->potency) === mb_strtolower($spec));
-                    });
-                    if (! $match) {
-                        $errors[] = "Row {$line}: Active homeopathic medicine '{$itemName}' not found.";
-
-                        continue;
-                    }
-                    $medicineId = $match->id;
-                } else {
-                    $match = $pharmas->first(function (Pharmaceutical $p) use ($itemName, $spec): bool {
-                        $sameName = mb_strtolower($p->brand_name) === mb_strtolower($itemName);
-
-                        return $sameName && ($spec === '' || mb_strtolower((string) $p->strength) === mb_strtolower($spec));
-                    });
-                    if (! $match) {
-                        $errors[] = "Row {$line}: Active pharmaceutical '{$itemName}' not found.";
-
-                        continue;
-                    }
-                    $pharmaId = $match->id;
+                if ($spec === '—' || $spec === '-') {
+                    $spec = '';
                 }
 
                 $expiryRaw = $this->csvTransfer->nullableTrimmed($row['expiry_date'] ?? null);
                 $expiryDate = null;
-                if ($expiryRaw !== null) {
+                if ($expiryRaw !== null && strcasecmp($expiryRaw, 'No Expiry') !== 0 && $expiryRaw !== '—') {
                     try {
                         $expiryDate = Carbon::parse($expiryRaw)->toDateString();
                     } catch (\Throwable) {
@@ -1111,6 +1085,10 @@ class CatalogImportExportService
                 $initialQty = is_numeric($row['initial_quantity'] ?? null) ? max(0.0, (float) $row['initial_quantity']) : 0.0;
                 $reorderLevel = is_numeric($row['reorder_level'] ?? null) ? max(0.0, (float) $row['reorder_level']) : 5.0;
                 $unit = $this->csvTransfer->nullableTrimmed($row['unit'] ?? null) ?? 'units';
+                $supplierName = $this->csvTransfer->nullableTrimmed($row['supplier_name'] ?? null);
+                if ($supplierName === '—' || $supplierName === '-') {
+                    $supplierName = null;
+                }
 
                 $batchKey = $this->csvTransfer->compositeKey($batchNumber);
                 if ($existingBatches->has($batchKey)) {
@@ -1126,13 +1104,49 @@ class CatalogImportExportService
                             'purchase_price' => $purchasePrice,
                             'selling_price' => $sellingPrice,
                             'reorder_level' => $reorderLevel,
-                            'supplier_name' => $this->csvTransfer->nullableTrimmed($row['supplier_name'] ?? null) ?? $existingBatch->supplier_name,
+                            'supplier_name' => $supplierName ?? $existingBatch->supplier_name,
                             'notes' => $this->csvTransfer->nullableTrimmed($row['notes'] ?? null) ?? $existingBatch->notes,
                         ]);
                         $updated++;
 
                         continue;
                     }
+                }
+
+                $normalizedItemName = trim((string) preg_replace(['/\s*\([^)]*\)\s*$/', '/\s*\[[^\]]*\]\s*$/'], '', $itemName));
+                $medicineId = null;
+                $pharmaId = null;
+
+                if ($itemType === 'remedy') {
+                    $match = $medicines->first(function (Medicine $m) use ($itemName, $normalizedItemName, $spec): bool {
+                        $sameBase = mb_strtolower($m->name) === mb_strtolower($itemName)
+                            || mb_strtolower($m->name) === mb_strtolower($normalizedItemName);
+                        $sameComposite = $spec !== '' && mb_strtolower(trim($m->name.' '.$m->potency)) === mb_strtolower($normalizedItemName);
+
+                        return ($sameBase && ($spec === '' || mb_strtolower((string) $m->potency) === mb_strtolower($spec)))
+                            || $sameComposite;
+                    });
+                    if (! $match) {
+                        $errors[] = "Row {$line}: Active homeopathic medicine '{$itemName}' not found.";
+
+                        continue;
+                    }
+                    $medicineId = $match->id;
+                } else {
+                    $match = $pharmas->first(function (Pharmaceutical $p) use ($itemName, $normalizedItemName, $spec): bool {
+                        $sameBase = mb_strtolower($p->brand_name) === mb_strtolower($itemName)
+                            || mb_strtolower($p->brand_name) === mb_strtolower($normalizedItemName);
+                        $sameComposite = $spec !== '' && mb_strtolower(trim($p->brand_name.' '.$p->strength)) === mb_strtolower($normalizedItemName);
+
+                        return ($sameBase && ($spec === '' || mb_strtolower((string) $p->strength) === mb_strtolower($spec)))
+                            || $sameComposite;
+                    });
+                    if (! $match) {
+                        $errors[] = "Row {$line}: Active pharmaceutical '{$itemName}' not found.";
+
+                        continue;
+                    }
+                    $pharmaId = $match->id;
                 }
 
                 $batch = $this->inventoryService->receiveStock([
@@ -1148,7 +1162,7 @@ class CatalogImportExportService
                     'initial_quantity' => $initialQty,
                     'unit' => mb_substr($unit, 0, 50),
                     'reorder_level' => $reorderLevel,
-                    'supplier_name' => $this->csvTransfer->nullableTrimmed($row['supplier_name'] ?? null),
+                    'supplier_name' => $supplierName,
                     'purchase_invoice' => $this->csvTransfer->nullableTrimmed($row['purchase_invoice'] ?? null),
                     'notes' => $this->csvTransfer->nullableTrimmed($row['notes'] ?? null),
                 ], $user);

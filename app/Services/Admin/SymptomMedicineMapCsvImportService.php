@@ -36,7 +36,7 @@ class SymptomMedicineMapCsvImportService
             fclose($stream);
             throw ValidationException::withMessages(['csv_file' => 'CSV headers must include symptom_name and medicine_name. Priority, note, source_title, source_author, source_edition, source_page, and source_url are optional.']);
         }
-        if (array_diff($header, ['symptom_name', 'medicine_name', 'priority', 'note', 'source_title', 'source_author', 'source_edition', 'source_page', 'source_url']) !== []) {
+        if (array_diff($header, ['symptom_name', 'medicine_name', 'priority', 'note', 'source_title', 'source_author', 'source_edition', 'source_page', 'source_url', 'review_status']) !== []) {
             fclose($stream);
             throw ValidationException::withMessages(['csv_file' => 'The CSV contains an unsupported column.']);
         }
