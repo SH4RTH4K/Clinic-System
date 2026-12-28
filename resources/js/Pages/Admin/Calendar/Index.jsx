@@ -1,6 +1,8 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
-import { Head, Link, router } from '@inertiajs/react';
+import usePermission from '@/Components/usePermission';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import React, { useMemo, useState } from 'react';
 
 export default function CalendarIndex({
@@ -14,11 +16,17 @@ export default function CalendarIndex({
     startDate,
     endDate,
 }) {
+    const { auth = {} } = usePage().props;
+    const can = usePermission();
+    const isSuperAdmin = (auth.roles || []).includes('Super Admin');
+    const canManageCalendar = isSuperAdmin || can('calendar.manage');
+
     const currentMonth = filters?.month || new Date().toISOString().slice(0, 7);
     const todayStr = new Date().toISOString().slice(0, 10);
 
     // Selected Day Modal
     const [selectedDayEvents, setSelectedDayEvents] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     // Search and Event Type Filters
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
@@ -155,31 +163,55 @@ export default function CalendarIndex({
                     title="Doctor Visual Calendar & Appointments"
                     subtitle="Interactive monthly schedule matrix, booked patient appointments, consultations, and doctor leaves."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.calendar.export', {
+                                    month: currentMonth,
+                                    doctor_id: filters?.doctor_id || undefined,
+                                    search: searchQuery || undefined,
+                                    event_type: selectedEventType !== 'all' ? selectedEventType : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-2xs transition"
+                            >
+                                <span>📥</span>
+                                <span>Export CSV</span>
+                            </a>
+                            {canManageCalendar && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-bold border border-sky-200 shadow-2xs transition cursor-pointer"
+                                >
+                                    <span>📤</span>
+                                    <span>Import Leaves</span>
+                                </button>
+                            )}
                             <Link
                                 href={route('admin.doctors.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>👨‍⚕️</span>
                                 <span>Doctor Profiles</span>
                             </Link>
                             <Link
                                 href={route('admin.doctor_schedules.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
                             >
                                 <span>🕒</span>
                                 <span>Visiting Schedules & Chamber</span>
                             </Link>
                             <Link
                                 href={route('admin.queue.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>🎟️</span>
                                 <span>Live Queue</span>
                             </Link>
                             <Link
                                 href={route('admin.appointment_requests.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>📝</span>
                                 <span>Intake Requests</span>
@@ -895,6 +927,18 @@ export default function CalendarIndex({
                         </div>
                     </div>
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Doctor Leaves & Holidays"
+                    subtitle="Bulk import doctor off-days and leave ranges with active booking conflict detection"
+                    templateRoute={route('admin.calendar.leaves.import_template')}
+                    importRoute={route('admin.calendar.leaves.import')}
+                    matchKeyLabel="Doctor + Leave Date"
+                    importLabel="Import Leaves"
+                    allowAppend={false}
+                />
             </div>
         </AuthenticatedLayout>
     );

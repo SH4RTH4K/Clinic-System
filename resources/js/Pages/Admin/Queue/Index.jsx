@@ -1,12 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import Pagination from '@/Components/Pagination';
+import usePermission from '@/Components/usePermission';
 
 export default function Index({ tokens, filters = {}, doctors = [], counters = {} }) {
+    const { auth = {} } = usePage().props;
+    const can = usePermission();
+    const isSuperAdmin = (auth.roles || []).includes('Super Admin');
+    const canManage = isSuperAdmin || can('queue.manage');
+
     const [searchInput, setSearchInput] = useState(filters?.search || '');
     const [autoRefresh, setAutoRefresh] = useState('30'); // 'off', '15', '30'
     const [countdown, setCountdown] = useState(30);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     // Keep local search input synchronized if filter prop updates externally
     useEffect(() => {
@@ -294,6 +302,16 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                             <span>📥</span>
                             <span>Export CSV</span>
                         </a>
+                        {canManage && (
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(true)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-xl text-xs sm:text-sm font-bold border border-sky-200 shadow-2xs transition cursor-pointer"
+                            >
+                                <span>📤</span>
+                                <span>Import Tokens</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Date Picker & Live Auto-Refresh Toolbar */}
@@ -828,6 +846,18 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                         </div>
                     )}
                 </div>
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Waiting Room Queue Tokens"
+                    subtitle="Bulk generate sequential camp or pre-booked waiting room tokens without triggering SMS alerts"
+                    templateRoute={route('admin.queue.import_template')}
+                    importRoute={route('admin.queue.import')}
+                    matchKeyLabel="Token Date + Doctor + Phone/Name"
+                    importLabel="Import Queue Tokens"
+                    allowAppend={true}
+                />
             </div>
         </AuthenticatedLayout>
     );

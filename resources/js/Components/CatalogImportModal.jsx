@@ -12,6 +12,7 @@ export default function CatalogImportModal({
     matchKeyLabel = 'Primary key',
     importLabel = 'Start Import',
     allowAppend = true,
+    hideStrategy = false,
     accept = '.csv,.json,.txt',
 }) {
     const fileInputRef = useRef(null);
@@ -238,50 +239,52 @@ export default function CatalogImportModal({
                     </div>
 
                     {/* Deduplication Strategy */}
-                    <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
-                            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                                Deduplication Strategy <span className="text-rose-500">*</span>
-                            </label>
-                            <span className="text-[11px] text-gray-500">Match key: {matchKeyLabel}</span>
-                        </div>
-
-                        <div className="space-y-2">
-                            {strategies.map((item) => (
-                                <label
-                                    key={item.key}
-                                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                                        data.duplicate_strategy === item.key
-                                            ? 'border-primary-500 bg-primary-50/40 ring-1 ring-primary-500'
-                                            : 'border-gray-200 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="duplicate_strategy"
-                                        value={item.key}
-                                        checked={data.duplicate_strategy === item.key}
-                                        onChange={(e) => setData('duplicate_strategy', e.target.value)}
-                                        className="mt-0.5 text-primary-600 focus:ring-primary-500"
-                                    />
-                                    <div className="text-xs">
-                                        <div className="font-bold text-gray-900 flex flex-wrap items-center gap-1.5">
-                                            <span>{item.title}</span>
-                                            {item.badge && (
-                                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${item.badgeClass}`}>
-                                                    {item.badge}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-gray-500 mt-0.5">{item.description}</p>
-                                    </div>
+                    {!hideStrategy && (
+                        <div>
+                            <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+                                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                                    Deduplication Strategy <span className="text-rose-500">*</span>
                                 </label>
-                            ))}
+                                <span className="text-[11px] text-gray-500">Match key: {matchKeyLabel}</span>
+                            </div>
+
+                            <div className="space-y-2">
+                                {strategies.map((item) => (
+                                    <label
+                                        key={item.key}
+                                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                                            data.duplicate_strategy === item.key
+                                                ? 'border-primary-500 bg-primary-50/40 ring-1 ring-primary-500'
+                                                : 'border-gray-200 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="duplicate_strategy"
+                                            value={item.key}
+                                            checked={data.duplicate_strategy === item.key}
+                                            onChange={(e) => setData('duplicate_strategy', e.target.value)}
+                                            className="mt-0.5 text-primary-600 focus:ring-primary-500"
+                                        />
+                                        <div className="text-xs">
+                                            <div className="font-bold text-gray-900 flex flex-wrap items-center gap-1.5">
+                                                <span>{item.title}</span>
+                                                {item.badge && (
+                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${item.badgeClass}`}>
+                                                        {item.badge}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-gray-500 mt-0.5">{item.description}</p>
+                                        </div>
+                                    </label>
+                                ))}
+                            </div>
+                            {errors.duplicate_strategy && (
+                                <p className="mt-1.5 text-xs text-rose-600 font-semibold">{errors.duplicate_strategy}</p>
+                            )}
                         </div>
-                        {errors.duplicate_strategy && (
-                            <p className="mt-1.5 text-xs text-rose-600 font-semibold">{errors.duplicate_strategy}</p>
-                        )}
-                    </div>
+                    )}
 
                     {progress && (
                         <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">

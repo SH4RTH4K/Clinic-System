@@ -447,6 +447,8 @@ Route::delete('/appointment-requests/{appointmentRequest}', [AdminApptController
 
 // Billing, Invoicing & Cash Register
 Route::middleware(['auth', 'role_or_permission:Super Admin|billing.create'])->group(function () {
+    Route::post('/invoices/import', [InvoiceController::class, 'import'])->name('invoices.import');
+    Route::get('/invoices/import-template', [InvoiceController::class, 'downloadTemplate'])->name('invoices.import_template');
     Route::get('/invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
     Route::get('/invoices/search-batches', [InvoiceController::class, 'searchBatches'])->name('invoices.search_batches');
     Route::get('/invoices/patient-visits/{patient}', [InvoiceController::class, 'patientVisits'])->name('invoices.patient_visits');
@@ -481,6 +483,8 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|queue.view'])->group(
 });
 
 Route::middleware(['auth', 'role_or_permission:Super Admin|queue.manage'])->group(function () {
+    Route::post('/queue/import', [QueueController::class, 'import'])->name('queue.import');
+    Route::get('/queue/import-template', [QueueController::class, 'downloadTemplate'])->name('queue.import_template');
     Route::get('/queue/tokens/create', [QueueController::class, 'create'])->name('queue.tokens.create');
     Route::post('/queue/tokens', [QueueController::class, 'store'])->name('queue.tokens.store');
     Route::post('/queue/tokens/{token}/call', [QueueController::class, 'call'])->name('queue.tokens.call');
@@ -493,6 +497,7 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|queue.manage'])->grou
 
 // Doctor Schedules & Visual Calendar
 Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.view'])->group(function () {
+    Route::get('/calendar/export', [CalendarController::class, 'export'])->name('calendar.export');
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
     Route::get('/calendar/events', [CalendarController::class, 'events'])->name('calendar.events');
     Route::get('/doctor-schedules/export', [DoctorScheduleController::class, 'export'])->name('doctor_schedules.export');
@@ -500,6 +505,8 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.view'])->gro
 });
 
 Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.manage'])->group(function () {
+    Route::post('/calendar/leaves/import', [CalendarController::class, 'importLeaves'])->name('calendar.leaves.import');
+    Route::get('/calendar/leaves/import-template', [CalendarController::class, 'downloadLeaveTemplate'])->name('calendar.leaves.import_template');
     Route::post('/doctor-schedules/import', [DoctorScheduleController::class, 'import'])->name('doctor_schedules.import');
     Route::get('/doctor-schedules/import-template', [DoctorScheduleController::class, 'downloadTemplate'])->name('doctor_schedules.import_template');
     Route::put('/doctor-schedules/{doctor}', [DoctorScheduleController::class, 'update'])->name('doctor_schedules.update');
@@ -515,6 +522,8 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|communications.view']
 });
 
 Route::middleware(['auth', 'role_or_permission:Super Admin|communications.send'])->group(function () {
+    Route::post('/communications/import', [CommunicationController::class, 'import'])->name('communications.import');
+    Route::get('/communications/import-template', [CommunicationController::class, 'downloadTemplate'])->name('communications.import_template');
     Route::post('/communications/send-custom', [CommunicationController::class, 'sendCustom'])->name('communications.send_custom');
 });
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import StatusBadge from '@/Components/StatusBadge';
 import Pagination from '@/Components/Pagination';
@@ -17,6 +18,8 @@ export default function Index({
 }) {
     const hasPermission = usePermission();
     const canExport = hasPermission('reports.export');
+    const canImportVisits = hasPermission('visits.create') && hasPermission('clinical_records.view');
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const [activeTab, setActiveTab] = useState(filters.tab || 'clinical');
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -138,29 +141,39 @@ export default function Index({
                     title="Clinical & Operational Reports (ক্লিনিক্যাল ও অপারেশনাল রিপোর্ট)"
                     subtitle="Multi-dimensional analytics for patient morbidity, doctor workload, and dispensary formulary trends"
                     actions={
-                        <div className="flex flex-wrap items-center gap-2 print:hidden">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto print:hidden">
                             <Link
                                 href={route('admin.visits.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>🩺</span> Visits
                             </Link>
                             <Link
                                 href={route('admin.patients.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>👥</span> Patients
                             </Link>
                             <Link
                                 href={route('admin.invoices.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition shadow-2xs inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>📋</span> Invoices
                             </Link>
+                            {canImportVisits && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-sky-50 border border-sky-200 text-sky-800 rounded-lg text-xs font-bold hover:bg-sky-100 transition shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    title="Import historical visits to populate clinical reports"
+                                >
+                                    <span>📤</span> Import Visits
+                                </button>
+                            )}
                             {canExport && (
                                 <a
                                     href={getExportUrl()}
-                                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center gap-1.5"
+                                    className="flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
                                     download
                                 >
                                     <span>📥</span> Export CSV
@@ -169,7 +182,7 @@ export default function Index({
                             <button
                                 type="button"
                                 onClick={() => window.print()}
-                                className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <span>🖨️</span> Print
                             </button>
@@ -781,6 +794,18 @@ export default function Index({
                         </div>
                     </div>
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Historical Clinical Visits"
+                    subtitle="Reports aggregate live consultation records — import historical visits here to include them in analytics"
+                    templateRoute={route('admin.visits.import_template')}
+                    importRoute={route('admin.visits.import')}
+                    matchKeyLabel="Patient + Visit Date + Complaint"
+                    importLabel="Import Visits"
+                    allowAppend={true}
+                />
             </div>
         </AuthenticatedLayout>
     );

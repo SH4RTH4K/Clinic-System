@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
+import usePermission from '@/Components/usePermission';
 
 export default function CommunicationsIndex({ notifications, filters, metrics, recentPatients }) {
+    const { auth = {} } = usePage().props;
+    const can = usePermission();
+    const isSuperAdmin = (auth.roles || []).includes('Super Admin');
+    const canSend = isSuperAdmin || can('communications.send');
+
     const [isSendModalOpen, setIsSendModalOpen] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const { data: smsData, setData: setSmsData, post: postSms, processing: sendingSms, reset: resetSms, errors: smsErrors } = useForm({
         patient_id: '',
@@ -70,21 +78,34 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
 
                 {/* Toolbar */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 rounded-xl border border-neutral-200 shadow-sm">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setIsSendModalOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold shadow-sm transition"
-                        >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                            </svg>
-                            Send Quick SMS (এসএমএস পাঠান)
-                        </button>
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        {canSend && (
+                            <button
+                                type="button"
+                                onClick={() => setIsSendModalOpen(true)}
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
+                            >
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                                </svg>
+                                Send Quick SMS (এসএমএস পাঠান)
+                            </button>
+                        )}
+
+                        {canSend && (
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(true)}
+                                className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs sm:text-sm font-bold border border-sky-200 shadow-2xs transition cursor-pointer"
+                            >
+                                <span>📤</span>
+                                <span>Import Bulk SMS</span>
+                            </button>
+                        )}
 
                         <Link
                             href={route('admin.communications.settings')}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-lg text-sm font-semibold border border-neutral-300 transition"
+                            className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-lg text-xs sm:text-sm font-semibold border border-neutral-300 transition"
                         >
                             <svg className="w-4 h-4 text-neutral-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -102,7 +123,7 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                             })}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-800 rounded-lg text-sm font-semibold border border-neutral-300 shadow-2xs transition"
+                            className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-800 rounded-lg text-xs sm:text-sm font-semibold border border-neutral-300 shadow-2xs transition"
                         >
                             <span>📥</span>
                             <span>Export Log CSV</span>
@@ -340,6 +361,17 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                         </div>
                     </div>
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Bulk SMS Campaign Dispatch (CSV / JSON)"
+                    subtitle="Upload recipient phones and messages (max 500 per batch) to dispatch via configured SMS gateway"
+                    templateRoute={route('admin.communications.import_template')}
+                    importRoute={route('admin.communications.import')}
+                    importLabel="Send Bulk SMS"
+                    hideStrategy={true}
+                />
             </div>
         </AuthenticatedLayout>
     );

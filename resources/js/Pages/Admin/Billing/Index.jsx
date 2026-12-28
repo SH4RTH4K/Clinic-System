@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
@@ -32,6 +33,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
     const can = usePermission();
     const canCreate = typeof can === 'function' && can('billing.create');
     const canUpdate = typeof can === 'function' && can('billing.update');
+    const [showImportModal, setShowImportModal] = useState(false);
 
     // Filter states
     const [searchTerm, setSearchTerm] = useState(safeFilters?.search || '');
@@ -240,6 +242,16 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                 </svg>
                                 <span>Export CSV</span>
                             </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 shadow-2xs hover:bg-sky-100 transition cursor-pointer"
+                                >
+                                    <span>📤</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
                             {canCreate && (
                                 <Link
                                     href={typeof route === 'function' ? route('admin.invoices.create') : '/admin/invoices/create'}
@@ -1046,6 +1058,18 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                     </div>
                 </div>
             )}
+
+            <CatalogImportModal
+                show={showImportModal}
+                onClose={() => setShowImportModal(false)}
+                title="Import Historical Invoices & Opening Balances"
+                subtitle="Bulk import historical billing entries and payments against registered patients without altering live inventory"
+                templateRoute={typeof route === 'function' ? route('admin.invoices.import_template') : '/admin/invoices/import-template'}
+                importRoute={typeof route === 'function' ? route('admin.invoices.import') : '/admin/invoices/import'}
+                matchKeyLabel="Invoice Number"
+                importLabel="Import Invoices"
+                allowAppend={true}
+            />
         </AuthenticatedLayout>
     );
 }

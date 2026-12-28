@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreQueueTokenRequest;
 use App\Models\ClinicSetting;
 use App\Models\Doctor;
@@ -339,5 +340,30 @@ class QueueController extends Controller
     public function export(Request $request, CatalogImportExportService $service): StreamedResponse
     {
         return $service->exportQueueTokens($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateQueueTokens();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->hasRole('Super Admin') || $user->can('queue.manage')), 403);
+
+        $result = $service->importQueueTokens(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy'),
+            $user
+        );
+        $flash = $service->formatImportSummary('Queue Tokens', $result);
+
+        $response = redirect()->route('admin.queue.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }
