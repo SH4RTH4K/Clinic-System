@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\User;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
@@ -243,5 +245,10 @@ class UserController extends Controller
             ->orderBy('users.id')
             ->lockForUpdate()
             ->get(['users.id']);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportUsers($request);
     }
 }

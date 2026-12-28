@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\LinkExistingAppointmentPatientRequest;
 use App\Http\Requests\Admin\StoreAppointmentIntakeRequest;
 use App\Http\Requests\Admin\UpdateAppointmentRequest;
@@ -447,5 +448,30 @@ class AppointmentRequestController extends Controller
     public function export(Request $request, CatalogImportExportService $service): StreamedResponse
     {
         return $service->exportAppointments($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateAppointments();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->hasRole('Super Admin') || $user->can('appointments.create')), 403);
+
+        $result = $service->importAppointments(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy'),
+            $user
+        );
+        $flash = $service->formatImportSummary('Appointment Requests', $result);
+
+        $response = redirect()->route('admin.appointment_requests.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

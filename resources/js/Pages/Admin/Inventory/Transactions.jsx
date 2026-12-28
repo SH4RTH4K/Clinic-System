@@ -61,7 +61,7 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                     title="Pharmacy Stock Ledger & Movement History"
                     subtitle="Immutable chronological ledger of all medication purchases, prescription dispensations, inventory adjustments, returns, and write-offs."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <a
                                 href={safeRoute('admin.inventory.transactions.export', {
                                     type: selectedType !== 'all' ? selectedType : undefined,
@@ -69,14 +69,14 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                                 }, '/admin/inventory/transactions/export')}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>📥</span>
                                 <span>Export Ledger CSV</span>
                             </a>
                             <Link
                                 href={safeRoute('admin.inventory.index', undefined, '/admin/inventory')}
-                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg shadow-xs transition"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg shadow-xs transition inline-flex items-center justify-center"
                             >
                                 Back to Inventory
                             </Link>
@@ -102,9 +102,62 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                     ))}
                 </div>
 
-                {/* Ledger Table */}
+                {/* Ledger Table & Mobile Cards */}
                 <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs overflow-hidden">
-                    <div className="overflow-x-auto">
+                    {/* Mobile Touch Cards (<768px) */}
+                    <div className="block md:hidden divide-y divide-gray-200 dark:divide-gray-700">
+                        {safeData.length > 0 ? (
+                            safeData.map((tx) => {
+                                const batch = tx.batch;
+                                const qty = Number(tx.quantity);
+                                const isNegative = qty < 0;
+
+                                return (
+                                    <div key={`m-${tx.id}`} className="p-3.5 space-y-2 text-xs">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="font-bold text-gray-900 dark:text-white truncate">
+                                                    {batch?.item_name || 'Item'}
+                                                </div>
+                                                <div className="font-mono text-[11px] text-gray-500">
+                                                    Batch: {batch?.batch_number || 'N/A'}
+                                                </div>
+                                            </div>
+                                            <div className="text-right shrink-0">
+                                                {typeBadge(tx.transaction_type)}
+                                                <div className={`font-bold mt-1 ${isNegative ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                                    {qty > 0 ? `+${qty}` : qty} {batch?.unit || 'unit'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-gray-400">
+                                            <span>Bal: <strong className="text-gray-900 dark:text-white">{Number(tx.balance_after).toLocaleString()} {batch?.unit || 'unit'}</strong></span>
+                                            <span>
+                                                {tx.visit ? (
+                                                    <Link
+                                                        href={safeRoute('admin.visits.show', tx.visit.id, `/admin/visits/${tx.visit.id}`)}
+                                                        className="text-teal-600 hover:underline font-mono font-medium"
+                                                    >
+                                                        Visit #{tx.visit.id}
+                                                    </Link>
+                                                ) : (tx.reference_number || '—')}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between text-[11px] text-gray-500">
+                                            <span>{new Date(tx.created_at).toLocaleString()}</span>
+                                            <span>{tx.performed_by?.name || 'System'}</span>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        ) : (
+                            <div className="p-8 text-center text-xs text-gray-400">
+                                No stock transactions recorded yet.
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left text-xs">
                             <thead className="bg-gray-50 dark:bg-gray-850 text-gray-600 dark:text-gray-400 font-semibold border-b border-gray-200 dark:border-gray-700">
                                 <tr>

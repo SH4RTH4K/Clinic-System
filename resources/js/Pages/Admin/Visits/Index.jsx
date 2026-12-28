@@ -1,3 +1,4 @@
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import DataTable from '@/Components/DataTable';
 import PageHeader from '@/Components/PageHeader';
@@ -24,6 +25,7 @@ export default function Index({
     const canUpdate = can('visits.update') || can('visits.amend');
     const canDelete = can('visits.delete');
     const canExport = can('visits.export') || can('visits.view');
+    const canImport = can('visits.create') && can('clinical_records.view');
     const canViewOpdCard = can('patients.view');
     const canBilling = can('billing.create') || can('invoices.create');
 
@@ -42,6 +44,7 @@ export default function Index({
     const [deleteId, setDeleteId] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const [sharingWhatsAppId, setSharingWhatsAppId] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const onSearch = (e) => {
         if (e) e.preventDefault();
@@ -464,7 +467,7 @@ export default function Index({
                     title="Visits"
                     subtitle="Track clinical encounters, prescriptions and patient consultations"
                     actions={
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             {canExport && (
                                 <a
                                     href={route('admin.visits.export', {
@@ -475,7 +478,7 @@ export default function Index({
                                         from_date: data.from_date,
                                         to_date: data.to_date,
                                     })}
-                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 transition"
+                                    className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 transition"
                                     title="Export filtered consultation log to CSV"
                                 >
                                     <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -484,9 +487,20 @@ export default function Index({
                                     <span>Export CSV</span>
                                 </a>
                             )}
+                            {canImport && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs sm:text-sm font-semibold text-sky-800 shadow-xs hover:bg-sky-100 transition cursor-pointer"
+                                    title="Import historical consultations from CSV or JSON"
+                                >
+                                    <span>📤</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
                             {canCreate && (
                                 <Link href={route('admin.visits.create')} className="flex-1 sm:flex-initial">
-                                    <PrimaryButton className="w-full justify-center gap-1.5 text-xs sm:text-sm py-2">
+                                    <PrimaryButton className="w-full min-h-[38px] justify-center gap-1.5 text-xs sm:text-sm py-2">
                                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.5v15m7.5-7.5h-15" />
                                         </svg>
@@ -965,6 +979,18 @@ export default function Index({
                     isLoading={isDeleting}
                     onConfirm={confirmDelete}
                     onClose={() => setDeleteId(null)}
+                />
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Clinical Visits & Prescriptions"
+                    subtitle="Bulk import historical Homeopathy or General Practice visits matching registered patients (zero pharmacy stock side-effects)"
+                    templateRoute={route('admin.visits.import_template')}
+                    importRoute={route('admin.visits.import')}
+                    matchKeyLabel="Patient + Visit Date + Complaint"
+                    importLabel="Import Visits"
+                    allowAppend={true}
                 />
             </div>
         </AuthenticatedLayout>

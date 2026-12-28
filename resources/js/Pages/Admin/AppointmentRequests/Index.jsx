@@ -3,6 +3,7 @@ import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import usePermission from '@/Components/usePermission';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -33,6 +34,7 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
 
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [linkTarget, setLinkTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -316,23 +318,33 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                                 <span>📥</span>
                                 <span>Export CSV</span>
                             </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-bold border border-sky-200 shadow-2xs transition cursor-pointer"
+                                >
+                                    <span>📤</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
                             <Link
                                 href={route('admin.calendar.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
                             >
                                 <span>📅</span>
                                 <span>Visual Calendar</span>
                             </Link>
                             <Link
                                 href={route('admin.queue.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>🎟️</span>
                                 <span>Live Queue</span>
                             </Link>
                             <Link
                                 href={route('admin.patients.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>👥</span>
                                 <span>Patients</span>
@@ -340,7 +352,7 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                             {canCreate && (
                                 <Link
                                     href={route('admin.appointment_requests.create')}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 transition"
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 transition"
                                 >
                                     <span>➕</span>
                                     <span>Record Appointment</span>
@@ -708,6 +720,18 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                     isDestructive={false}
                     onConfirm={confirmLink}
                     onCancel={() => setLinkTarget(null)}
+                />
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Appointment Requests"
+                    subtitle="Bulk import phone, camp, or spreadsheet appointment inquiries into the triage desk"
+                    templateRoute={route('admin.appointment_requests.import_template')}
+                    importRoute={route('admin.appointment_requests.import')}
+                    matchKeyLabel="Phone + Preferred Date"
+                    importLabel="Import Appointments"
+                    allowAppend={true}
                 />
             </div>
         </AuthenticatedLayout>

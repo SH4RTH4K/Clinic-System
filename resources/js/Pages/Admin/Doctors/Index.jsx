@@ -3,6 +3,7 @@ import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import usePermission from '@/Components/usePermission';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -21,6 +22,7 @@ export default function Index({
     const canUpdate = isSuperAdmin || can('doctors.update');
     const canDelete = isSuperAdmin || can('doctors.delete');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const [search, setSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status || 'all');
@@ -290,12 +292,21 @@ export default function Index({
                                 </a>
                             )}
                             {canCreate ? (
-                                <Link
-                                    href={route('admin.doctors.create')}
-                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition"
-                                >
-                                    + Add Doctor
-                                </Link>
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowImportModal(true)}
+                                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 rounded-lg text-xs font-bold shadow-xs transition cursor-pointer"
+                                    >
+                                        <span>📤</span> Import
+                                    </button>
+                                    <Link
+                                        href={route('admin.doctors.create')}
+                                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition"
+                                    >
+                                        + Add Doctor
+                                    </Link>
+                                </>
                             ) : null}
                         </div>
                     }
@@ -577,6 +588,18 @@ export default function Index({
                     isDestructive={true}
                     onConfirm={confirmDelete}
                     onCancel={() => setDeleteTarget(null)}
+                />
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Doctors & Practitioners"
+                    subtitle="Upload practitioner profiles via CSV or JSON without altering staff user logins"
+                    templateRoute={route('admin.doctors.import_template')}
+                    importRoute={route('admin.doctors.import')}
+                    matchKeyLabel="Reg. No / Email / Name"
+                    importLabel="Import Doctors"
+                    allowAppend={false}
                 />
             </div>
         </AuthenticatedLayout>

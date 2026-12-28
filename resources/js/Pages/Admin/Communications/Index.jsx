@@ -144,7 +144,47 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                 {/* Notifications Table */}
                 <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
                     {notifications?.data?.length > 0 ? (
-                        <div className="overflow-x-auto">
+                        <>
+                            {/* Mobile Touch Cards (<768px) */}
+                            <div className="block md:hidden divide-y divide-neutral-200">
+                                {notifications.data.map((item) => (
+                                    <div key={`m-${item.id}`} className="p-4 space-y-2">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="font-mono font-bold text-sm text-neutral-900">
+                                                    {item.recipient_phone}
+                                                </div>
+                                                {item.patient && (
+                                                    <div className="text-xs text-neutral-600 font-medium truncate">
+                                                        {item.patient.name}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${item.channel === 'whatsapp' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
+                                                    {item.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'}
+                                                </span>
+                                                <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${item.status === 'sent' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                                                    {item.status === 'sent' ? '✓ Sent' : '✕ Failed'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-neutral-700 bg-neutral-50 rounded-lg p-2.5 border border-neutral-100 break-words">
+                                            {item.message_body}
+                                        </p>
+                                        <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                                            <span className="capitalize">{item.event_type?.replace(/_/g, ' ') || 'Notification'}</span>
+                                            <span>
+                                                {new Date(item.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}{' '}
+                                                {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {item.sender?.name || 'System'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Desktop Table (>=768px) */}
+                            <div className="hidden md:block overflow-x-auto">
                             <table className="min-w-full divide-y divide-neutral-200 text-sm">
                                 <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase font-semibold">
                                     <tr>
@@ -206,6 +246,7 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     ) : (
                         <div className="py-16 text-center text-neutral-400 space-y-2">
                             <p className="font-semibold text-neutral-600 text-base">No communication logs recorded yet</p>

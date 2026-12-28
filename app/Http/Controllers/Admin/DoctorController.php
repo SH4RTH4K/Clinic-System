@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreDoctorRequest;
 use App\Http\Requests\Admin\UpdateDoctorRequest;
 use App\Models\Doctor;
@@ -293,5 +294,29 @@ class DoctorController extends Controller
     public function export(Request $request, CatalogImportExportService $service): StreamedResponse
     {
         return $service->exportDoctors($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateDoctors();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->hasRole('Super Admin') || $user->can('doctors.create')), 403);
+
+        $result = $service->importDoctors(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Doctors', $result);
+
+        $response = redirect()->route('admin.doctors.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

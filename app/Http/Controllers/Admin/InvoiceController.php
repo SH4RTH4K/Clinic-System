@@ -14,6 +14,7 @@ use App\Models\MedicineBatch;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\Visit;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\CsvDataTransferService;
 use App\Services\BillingService;
 use Carbon\Carbon;
@@ -418,6 +419,14 @@ class InvoiceController extends Controller
                 'end_date' => $endDate,
             ],
         ]);
+    }
+
+    public function exportCashRegister(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        $startDate = (string) $request->input('start_date', Carbon::today()->toDateString());
+        $endDate = (string) $request->input('end_date', Carbon::today()->toDateString());
+
+        return $service->exportCashRegister($startDate, $endDate);
     }
 
     public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse

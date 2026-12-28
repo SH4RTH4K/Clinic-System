@@ -1,5 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
+import usePermission from '@/Components/usePermission';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import React, { useMemo, useState } from 'react';
 
@@ -14,10 +16,14 @@ const LEAVE_REASON_PRESETS = [
 ];
 
 export default function Schedules({ doctors = [], selectedDoctor = null, days = {}, kpis = {} }) {
-    const { flash } = usePage().props;
+    const { auth = {}, flash } = usePage().props;
+    const can = usePermission();
+    const isSuperAdmin = (auth.roles || []).includes('Super Admin');
+    const canManage = isSuperAdmin || can('calendar.manage');
 
     // Doctor Search state
     const [doctorSearch, setDoctorSearch] = useState('');
+    const [showImportModal, setShowImportModal] = useState(false);
 
     // Mobile sub-tab switcher: 'shifts' | 'leaves'
     const [mobileTab, setMobileTab] = useState('shifts');
@@ -161,31 +167,52 @@ export default function Schedules({ doctors = [], selectedDoctor = null, days = 
                     title="Visiting Schedules & Chamber Setup"
                     subtitle="Configure weekly consultation shifts, chamber rooms, and scheduled leaves for clinic physicians."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.doctor_schedules.export', {
+                                    doctor_id: selectedDoctor?.id || undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-2xs transition"
+                            >
+                                <span>📥</span>
+                                <span>Export CSV</span>
+                            </a>
+                            {canManage && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-bold border border-sky-200 shadow-2xs transition cursor-pointer"
+                                >
+                                    <span>📤</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
                             <Link
                                 href={route('admin.doctors.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>👨‍⚕️</span>
                                 <span>Doctor Profiles</span>
                             </Link>
                             <Link
                                 href={route('admin.calendar.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"
                             >
                                 <span>📅</span>
                                 <span>Visual Calendar</span>
                             </Link>
                             <Link
                                 href={route('admin.queue.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>🎟️</span>
                                 <span>Live Queue</span>
                             </Link>
                             <Link
                                 href={route('admin.appointment_requests.index')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white hover:bg-neutral-50 text-neutral-700 rounded-lg text-xs font-semibold border border-neutral-300 shadow-2xs transition"
                             >
                                 <span>📝</span>
                                 <span>Intake Requests</span>
@@ -758,6 +785,18 @@ export default function Schedules({ doctors = [], selectedDoctor = null, days = 
                         </div>
                     </div>
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Doctor Visiting Schedules"
+                    subtitle="Upload weekly chamber rosters per doctor using CSV or JSON"
+                    templateRoute={route('admin.doctor_schedules.import_template')}
+                    importRoute={route('admin.doctor_schedules.import')}
+                    matchKeyLabel="Doctor + Day of Week"
+                    importLabel="Import Schedules"
+                    allowAppend={false}
+                />
             </div>
         </AuthenticatedLayout>
     );

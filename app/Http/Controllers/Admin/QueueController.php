@@ -8,6 +8,7 @@ use App\Models\ClinicSetting;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\PatientQueueToken;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\QueueService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class QueueController extends Controller
 {
@@ -332,5 +334,10 @@ class QueueController extends Controller
         $state = $queueService->getWaitingRoomState($date, $doctorId ? (int) $doctorId : null);
 
         return response()->json($state);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportQueueTokens($request);
     }
 }

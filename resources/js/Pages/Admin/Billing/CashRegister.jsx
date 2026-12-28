@@ -65,17 +65,28 @@ export default function CashRegister({ report = {}, filters = {} }) {
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <a
+                            href={route('admin.billing.cash_register.export', {
+                                start_date: startDate,
+                                end_date: endDate,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 transition"
+                        >
+                            <span>📥</span> Export CSV
+                        </a>
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition"
+                            className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                         >
                             <span>🖨️</span> Print Closing Sheet
                         </button>
                         <Link
                             href={route('admin.invoices.index')}
-                            className="rounded-lg bg-gray-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-black transition"
+                            className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center rounded-lg bg-gray-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-black transition"
                         >
                             All Invoices →
                         </Link>
@@ -257,7 +268,46 @@ export default function CashRegister({ report = {}, filters = {} }) {
                         <span className="text-xs text-gray-500 font-medium">{recentPayments.length} transactions</span>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    {/* Mobile Touch Cards (<768px) */}
+                    <div className="block md:hidden divide-y divide-gray-100">
+                        {recentPayments.length > 0 ? (
+                            recentPayments.map((p) => (
+                                <div key={`m-${p.id}`} className="p-3.5 space-y-2 bg-white">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="font-mono font-bold text-xs text-gray-900 block">
+                                                {p.payment_number}
+                                            </span>
+                                            <span className="text-xs font-semibold text-gray-800 block truncate">
+                                                {p.invoice?.patient?.name || 'Walk-in'}
+                                            </span>
+                                        </div>
+                                        <span className="font-mono font-bold text-sm text-emerald-700 shrink-0">
+                                            ৳{Number(p.amount).toFixed(2)}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="capitalize font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                                {p.payment_method}
+                                            </span>
+                                            <Link href={route('admin.invoices.show', p.invoice_id)} className="font-mono text-emerald-700 underline">
+                                                {p.invoice?.invoice_number || `#${p.invoice_id}`}
+                                            </Link>
+                                            {p.transaction_reference && <span className="font-mono text-gray-500">Ref: {p.transaction_reference}</span>}
+                                        </div>
+                                        <span>{p.payment_date} · {p.received_by?.name || 'Staff'}</span>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <div className="py-8 text-center text-xs text-gray-400">
+                                No payment transactions recorded in this period.
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200 text-xs text-left">
                             <thead className="bg-white font-semibold text-gray-600 uppercase">
                                 <tr>

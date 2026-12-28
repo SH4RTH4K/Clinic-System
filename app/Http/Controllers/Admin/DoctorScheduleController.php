@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreDoctorLeaveRequest;
 use App\Http\Requests\Admin\StoreDoctorScheduleRequest;
 use App\Models\AppointmentRequest;
@@ -10,12 +11,14 @@ use App\Models\Doctor;
 use App\Models\DoctorLeave;
 use App\Models\DoctorSchedule;
 use App\Models\PatientQueueToken;
+use App\Services\Admin\CatalogImportExportService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DoctorScheduleController extends Controller
 {
@@ -157,5 +160,34 @@ class DoctorScheduleController extends Controller
         $leave->delete();
 
         return back()->with('success', 'Leave removed successfully.');
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportDoctorSchedules($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateDoctorSchedules();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->hasRole('Super Admin') || $user->can('calendar.manage')), 403);
+
+        $result = $service->importDoctorSchedules(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Doctor Schedules', $result);
+
+        $response = redirect()->route('admin.doctor_schedules.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

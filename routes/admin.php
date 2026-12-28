@@ -44,6 +44,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // User administration is restricted to the Super Admin role.
 Route::middleware(['auth', 'role:Super Admin'])
     ->group(function () {
+        Route::get('users/export', [UserController::class, 'export'])->name('users.export');
         Route::patch('users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle_status');
         Route::resource('users', UserController::class)->only([
             'create', 'store', 'index', 'show', 'edit', 'update', 'destroy',
@@ -224,6 +225,8 @@ Route::middleware(['auth', 'permission:clinical_records.view', 'permission:visit
 
 Route::middleware(['auth', 'permission:clinical_records.view', 'permission:visits.create'])
     ->group(function () {
+        Route::post('visits/import', [VisitController::class, 'import'])->name('visits.import');
+        Route::get('visits/import-template', [VisitController::class, 'downloadTemplate'])->name('visits.import_template');
         Route::get('visits/create', [VisitController::class, 'create'])
             ->name('visits.create')
             ->middleware('cache.headers:private;no_store');
@@ -304,13 +307,16 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.
     ->put('settings/prescription-config', [PrescriptionOptionController::class, 'update'])->name('settings.prescription_config');
 
 // Doctor profiles
+Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.create'])->group(function () {
+    Route::post('doctors/import', [DoctorController::class, 'import'])->name('doctors.import');
+    Route::get('doctors/import-template', [DoctorController::class, 'downloadTemplate'])->name('doctors.import_template');
+    Route::resource('doctors', DoctorController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.view'])->group(function () {
     Route::get('doctors/export', [DoctorController::class, 'export'])->name('doctors.export');
     Route::get('doctors/{doctor}/photo', [DoctorPhotoController::class, 'showAdmin'])->name('doctors.photo');
     Route::resource('doctors', DoctorController::class)->only(['index', 'show']);
 });
-Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.create'])
-    ->group(fn () => Route::resource('doctors', DoctorController::class)->only(['create', 'store']));
 Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.update'])
     ->group(function () {
         Route::patch('doctors/{doctor}/toggle-status', [DoctorController::class, 'toggleStatus'])->name('doctors.toggle-status');
@@ -423,6 +429,8 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|appointments.view'])-
     Route::get('/appointment-requests/export', [AdminApptController::class, 'export'])->name('appointment_requests.export');
 });
 Route::middleware(['auth', 'role_or_permission:Super Admin|appointments.create'])->group(function () {
+    Route::post('/appointment-requests/import', [AdminApptController::class, 'import'])->name('appointment_requests.import');
+    Route::get('/appointment-requests/import-template', [AdminApptController::class, 'downloadTemplate'])->name('appointment_requests.import_template');
     Route::get('/appointment-requests/create', [AdminApptController::class, 'create'])->name('appointment_requests.create');
     Route::post('/appointment-requests', [AdminApptController::class, 'store'])->name('appointment_requests.store');
 });
@@ -446,6 +454,7 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|billing.create'])->gr
     Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment'])->name('invoices.payments.store');
 });
 Route::middleware(['auth', 'role_or_permission:Super Admin|billing.view'])->group(function () {
+    Route::get('/billing/cash-register/export', [InvoiceController::class, 'exportCashRegister'])->name('billing.cash_register.export');
     Route::get('/billing/cash-register', [InvoiceController::class, 'cashRegister'])->name('billing.cash_register');
     Route::get('/invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
@@ -464,6 +473,7 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|billing.delete'])->gr
 // Waiting Room Queue Management
 Route::middleware(['auth', 'role_or_permission:Super Admin|queue.view'])->group(function () {
     Route::get('/queue', [QueueController::class, 'index'])->name('queue.index');
+    Route::get('/queue/export', [QueueController::class, 'export'])->name('queue.export');
     Route::get('/queue/display', [QueueController::class, 'display'])->name('queue.display');
     Route::get('/queue/workbench', [QueueController::class, 'workbench'])->name('queue.workbench');
     Route::get('/queue/live-state', [QueueController::class, 'liveData'])->name('queue.live_state');
@@ -485,10 +495,13 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|queue.manage'])->grou
 Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.view'])->group(function () {
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
     Route::get('/calendar/events', [CalendarController::class, 'events'])->name('calendar.events');
+    Route::get('/doctor-schedules/export', [DoctorScheduleController::class, 'export'])->name('doctor_schedules.export');
     Route::get('/doctor-schedules', [DoctorScheduleController::class, 'index'])->name('doctor_schedules.index');
 });
 
 Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.manage'])->group(function () {
+    Route::post('/doctor-schedules/import', [DoctorScheduleController::class, 'import'])->name('doctor_schedules.import');
+    Route::get('/doctor-schedules/import-template', [DoctorScheduleController::class, 'downloadTemplate'])->name('doctor_schedules.import_template');
     Route::put('/doctor-schedules/{doctor}', [DoctorScheduleController::class, 'update'])->name('doctor_schedules.update');
     Route::post('/doctor-schedules/{doctor}/leaves', [DoctorScheduleController::class, 'storeLeave'])->name('doctor_schedules.leaves.store');
     Route::delete('/doctor-schedules/leaves/{leave}', [DoctorScheduleController::class, 'destroyLeave'])->name('doctor_schedules.leaves.destroy');

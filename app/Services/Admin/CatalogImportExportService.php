@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Models\AdviceItem;
 use App\Models\AppointmentRequest;
 use App\Models\Doctor;
+use App\Models\DoctorSchedule;
 use App\Models\FoodRestriction;
 use App\Models\LabInvestigation;
 use App\Models\Manufacturer;
@@ -15,11 +16,14 @@ use App\Models\MedicineBatch;
 use App\Models\Patient;
 use App\Models\PatientNotification;
 use App\Models\PatientNumberingProfile;
+use App\Models\PatientQueueToken;
+use App\Models\Payment;
 use App\Models\Pharmaceutical;
 use App\Models\StockTransaction;
 use App\Models\Symptom;
 use App\Models\SymptomMedicineMap;
 use App\Models\User;
+use App\Models\Visit;
 use App\Services\InventoryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -1482,7 +1486,7 @@ class CatalogImportExportService
             $d->name_bn ?? '',
             $d->credentials ?? '',
             $d->specialty ?? '',
-            $d->registration_number ?? '',
+            $d->govt_reg_no ?? '',
             $d->phone ?? '',
             $d->email ?? '',
             $d->user ? ($d->user->username ?: $d->user->email) : 'Not Linked',
@@ -1496,5 +1500,859 @@ class CatalogImportExportService
             ['ID', 'Name', 'Name (BN)', 'Credentials', 'Specialty', 'Reg. Number', 'Phone', 'Email', 'Linked Account', 'Visits Count', 'Schedules Count', 'Status'],
             $rows
         );
+    }
+
+    // =========================================================================
+    // 10. Clinical Visits Migration Import (Template + Import)
+    // =========================================================================
+
+    public function templateVisits(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'visits-import-template.csv',
+            [
+                'Patient Code',
+                'Old Or Other ID',
+                'Patient Name',
+                'Patient Phone',
+                'Visit Date',
+                'Doctor Name',
+                'Chief Complaint',
+                'Provisional Diagnosis',
+                'Final Diagnosis',
+                'Clinical Notes',
+                'Diagnosis Notes',
+                'Prescribed Medications',
+                'Follow-up Date',
+                'Status',
+            ],
+            [
+                [
+                    'PAT-00100',
+                    'REG-2023-088',
+                    'Md. Karim Uddin',
+                    '01711223344',
+                    '2026-01-15',
+                    'Dr. A. Rahman',
+                    'Right-sided throbbing headache worse from light and noise',
+                    'Vascular Headache',
+                    'Classical Migraine',
+                    'Thermal: Hot; Thirst: Small sips; Aggravation: Sunlight',
+                    'Avoid spicy food and bright glare',
+                    'Belladonna 30C (5 drops Morning-Night x 7d)',
+                    '2026-02-01',
+                    'finalized',
+                ],
+                [
+                    '',
+                    'REG-2024-014',
+                    'Fatema Begum',
+                    '01819223344',
+                    '2026-01-18',
+                    '',
+                    'Fever with sore throat and cough for 3 days',
+                    'Acute Pharyngitis',
+                    '',
+                    'Temp: 101F; Pharynx congested',
+                    'Warm saline gargle TDS',
+                    'Napa 500mg (1+0+1 after meal x 5d)',
+                    '',
+                    'draft',
+                ],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importVisits(UploadedFile $file, string $strategy = 'skip', ?User $user = null): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'patient_code' => ['patientcode', 'patientidentifier', 'patientid', 'patid', 'code'],
+                'old_or_other_id' => ['oldorotherid', 'oldid', 'legacyid', 'otherid'],
+                'patient_name' => ['patientname', 'name', 'fullname'],
+                'patient_phone' => ['patientphone', 'phone', 'mobile', 'contact', 'mobileno'],
+                'visit_date' => ['visitdate', 'date', 'consultationdate'],
+                'doctor_name' => ['doctorname', 'doctor', 'physician', 'attendingdoctor'],
+                'chief_complaint' => ['chiefcomplaint', 'complaints', 'complaint', 'symptoms'],
+                'provisional_diagnosis' => ['provisionaldiagnosis', 'provisional'],
+                'final_diagnosis' => ['finaldiagnosis', 'diagnosis', 'primarydiagnosis'],
+                'bp_symptoms_notes' => ['clinicalnotes', 'bpsymptomsnotes', 'notes', 'examinationnotes'],
+                'diagnosis_notes' => ['diagnosisnotes', 'advice', 'remarks'],
+                'prescribed_medications' => ['prescribedmedications', 'prescriptions', 'prescription', 'medications', 'remedies'],
+                'follow_up_date' => ['followupdate', 'followup', 'nextvisit'],
+                'status' => ['status', 'visitstatus'],
+            ],
+            ['visit_date', 'chief_complaint'],
+            ['visits', 'data']
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $user, &$created, &$updated, &$skipped, &$errors): void {
+            $byCode = [];
+            $byOldId = [];
+            $byNamePhone = [];
+            $byPhone = [];
+
+            foreach (Patient::query()->get([
+                'id', 'name', 'phone', 'gender', 'age_years', 'age_months', 'age_days',
+                'patient_no', 'patient_series', 'patient_code', 'old_or_other_id',
+            ]) as $p) {
+                if (filled($p->patient_code)) {
+                    $byCode[$this->csvTransfer->compositeKey((string) $p->patient_code)] = $p;
+                }
+                if ($p->patient_no && $p->patient_series) {
+                    $byCode[$this->csvTransfer->compositeKey("{$p->patient_no}{$p->patient_series}")] = $p;
+                    $byCode[$this->csvTransfer->compositeKey("{$p->patient_series}-{$p->patient_no}")] = $p;
+                }
+                if (filled($p->old_or_other_id)) {
+                    $byOldId[$this->csvTransfer->compositeKey((string) $p->old_or_other_id)] = $p;
+                }
+                if (filled($p->phone)) {
+                    $phoneKey = $this->csvTransfer->compositeKey((string) $p->phone);
+                    $byPhone[$phoneKey][] = $p;
+                    $byNamePhone[$this->csvTransfer->compositeKey($p->name, (string) $p->phone)] = $p;
+                }
+            }
+
+            $doctorsByName = [];
+            foreach (Doctor::query()->get(['id', 'name', 'credentials', 'user_id']) as $d) {
+                $doctorsByName[$this->csvTransfer->compositeKey($d->name)] = $d;
+            }
+            $actorDoctor = $user ? Doctor::query()->where('user_id', $user->id)->first(['id', 'name', 'credentials']) : null;
+
+            $existingByKey = [];
+            foreach (Visit::query()->get(['id', 'patient_id', 'visit_date', 'chief_complaint', 'status']) as $v) {
+                $dateKey = $v->visit_date ? $v->visit_date->format('Y-m-d') : '';
+                $k = $this->csvTransfer->compositeKey((string) $v->patient_id, $dateKey, mb_substr((string) $v->chief_complaint, 0, 180));
+                $existingByKey[$k] = $v;
+            }
+
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $complaint = trim((string) ($row['chief_complaint'] ?? ''));
+                $visitDateRaw = $this->csvTransfer->nullableTrimmed($row['visit_date'] ?? null);
+
+                if ($complaint === '' || $visitDateRaw === null) {
+                    $errors[] = "Row {$line}: Visit Date and Chief Complaint are required.";
+
+                    continue;
+                }
+
+                try {
+                    $visitDate = Carbon::parse($visitDateRaw)->toDateString();
+                } catch (\Throwable) {
+                    $errors[] = "Row {$line}: Invalid Visit Date '{$visitDateRaw}'.";
+
+                    continue;
+                }
+
+                $codeRaw = $this->csvTransfer->nullableTrimmed($row['patient_code'] ?? null);
+                $oldIdRaw = $this->csvTransfer->nullableTrimmed($row['old_or_other_id'] ?? null);
+                $nameRaw = $this->csvTransfer->nullableTrimmed($row['patient_name'] ?? null);
+                $phoneRaw = $this->csvTransfer->nullableTrimmed($row['patient_phone'] ?? null);
+
+                $patient = null;
+                if ($codeRaw !== null) {
+                    $patient = $byCode[$this->csvTransfer->compositeKey($codeRaw)] ?? null;
+                }
+                if ($patient === null && $oldIdRaw !== null) {
+                    $patient = $byOldId[$this->csvTransfer->compositeKey($oldIdRaw)] ?? null;
+                }
+                if ($patient === null && $nameRaw !== null && $phoneRaw !== null) {
+                    $patient = $byNamePhone[$this->csvTransfer->compositeKey($nameRaw, $phoneRaw)] ?? null;
+                }
+                if ($patient === null && $phoneRaw !== null) {
+                    $matches = $byPhone[$this->csvTransfer->compositeKey($phoneRaw)] ?? [];
+                    if (count($matches) === 1) {
+                        $patient = $matches[0];
+                    } elseif (count($matches) > 1) {
+                        $errors[] = "Row {$line}: Multiple patients share phone '{$phoneRaw}'; specify Patient Code or Patient Name.";
+
+                        continue;
+                    }
+                }
+
+                if ($patient === null) {
+                    $errors[] = "Row {$line}: Matching patient not found (import or register patient first).";
+
+                    continue;
+                }
+
+                $doctorNameRaw = $this->csvTransfer->nullableTrimmed($row['doctor_name'] ?? null);
+                $doctor = $actorDoctor;
+                if ($doctorNameRaw !== null) {
+                    $doctor = $doctorsByName[$this->csvTransfer->compositeKey($doctorNameRaw)] ?? null;
+                    if ($doctor === null) {
+                        $errors[] = "Row {$line}: Doctor '{$doctorNameRaw}' not found.";
+
+                        continue;
+                    }
+                }
+
+                $followUpDate = null;
+                $followUpRaw = $this->csvTransfer->nullableTrimmed($row['follow_up_date'] ?? null);
+                if ($followUpRaw !== null) {
+                    try {
+                        $followUpDate = Carbon::parse($followUpRaw)->toDateString();
+                    } catch (\Throwable) {
+                        $followUpDate = null;
+                    }
+                }
+
+                $rawStatus = strtolower(trim((string) ($row['status'] ?? 'draft')));
+                $status = in_array($rawStatus, ['finalized', 'final', 'completed', 'complete'], true)
+                    ? 'finalized'
+                    : 'draft';
+
+                $diagnosisNotes = $this->csvTransfer->nullableTrimmed($row['diagnosis_notes'] ?? null);
+                $prescribedMeds = $this->csvTransfer->nullableTrimmed($row['prescribed_medications'] ?? null);
+                if ($prescribedMeds !== null) {
+                    $rxPrefix = '[Imported Rx]: '.$prescribedMeds;
+                    $diagnosisNotes = $diagnosisNotes !== null
+                        ? (str_contains($diagnosisNotes, $prescribedMeds) ? $diagnosisNotes : $diagnosisNotes."\n".$rxPrefix)
+                        : $rxPrefix;
+                }
+
+                $patientSnapshot = [
+                    'patient_id' => $patient->id,
+                    'patient_identifier' => $patient->patient_identifier,
+                    'old_or_other_id' => $patient->old_or_other_id,
+                    'name' => $patient->name,
+                    'gender' => $patient->gender,
+                    'phone' => $patient->phone,
+                ];
+
+                $attributes = [
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor?->id,
+                    'visit_date' => $visitDate,
+                    'age_at_visit' => $patient->age_years,
+                    'age_months' => $patient->age_months,
+                    'age_days' => $patient->age_days,
+                    'chief_complaint' => $complaint,
+                    'provisional_diagnosis' => $this->csvTransfer->nullableTrimmed($row['provisional_diagnosis'] ?? null),
+                    'final_diagnosis' => $this->csvTransfer->nullableTrimmed($row['final_diagnosis'] ?? null),
+                    'bp_symptoms_notes' => $this->csvTransfer->nullableTrimmed($row['bp_symptoms_notes'] ?? null),
+                    'diagnosis_notes' => $diagnosisNotes,
+                    'follow_up_date' => $followUpDate,
+                    'status' => $status,
+                    'prescription_status' => $status === 'finalized' ? 'finalized' : 'draft',
+                    'finalized_by' => $status === 'finalized' ? $user?->id : null,
+                    'finalized_at' => $status === 'finalized' ? now() : null,
+                    'patient_snapshot' => $patientSnapshot,
+                    'prescriber_snapshot' => $doctor ? [
+                        'doctor_id' => $doctor->id,
+                        'name' => $doctor->name,
+                        'credentials' => $doctor->credentials,
+                    ] : null,
+                ];
+
+                $dupKey = $this->csvTransfer->compositeKey((string) $patient->id, $visitDate, mb_substr($complaint, 0, 180));
+                $existing = $existingByKey[$dupKey] ?? null;
+
+                if ($existing !== null) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        if ($existing->status === 'finalized') {
+                            $errors[] = "Row {$line}: Existing finalized visit on {$visitDate} is locked and skipped.";
+                            $skipped++;
+
+                            continue;
+                        }
+                        $existing->update($attributes);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $createdVisit = Visit::create(array_merge($attributes, [
+                    'created_by' => $user?->id,
+                ]));
+                $existingByKey[$dupKey] = $createdVisit;
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 11. Doctors Import, Appointments Import, Doctor Schedules Transfer
+    // =========================================================================
+
+    public function templateDoctors(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'doctors-import-template.csv',
+            ['Name', 'Name (BN)', 'Credentials', 'Credentials (BN)', 'Specialty', 'Specialty (BN)', 'Govt Reg No', 'Phone', 'Appointment Phone', 'Email', 'Sort Order', 'Active'],
+            [
+                ['Dr. A. Rahman', 'ডাঃ এ. রহমান', 'BHMS (DU), DHMS', 'বিএইচএমএস (ঢাবি)', 'Classical Homeopathy', 'ক্লাসিক্যাল হোমিওপ্যাথি', 'H-1042', '01711000111', '01711000112', 'rahman@clinic.local', '1', '1'],
+                ['Dr. Nusrat Jahan', 'ডাঃ নুসরাত জাহান', 'MBBS, FCPS (Med)', 'এমবিবিএস', 'General Medicine', 'মেডিসিন বিশেষজ্ঞ', 'A-44890', '01811000222', '', 'nusrat@clinic.local', '2', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importDoctors(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'name' => ['name', 'doctorname', 'fullname'],
+                'name_bn' => ['namebn', 'banglaname'],
+                'credentials' => ['credentials', 'qualifications', 'degree'],
+                'credentials_bn' => ['credentialsbn', 'qualificationsbn'],
+                'specialty' => ['specialty', 'department'],
+                'specialty_bn' => ['specialtybn'],
+                'govt_reg_no' => ['govtregno', 'regnumber', 'regno', 'registrationnumber', 'bmdc'],
+                'phone' => ['phone', 'mobile', 'contact'],
+                'appointment_phone' => ['appointmentphone', 'bookingphone'],
+                'email' => ['email', 'emailaddress'],
+                'sort_order' => ['sortorder', 'order', 'sort'],
+                'is_active' => ['active', 'isactive', 'status'],
+            ],
+            ['name'],
+            ['doctors', 'data']
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, &$created, &$updated, &$skipped, &$errors): void {
+            $byReg = [];
+            $byEmail = [];
+            $byName = [];
+
+            foreach (Doctor::query()->get(['id', 'name', 'govt_reg_no', 'email']) as $d) {
+                if (filled($d->govt_reg_no)) {
+                    $byReg[$this->csvTransfer->compositeKey((string) $d->govt_reg_no)] = $d;
+                }
+                if (filled($d->email)) {
+                    $byEmail[$this->csvTransfer->compositeKey((string) $d->email)] = $d;
+                }
+                $byName[$this->csvTransfer->compositeKey($d->name)] = $d;
+            }
+
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $name = trim((string) ($row['name'] ?? ''));
+                if ($name === '') {
+                    $errors[] = "Row {$line}: Doctor Name is required.";
+
+                    continue;
+                }
+
+                $regNo = $this->csvTransfer->nullableTrimmed($row['govt_reg_no'] ?? null);
+                $email = $this->csvTransfer->nullableTrimmed($row['email'] ?? null);
+                if ($email !== null && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $errors[] = "Row {$line}: Invalid email '{$email}'.";
+
+                    continue;
+                }
+
+                $match = null;
+                if ($regNo !== null && isset($byReg[$this->csvTransfer->compositeKey($regNo)])) {
+                    $match = $byReg[$this->csvTransfer->compositeKey($regNo)];
+                } elseif ($email !== null && isset($byEmail[$this->csvTransfer->compositeKey($email)])) {
+                    $match = $byEmail[$this->csvTransfer->compositeKey($email)];
+                } elseif (isset($byName[$this->csvTransfer->compositeKey($name)])) {
+                    $match = $byName[$this->csvTransfer->compositeKey($name)];
+                }
+
+                $attributes = [
+                    'name' => mb_substr($name, 0, 255),
+                    'name_bn' => $this->csvTransfer->nullableTrimmed($row['name_bn'] ?? null),
+                    'credentials' => $this->csvTransfer->nullableTrimmed($row['credentials'] ?? null),
+                    'credentials_bn' => $this->csvTransfer->nullableTrimmed($row['credentials_bn'] ?? null),
+                    'specialty' => $this->csvTransfer->nullableTrimmed($row['specialty'] ?? null),
+                    'specialty_bn' => $this->csvTransfer->nullableTrimmed($row['specialty_bn'] ?? null),
+                    'govt_reg_no' => $regNo,
+                    'phone' => $this->csvTransfer->nullableTrimmed($row['phone'] ?? null),
+                    'appointment_phone' => $this->csvTransfer->nullableTrimmed($row['appointment_phone'] ?? null),
+                    'email' => $email,
+                    'sort_order' => isset($row['sort_order']) && is_numeric($row['sort_order']) ? max(0, (int) $row['sort_order']) : 0,
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? null, true),
+                ];
+
+                if ($match !== null) {
+                    if ($strategy === 'update') {
+                        $match->update($attributes);
+                        $updated++;
+
+                        continue;
+                    }
+                    $skipped++;
+
+                    continue;
+                }
+
+                $doctor = Doctor::create($attributes);
+                if ($regNo !== null) {
+                    $byReg[$this->csvTransfer->compositeKey($regNo)] = $doctor;
+                }
+                if ($email !== null) {
+                    $byEmail[$this->csvTransfer->compositeKey($email)] = $doctor;
+                }
+                $byName[$this->csvTransfer->compositeKey($name)] = $doctor;
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    public function templateAppointments(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'appointment-requests-import-template.csv',
+            ['Patient Name', 'Phone', 'Preferred Date', 'Preferred Time', 'Scheduled Date', 'Scheduled Time', 'Status', 'Source', 'Concern / Notes'],
+            [
+                ['Hasan Mahmud', '01712000999', '2026-12-30', '10:30', '2026-12-30', '10:30', 'scheduled', 'phone', 'Follow-up skin rash consultation'],
+                ['Salma Akter', '01911223399', '2026-12-31', '17:00', '', '', 'pending', 'camp', 'General health check'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importAppointments(UploadedFile $file, string $strategy = 'skip', ?User $user = null): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'name' => ['patientname', 'name', 'fullname'],
+                'phone' => ['phone', 'mobile', 'contact', 'mobileno'],
+                'preferred_date' => ['preferreddate', 'date', 'requesteddate'],
+                'preferred_time' => ['preferredtime', 'time', 'requestedtime'],
+                'scheduled_date' => ['scheduleddate', 'confirmeddate'],
+                'scheduled_time' => ['scheduledtime', 'confirmedtime'],
+                'status' => ['status'],
+                'source' => ['source', 'channel'],
+                'message' => ['concernnotes', 'message', 'notes', 'concern'],
+            ],
+            ['name', 'phone'],
+            ['appointments', 'appointment_requests', 'data']
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        $allowedStatuses = ['pending', 'confirmed', 'scheduled', 'completed', 'cancelled'];
+
+        DB::transaction(function () use ($rows, $strategy, $user, $allowedStatuses, &$created, &$updated, &$skipped, &$errors): void {
+            $existingByKey = [];
+            foreach (AppointmentRequest::query()->get(['id', 'name', 'phone', 'preferred_date']) as $req) {
+                $dateKey = $req->preferred_date ? $req->preferred_date->format('Y-m-d') : '';
+                $existingByKey[$this->csvTransfer->compositeKey($req->phone, $dateKey)] = $req;
+            }
+
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $name = trim((string) ($row['name'] ?? ''));
+                $phone = trim((string) ($row['phone'] ?? ''));
+                if ($name === '' || $phone === '') {
+                    $errors[] = "Row {$line}: Patient Name and Phone are required.";
+
+                    continue;
+                }
+
+                $preferredDate = $this->parseDateOrNull($this->csvTransfer->nullableTrimmed($row['preferred_date'] ?? null));
+                $scheduledDate = $this->parseDateOrNull($this->csvTransfer->nullableTrimmed($row['scheduled_date'] ?? null));
+
+                $rawStatus = strtolower(trim((string) ($row['status'] ?? 'pending')));
+                $status = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : 'pending';
+
+                $attributes = [
+                    'name' => mb_substr($name, 0, 255),
+                    'phone' => mb_substr($phone, 0, 50),
+                    'preferred_date' => $preferredDate,
+                    'preferred_time' => $this->normalizeTimeOrNull($row['preferred_time'] ?? null),
+                    'scheduled_date' => $scheduledDate,
+                    'scheduled_time' => $this->normalizeTimeOrNull($row['scheduled_time'] ?? null),
+                    'status' => $status,
+                    'source' => mb_substr((string) ($this->csvTransfer->nullableTrimmed($row['source'] ?? null) ?? 'import'), 0, 50),
+                    'message' => $this->csvTransfer->nullableTrimmed($row['message'] ?? null),
+                    'handled_by' => $status !== 'pending' ? $user?->id : null,
+                ];
+
+                $key = $this->csvTransfer->compositeKey($phone, $preferredDate ?? '');
+                $existing = $existingByKey[$key] ?? null;
+
+                if ($existing !== null) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $existing->update($attributes);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $createdReq = AppointmentRequest::create(array_merge($attributes, [
+                    'created_by' => $user?->id,
+                ]));
+                $existingByKey[$key] = $createdReq;
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    public function exportDoctorSchedules(Request $request): StreamedResponse
+    {
+        $query = DoctorSchedule::query()
+            ->with(['doctor:id,name,email'])
+            ->orderBy('doctor_id')
+            ->orderBy('day_of_week');
+
+        if ($doctorId = $request->query('doctor_id')) {
+            $query->where('doctor_id', $doctorId);
+        }
+
+        $rows = $query->get()->map(fn (DoctorSchedule $s): array => [
+            $s->doctor?->name ?? '',
+            $s->doctor?->email ?? '',
+            $s->day_name,
+            $s->day_of_week,
+            substr((string) $s->start_time, 0, 5),
+            substr((string) $s->end_time, 0, 5),
+            $s->chamber_no ?? 'Chamber 1',
+            $s->slot_duration_minutes ?? 15,
+            $s->max_patients ?? '',
+            $s->is_active ? 'Active' : 'Inactive',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'doctor-schedules-'.now()->format('Y-m-d').'.csv',
+            ['Doctor Name', 'Doctor Email', 'Day Name', 'Day Index (0-6)', 'Start Time', 'End Time', 'Chamber No', 'Slot Minutes', 'Max Patients', 'Status'],
+            $rows
+        );
+    }
+
+    public function templateDoctorSchedules(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'doctor-schedules-import-template.csv',
+            ['Doctor Name', 'Doctor Email', 'Day Of Week', 'Start Time', 'End Time', 'Chamber No', 'Slot Minutes', 'Max Patients', 'Active'],
+            [
+                ['Dr. A. Rahman', '', 'Saturday', '09:00', '13:00', 'Chamber 1', '15', '20', '1'],
+                ['Dr. A. Rahman', '', 'Sunday', '16:00', '20:30', 'Chamber 1', '15', '25', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importDoctorSchedules(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'doctor_name' => ['doctorname', 'doctor'],
+                'doctor_email' => ['doctoremail', 'email'],
+                'day_of_week' => ['dayofweek', 'day', 'dayname', 'dayindex06'],
+                'start_time' => ['starttime', 'start', 'from'],
+                'end_time' => ['endtime', 'end', 'to'],
+                'chamber_no' => ['chamberno', 'chamber', 'room'],
+                'slot_duration_minutes' => ['slotminutes', 'slotdurationminutes', 'slotduration'],
+                'max_patients' => ['maxpatients', 'capacity', 'limit'],
+                'is_active' => ['active', 'isactive', 'status'],
+            ],
+            ['day_of_week', 'start_time', 'end_time'],
+            ['schedules', 'doctor_schedules', 'data']
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        $dayMap = [
+            '0' => 0, 'sun' => 0, 'sunday' => 0,
+            '1' => 1, 'mon' => 1, 'monday' => 1,
+            '2' => 2, 'tue' => 2, 'tuesday' => 2,
+            '3' => 3, 'wed' => 3, 'wednesday' => 3,
+            '4' => 4, 'thu' => 4, 'thursday' => 4,
+            '5' => 5, 'fri' => 5, 'friday' => 5,
+            '6' => 6, 'sat' => 6, 'saturday' => 6,
+        ];
+
+        DB::transaction(function () use ($rows, $strategy, $dayMap, &$created, &$updated, &$skipped, &$errors): void {
+            $byEmail = [];
+            $byName = [];
+            foreach (Doctor::query()->get(['id', 'name', 'email']) as $d) {
+                if (filled($d->email)) {
+                    $byEmail[$this->csvTransfer->compositeKey((string) $d->email)] = $d;
+                }
+                $byName[$this->csvTransfer->compositeKey($d->name)] = $d;
+            }
+
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $docEmail = $this->csvTransfer->nullableTrimmed($row['doctor_email'] ?? null);
+                $docName = $this->csvTransfer->nullableTrimmed($row['doctor_name'] ?? null);
+
+                $doctor = null;
+                if ($docEmail !== null && isset($byEmail[$this->csvTransfer->compositeKey($docEmail)])) {
+                    $doctor = $byEmail[$this->csvTransfer->compositeKey($docEmail)];
+                } elseif ($docName !== null && isset($byName[$this->csvTransfer->compositeKey($docName)])) {
+                    $doctor = $byName[$this->csvTransfer->compositeKey($docName)];
+                }
+
+                if ($doctor === null) {
+                    $errors[] = "Row {$line}: Matching Doctor not found.";
+
+                    continue;
+                }
+
+                $rawDay = strtolower(trim((string) ($row['day_of_week'] ?? '')));
+                $dayOfWeek = $dayMap[$rawDay] ?? null;
+                if ($dayOfWeek === null) {
+                    $errors[] = "Row {$line}: Invalid Day Of Week '{$rawDay}'.";
+
+                    continue;
+                }
+
+                $startTime = $this->normalizeTimeOrNull($row['start_time'] ?? null);
+                $endTime = $this->normalizeTimeOrNull($row['end_time'] ?? null);
+                if ($startTime === null || $endTime === null || $startTime >= $endTime) {
+                    $errors[] = "Row {$line}: Start Time and End Time must be valid (HH:MM) with Start < End.";
+
+                    continue;
+                }
+
+                $attributes = [
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                    'chamber_no' => $this->csvTransfer->nullableTrimmed($row['chamber_no'] ?? null) ?? 'Chamber 1',
+                    'slot_duration_minutes' => isset($row['slot_duration_minutes']) && is_numeric($row['slot_duration_minutes'])
+                        ? max(5, min(120, (int) $row['slot_duration_minutes']))
+                        : 15,
+                    'max_patients' => isset($row['max_patients']) && is_numeric($row['max_patients'])
+                        ? max(1, min(500, (int) $row['max_patients']))
+                        : null,
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? null, true),
+                ];
+
+                $existing = DoctorSchedule::query()
+                    ->where('doctor_id', $doctor->id)
+                    ->where('day_of_week', $dayOfWeek)
+                    ->first();
+
+                if ($existing !== null) {
+                    if ($strategy === 'update') {
+                        $existing->update($attributes);
+                        $updated++;
+
+                        continue;
+                    }
+                    $skipped++;
+
+                    continue;
+                }
+
+                DoctorSchedule::create(array_merge($attributes, [
+                    'doctor_id' => $doctor->id,
+                    'day_of_week' => $dayOfWeek,
+                ]));
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 12. Sanitized Operational & Financial Exports (Queue, Cash Register, Users)
+    // =========================================================================
+
+    public function exportQueueTokens(Request $request): StreamedResponse
+    {
+        $date = $request->input('date', Carbon::today()->toDateString());
+        $doctorId = $request->input('doctor_id');
+        $status = $request->input('status');
+        $search = trim((string) ($request->input('search') ?: $request->input('q')));
+
+        $query = PatientQueueToken::query()
+            ->with(['patient:id,patient_no,patient_series,patient_code', 'doctor:id,name'])
+            ->whereDate('token_date', $date);
+
+        if ($doctorId) {
+            $query->where('doctor_id', $doctorId);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+        if ($search !== '') {
+            $numericSearch = ltrim((string) preg_replace('/[^0-9]/', '', $search), '0');
+            $query->where(function ($q) use ($search, $numericSearch): void {
+                $q->where('token_code', 'like', "%{$search}%")
+                    ->orWhere('patient_name', 'like', "%{$search}%")
+                    ->orWhere('patient_phone', 'like', "%{$search}%")
+                    ->orWhere('service_room', 'like', "%{$search}%")
+                    ->orWhereHas('doctor', fn ($dq) => $dq->where('name', 'like', "%{$search}%"));
+
+                if ($numericSearch !== '' && is_numeric($numericSearch)) {
+                    $q->orWhere('token_number', (int) $numericSearch);
+                }
+            });
+        }
+
+        $rows = $query->orderBy('token_number')->get()->map(fn (PatientQueueToken $t): array => [
+            $t->token_code,
+            $t->token_date?->format('Y-m-d') ?? $date,
+            $t->patient?->patient_identifier ?? $t->patient?->patient_code ?? 'Walk-in',
+            $t->patient_name,
+            $t->patient_phone ?? '',
+            $t->doctor?->name ?? 'Unassigned',
+            $t->service_room ?? '',
+            ucfirst((string) $t->priority),
+            ucwords(str_replace('_', ' ', (string) $t->status)),
+            $t->called_at?->format('H:i') ?? '',
+            $t->started_at?->format('H:i') ?? '',
+            $t->completed_at?->format('H:i') ?? '',
+            $t->notes ?? '',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            "queue-tokens-{$date}.csv",
+            ['Token Code', 'Date', 'Patient ID', 'Patient Name', 'Phone', 'Doctor', 'Chamber', 'Priority', 'Status', 'Called At', 'Started At', 'Completed At', 'Notes'],
+            $rows
+        );
+    }
+
+    public function exportCashRegister(string $startDate, string $endDate): StreamedResponse
+    {
+        $rows = Payment::query()
+            ->with(['invoice.patient:id,name,patient_code', 'receivedBy:id,name'])
+            ->whereDate('payment_date', '>=', $startDate)
+            ->whereDate('payment_date', '<=', $endDate)
+            ->latest('id')
+            ->get()
+            ->map(fn (Payment $p): array => [
+                $p->payment_number,
+                $p->payment_date?->format('Y-m-d') ?? (string) $p->payment_date,
+                $p->invoice?->invoice_number ?? "#{$p->invoice_id}",
+                $p->invoice?->patient?->name ?? 'Walk-in',
+                strtoupper((string) ($p->payment_method ?: 'cash')),
+                $p->transaction_reference ?? '',
+                number_format((float) $p->amount, 2, '.', ''),
+                $p->receivedBy?->name ?? 'Staff',
+            ]);
+
+        return $this->csvTransfer->streamCsv(
+            "cash-register-{$startDate}-to-{$endDate}.csv",
+            ['Receipt #', 'Payment Date', 'Invoice #', 'Patient Name', 'Payment Method', 'Transaction Ref', 'Amount (BDT)', 'Cashier'],
+            $rows
+        );
+    }
+
+    public function exportUsers(Request $request): StreamedResponse
+    {
+        $search = $request->string('search')->trim()->value();
+        $role = $request->string('role')->trim()->value();
+        $status = $request->string('status', 'all')->trim()->value();
+
+        $rows = User::query()
+            ->with('roles:id,name')
+            ->search($search)
+            ->roleFilter($role)
+            ->status($status)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (User $u): array => [
+                $u->id,
+                $u->name,
+                $u->username ?? '',
+                $u->email,
+                $u->phone ?? '',
+                $u->roles->pluck('name')->join(', '),
+                $u->is_active ? 'Active' : 'Inactive',
+                $u->must_change_password ? 'Yes' : 'No',
+                $u->created_at?->format('Y-m-d') ?? '',
+            ]);
+
+        return $this->csvTransfer->streamCsv(
+            'staff-users-audit-'.now()->format('Y-m-d').'.csv',
+            ['ID', 'Name', 'Username', 'Email', 'Phone', 'Roles', 'Status', 'Password Reset Pending', 'Created At'],
+            $rows
+        );
+    }
+
+    private function parseDateOrNull(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($raw)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function normalizeTimeOrNull(mixed $raw): ?string
+    {
+        $value = $this->csvTransfer->nullableTrimmed($raw);
+        if ($value === null) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->format('H:i');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

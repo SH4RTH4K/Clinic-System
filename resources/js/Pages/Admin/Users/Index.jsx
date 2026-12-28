@@ -231,29 +231,43 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                     title="Staff &amp; User Accounts (স্টাফ ও ইউজার অ্যাকাউন্ট)"
                     subtitle="Manage clinic staff access, system login credentials, assigned roles, and account security"
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            {isSuperAdmin && (
+                                <a
+                                    href={route('admin.users.export', {
+                                        search: search.trim() || undefined,
+                                        role: selectedRole && selectedRole !== 'all' ? selectedRole : undefined,
+                                        status: selectedStatus && selectedStatus !== 'all' ? selectedStatus : undefined,
+                                    })}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
+                                >
+                                    <span>📥</span> Export CSV
+                                </a>
+                            )}
                             <Link
                                 href={route('admin.roles.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>🛡️</span> Roles &amp; Permissions
                             </Link>
                             <Link
                                 href={route('admin.activity_logs.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>📜</span> Security Logs
                             </Link>
                             <Link
                                 href={route('admin.system_health.index')}
-                                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
                             >
                                 <span>🏥</span> System Health
                             </Link>
                             {canCreate && (
                                 <Link
                                     href={route('admin.users.create')}
-                                    className="px-3.5 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-xs font-bold shadow-2xs transition inline-flex items-center gap-1.5"
+                                    className="flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-xs font-bold shadow-2xs transition inline-flex items-center justify-center gap-1.5"
                                 >
                                     <span>➕</span> Create User
                                 </Link>

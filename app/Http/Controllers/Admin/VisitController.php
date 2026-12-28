@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CancelPrescriptionRequest;
 use App\Http\Requests\Admin\FinalizeVisitRequest;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreVisitRequest;
 use App\Http\Requests\Admin\SymptomMedicineSuggestionRequest;
 use App\Http\Requests\Admin\UpdateVisitRequest;
@@ -24,16 +25,19 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitAmendment;
 use App\Models\VisitDraft;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\ClinicalAccessAuditService;
 use App\Services\Admin\CsvDataTransferService;
 use App\Services\Admin\VisitAuthorizationService;
 use App\Services\CommunicationService;
 use App\Services\InventoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VisitController extends Controller
 {
@@ -1256,5 +1260,30 @@ class VisitController extends Controller
             && is_array($authorizer)
             && filled($authorizer['authorized_by_user_id'] ?? null)
             && filled($authorizer['authorized_at'] ?? null);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateVisits();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && $user->can('clinical_records.view') && $user->can('visits.create'), 403);
+
+        $result = $service->importVisits(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy'),
+            $user
+        );
+        $flash = $service->formatImportSummary('Visits', $result);
+
+        $response = redirect()->route('admin.visits.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }
