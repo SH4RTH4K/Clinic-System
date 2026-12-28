@@ -1081,6 +1081,17 @@
 - [x] **Task 69.3**: Verification & Workflow Sync
   - Synchronized `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, and `06_Plan.md`, verified clean Vite production bundle (`npm run build`), and passed consultation PHPUnit feature suites.
 
+### Phase 70: Platform-Wide Catalog Import/Export Suite, CSV Security & Multi-Screen Parity (`[x] COMPLETED`)
+- [x] **Task 70.1**: Shared CSV Engine & Security Hardening (`CsvDataTransferService.php`, `ImportCatalogFileRequest.php`, `MedicineImportExportService.php`, `InventoryService.php`, existing exporters)
+  - Built `CsvDataTransferService` with `\xEF\xBB\xBF` UTF-8 BOM output for Bengali Excel rendering, formula-injection escaping (`sanitizeCell()`), CSV delimiter auto-detection, JSON wrapper unwrapping, and header alias normalization.
+  - Hardened `Patients`, `Visits`, `ActivityLogs`, `Reports`, `Invoices`, `Inventory`, `Pharmaceuticals`, and `Medicines` CSV exporters, fixed `stock_status` filtering (`Medicines`/`Pharmaceuticals`) and `stock_level`/`expiry_status` filtering (`Inventory`), upgraded `MedicineImportExportService::downloadTemplate()` with full RADAR taxonomy columns, and fixed `InventoryService::receiveStock()` stripping non-table `purchase_invoice`.
+- [x] **Task 70.2**: Catalog & Operational Import/Export Endpoints (`CatalogImportExportService.php`, `routes/admin.php`, Controllers)
+  - Added filtered **Export CSV + Sample Template + CSV/JSON Import (`skip`/`update`/`append`)** to `Symptoms`, `LabInvestigations`, `Manufacturers`, `AdviceItems`, `FoodRestrictions`, `Inventory` (batch intake + stock ledger export), `Patients` (legacy migration + `PatientNumberingProfile` assignment), plus `Pharmaceuticals` import/template, `SymptomMedicineMap` export/template, and filtered CSV exports for `Doctors`, `AppointmentRequests`, and `Communications`.
+- [x] **Task 70.3**: Shared UI Modal, Flash Warning & Multi-Screen Ergonomics (`CatalogImportModal.jsx`, `MedicineImportModal.jsx`, `AuthenticatedLayout.jsx`, `HandleInertiaRequests.php`, Admin `Index` pages)
+  - Created mobile-first bottom-sheet/centered `CatalogImportModal.jsx`, refactored `MedicineImportModal.jsx` to eliminate duplication, shared `flash.warning` in `HandleInertiaRequests` + `AuthenticatedLayout`, and upgraded `PageHeader` action bars with `min-h-[38px]` responsive button wrapping across 14 Admin index pages.
+- [x] **Task 70.4**: Verification, Pint, Vite Build & Workflow Sync
+  - Authored `tests/Feature/CatalogImportExportCoverageTest.php`, verified Pint formatting, compiled Vite production assets (`npm run build`), passed all targeted PHPUnit suites, and synced `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
+
 
 
 

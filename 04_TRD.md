@@ -150,6 +150,10 @@ Route::post('/system/git-repository/database/migrate', [...])
 ### 5.4 Pending-Migration Schema Resilience & cPanel Zero-SSH Sync
 - All catalog models and controllers referencing newly evolved columns (`Medicine::hasRadarColumns()`, `Symptom::hasRepertoryColumns()`) guard queries and import/export field lists via schema checks so deployments do not hard-crash with `SQLSTATE[42S22]` if files are updated before `php artisan migrate` completes.
 - `HandleInertiaRequests` exposes `systemAlerts.pending_migrations` exclusively to `Super Admin` roles, rendering an in-app alert banner in `AuthenticatedLayout` linked directly to `/admin/system-health` (`syncDatabase` endpoint for 1-click pending migrations + idempotent RADAR 10 seed sync without SSH).
+
+### 5.5 Standardized CSV/JSON Data Transfer & Export Hardening
+- **`CsvDataTransferService`**: Centralizes UTF-8 BOM emission (`\xEF\xBB\xBF`) for Bengali Microsoft Excel compatibility, OWASP spreadsheet formula-injection neutralization (`sanitizeCell()` escaping leading `=`, `+`, `@`, tabs, CR, and non-numeric `-` values), delimiter auto-detection (`,`, `;`, `\t`), header alias normalization, and strict `5,000`-row import bounds across all CSV/JSON endpoints.
+- **`CatalogImportExportService`**: Implements DRY export, template generation, and transactional `skip`/`update`/`append` deduplication for `Symptoms`, `SymptomMedicineMap`, `Pharmaceuticals`, `LabInvestigations`, `Manufacturers`, `AdviceItems`, `FoodRestrictions`, `Inventory` batches (+ stock ledger), `Patients` (locking `PatientNumberingProfile`), `Doctors`, `AppointmentRequests`, and `Communications` logs, guarded by explicit Laravel `FormRequest` (`ImportCatalogFileRequest`) and static-before-resource route declarations in `routes/admin.php`.
 ```
 
 ---

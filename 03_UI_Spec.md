@@ -202,3 +202,13 @@ Triggered from `RepertoryAnalysisMatrix.jsx` in both `Visits/Create.jsx` and `Vi
 - **Clinical Evidence & Governance Context**: Preserves non-substitutive clinical disclaimer + independent-assessment notice, collapsible matched rubric chips with Grade `4→1` badges, RADAR keynotes/relationships, active stock status badge (`stock_qty`), and duplicate-in-draft warning (`existingMedicineIds`).
 - **Bilingual Preset Parity**: Uses `HomeopathicRemedySelector` for instant Latin/RADAR `[abbr]`/potency/Bengali lookup, tap-friendly `timing_options` pills, `config.meal_relations` grid buttons, bilingual `dose_units`, `duration_presets` quick chips (`1–365`), and `dilution_instructions` + `default_instruction` quick-apply (`max 255` chars).
 - **Consolidated Clinician Sign-Off Gate**: Replaces fragmented multi-checkbox forms with one explicit attestation checkbox (unchecked on open, auto-reset whenever any prescription parameter changes) paired with inline validation blocker hints (`dose 0.1–100`, `duration 1–365`, `timing >= 1`).
+
+---
+
+## 8. Standardized Data Import Modal & Responsive Action Strip UI Specification (`[x] Implemented`)
+
+Applied across all catalog and directory `Index.jsx` pages supporting CSV/JSON data transfer (`CatalogImportModal.jsx`, `MedicineImportModal.jsx`):
+
+- **Responsive `PageHeader` Action Bars (`Mobile 320–480px` -> `Desktop`)**: Action containers use `flex-wrap items-center gap-2 w-full sm:w-auto` with `flex-1 sm:flex-initial min-h-[38px]` tap-friendly triggers (`Export CSV`, `Import`, `+ New`), eliminating cramped horizontal overflow alongside sidebar navigation.
+- **Mobile-First Import Dialog (`CatalogImportModal.jsx`)**: Bottom-sheet (`items-end rounded-t-2xl max-h-[94vh]`) on smartphones transitioning to centered `max-w-xl` (`sm:items-center sm:rounded-2xl max-h-[90vh]`) on tablets/desktops with body scroll lock, Escape dismissal, pinned header/footer (`>=44px` stacked action buttons), sample template CSV download banner, drag-and-drop file dropzone, and deduplication radio cards (`skip` / `update` / conditional `append`).
+- **Layout Flash Warning Parity (`AuthenticatedLayout.jsx` + `HandleInertiaRequests.php`)**: Renders shared `flash.warning` amber banners below `flash.success` so partial import row validation notices surface consistently after redirects.

@@ -822,3 +822,29 @@ flowchart TD
 | **Accountant / Cashier** | POS Billing, Cash Register | Today Revenue vs Cash Drawer Collected, Weekly Revenue Pulse, Due Invoices, Recent Bills | Zero clinical chart exposure; `/admin/reports` hidden without clinical grants to prevent 403 traps. |
 | **Pharmacist** | Inventory, Add Batch / Stock Watchlist, Communications (if permitted) | Stock Alerts (Low Stock, Expiring <=30d, Expired), Batch Valuations, Medicine/Pharma Catalogs | Zero clinical notes or unmasked patient charts unless explicitly permitted. |
 
+---
+
+## 13. Platform-Wide Bulk Import & Filtered CSV Export Workflow (`[x] Done`)
+
+Admin index pages use standardized RBAC-gated data transfer workflows based on domain governance:
+
+```mermaid
+flowchart TD
+    AdminIndex[Admin Index Page] --> CheckRole{Domain Policy}
+    CheckRole -- "Master Catalogs / Patients / Inventory" --> ActionsBoth[Header: Export CSV + Import + Template]
+    CheckRole -- "Audit & Operational Ledgers" --> ActionsExport[Header: Export CSV Only]
+    CheckRole -- "Security / Settings / Live Queue" --> ActionsNone[No CSV Transfer]
+
+    ActionsExport --> FilterQuery[Preserve Active Search & UI Filters]
+    FilterQuery --> CsvStream[CsvDataTransferService: UTF-8 BOM + Formula Escape]
+
+    ActionsBoth --> OpenModal["CatalogImportModal (Mobile Bottom-Sheet / Desktop Dialog)"]
+    OpenModal --> DownloadTpl[GET *.import_template Sample CSV]
+    OpenModal --> UploadFile["Upload CSV / JSON (<=10MB, <=5,000 rows)"]
+    UploadFile --> DedupChoice{Duplicate Strategy}
+    DedupChoice -- skip --> SafeSkip[Keep Existing, Insert New]
+    DedupChoice -- update --> SmartUpdate[Update Matched Key + Insert New]
+    DedupChoice -- append --> AppendRow[Insert New Rows Where Schema Permits]
+    SafeSkip & SmartUpdate & AppendRow --> FlashBanner[Flash Summary + Row Warning Notices]
+```
+
