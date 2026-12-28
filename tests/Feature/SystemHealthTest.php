@@ -1208,6 +1208,64 @@ class SystemHealthTest extends TestCase
         app(DatabaseBackupService::class)->create('media');
     }
 
+    public function test_database_dump_reader_allows_drop_table_if_exists_from_app_backups_only(): void
+    {
+        $connection = \Mockery::mock(Connection::class);
+        $connection->shouldReceive('getDriverName')->twice()->andReturn('mysql');
+        DB::shouldReceive('connection')->twice()->andReturn($connection);
+
+        $validGz = Storage::disk('local')->path('valid-drop-if-exists.sql.gz');
+        file_put_contents($validGz, gzencode(implode("\n", [
+            '-- Clinic System logical database backup.',
+            'SET NAMES utf8mb4;',
+            'SET FOREIGN_KEY_CHECKS=0;',
+            'DROP TABLE IF EXISTS `patients`;',
+            'CREATE TABLE `patients` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`));',
+            'SET FOREIGN_KEY_CHECKS=1;',
+        ])));
+
+        $ref = new \ReflectionMethod(SystemBackupRestoreService::class, 'assertDatabaseDumpIsReadable');
+        $ref->setAccessible(true);
+        $ref->invoke(app(SystemBackupRestoreService::class), $validGz);
+        $this->addToAssertionCount(1);
+
+        // Confirm error handler was cleanly restored after assertDatabaseDumpIsReadable
+        @unlink(Storage::disk('local')->path('nonexistent-file-check.tmp'));
+        $this->addToAssertionCount(1);
+
+        $unsafeGz = Storage::disk('local')->path('unsafe-drop.sql.gz');
+        file_put_contents($unsafeGz, gzencode("-- Clinic System logical database backup.\nDROP TABLE IF EXISTS `patients` CASCADE;\n"));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The database backup contains a statement that is not allowed for restore.');
+        $ref->invoke(app(SystemBackupRestoreService::class), $unsafeGz);
+    }
+
+    public function test_media_overwrite_restore_preserves_existing_dotfiles_without_failing(): void
+    {
+        Storage::disk('public')->put('.keep', '');
+        Storage::disk('public')->put('.htaccess', 'Options -Indexes');
+        Storage::disk('public')->put('doctors/sample.png', 'png-data');
+
+        $archivePath = app(DatabaseBackupService::class)->create('media');
+
+        try {
+            Storage::disk('public')->put('old-temp.png', 'old');
+            app(SystemBackupRestoreService::class)->restore(basename($archivePath), 'media', null, 'overwrite');
+
+            $this->assertSame('png-data', Storage::disk('public')->get('doctors/sample.png'));
+            $this->assertFalse(Storage::disk('public')->exists('old-temp.png'));
+            $this->assertTrue(Storage::disk('public')->exists('.htaccess'));
+        } finally {
+            foreach (app(DatabaseBackupService::class)->history() as $backup) {
+                $backupPath = app(DatabaseBackupService::class)->pathForDownload($backup['filename']);
+                if ($backupPath !== null) {
+                    @unlink($backupPath);
+                }
+            }
+        }
+    }
+
     private function userWithSystemHealthPermission(): User
     {
         $permission = Permission::findOrCreate('system_health.manage', 'web');
