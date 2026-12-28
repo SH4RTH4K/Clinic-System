@@ -356,4 +356,92 @@ class PatientAttachmentsAndOpdCardTest extends TestCase
         $pdfResponse->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $pdfResponse->headers->get('Content-Type'));
     }
+
+    public function test_patient_photo_url_uses_authenticated_route_and_enforces_access_control(): void
+    {
+        $guestPatient = Patient::factory()->create([
+            'name' => 'Guest Guard Patient',
+            'gender' => 'female',
+            'photo_path' => 'patients/photos/guest-check.jpg',
+        ]);
+
+        $this->get($guestPatient->photo_url)->assertRedirect(route('login'));
+
+        $photo = UploadedFile::fake()->image('patient-pass.jpg', 400, 400);
+
+        $this->actingAs($this->doctorUser)->post(route('admin.patients.store'), [
+            'patient_numbering_profile_id' => $this->profile->id,
+            'name' => 'Route Photo Patient',
+            'gender' => 'male',
+            'age_years' => 38,
+            'phone' => '01755667788',
+            'photo' => $photo,
+        ])->assertRedirect(route('admin.patients.index'));
+
+        $patient = Patient::where('name', 'Route Photo Patient')->firstOrFail();
+
+        $this->assertNotNull($patient->photo_url);
+        $this->assertStringStartsWith("/admin/patients/{$patient->id}/photo?v=", $patient->photo_url);
+
+        $this->actingAs($this->unauthorizedUser)
+            ->get($patient->photo_url)
+            ->assertForbidden();
+
+        $doctorPhotoResponse = $this->actingAs($this->doctorUser)
+            ->get($patient->photo_url);
+        $doctorPhotoResponse->assertOk();
+        $this->assertStringContainsString('image/', (string) $doctorPhotoResponse->headers->get('Content-Type'));
+
+        $superAdmin = User::factory()->create(['email' => 'admin-photo@remediq.test']);
+        $superAdmin->assignRole('Super Admin');
+
+        $this->actingAs($superAdmin)
+            ->get($patient->photo_url)
+            ->assertOk();
+    }
+
+    public function test_patient_photo_route_serves_legacy_public_storage_file_fallback(): void
+    {
+        $relativePath = 'patients/photos/legacy_fallback_test_'.uniqid().'.jpg';
+        $legacyFullPath = public_path('storage/'.$relativePath);
+        $directory = dirname($legacyFullPath);
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        $fakeJpeg = UploadedFile::fake()->image('legacy.jpg', 120, 120)->get();
+        file_put_contents($legacyFullPath, $fakeJpeg);
+
+        try {
+            $patient = Patient::factory()->create([
+                'name' => 'Legacy Storage Patient',
+                'gender' => 'female',
+                'photo_path' => $relativePath,
+            ]);
+
+            $response = $this->actingAs($this->doctorUser)
+                ->get($patient->photo_url);
+
+            $response->assertOk();
+            $this->assertStringContainsString('image/jpeg', (string) $response->headers->get('Content-Type'));
+            $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+        } finally {
+            @unlink($legacyFullPath);
+        }
+    }
+
+    public function test_malformed_photo_webcam_data_returns_validation_error(): void
+    {
+        $response = $this->actingAs($this->doctorUser)->post(route('admin.patients.store'), [
+            'patient_numbering_profile_id' => $this->profile->id,
+            'name' => 'Bad Webcam Payload',
+            'gender' => 'male',
+            'age_years' => 30,
+            'phone' => '01744556677',
+            'photo_webcam_data' => 'not-a-valid-data-image-uri',
+        ]);
+
+        $response->assertSessionHasErrors('photo_webcam_data');
+        $this->assertSame(0, Patient::count());
+    }
 }
