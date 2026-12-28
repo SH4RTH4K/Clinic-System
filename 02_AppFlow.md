@@ -869,4 +869,20 @@ flowchart TD
     RelUrl --> StreamRoute["PatientController@photo: RBAC + MIME Check + public/storage Legacy Fallback"]
 ```
 
+---
+
+## 15. One-Operation Local-to-Live Catalog Bundle Sync Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    SourceAdmin["Super Admin on Local (/admin/system-health -> Catalog Sync)"] --> SelectExport["Select Scope: Clinical & Repertory Catalogs [6], Guidelines [2], Optional Inventory [1]"]
+    SelectExport --> DownloadJson["GET /admin/system-health/catalog-bundle/export -> Downloads natural-key .json Bundle"]
+    DownloadJson --> LiveAdmin["Super Admin on Live (/admin/system-health -> Catalog Sync)"]
+    LiveAdmin --> UploadBundle["POST /admin/system-health/catalog-bundle/import (Select Skip Existing or Update Existing + Approval/Inventory Options)"]
+    UploadBundle --> TransSync["CatalogBundleSyncService: DB Transaction (activity()->withoutLogs) in Dependency Order"]
+    TransSync --> RelinkFKs["Re-links Symptom-Medicine Maps (by symptom_code/name_en + medicine_name/potency) & Missing Batches Without Mutating Live Stock Qty"]
+    RelinkFKs --> SummaryReport["Audit Log (catalog_bundle.imported) + Per-Module Added/Updated/Skipped/Notices Report"]
+```
+
+
 

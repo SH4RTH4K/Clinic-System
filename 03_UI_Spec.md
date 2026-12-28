@@ -224,3 +224,15 @@ Shared across `Patients/Create.jsx` and `Patients/Edit.jsx` via `PatientPhotoFie
 - **Client-Side Compression & Immediate Feedback (`imageUploadHelper.js`)**: Automatically downscales photos wider/taller than `1024px` (or `>800KB`) to JPEG `0.86`, displays a `✓ Ready ({sizeLabel})` badge with immediate DataURL preview, and surfaces descriptive errors for unsupported formats (such as unconvertible HEIC) alongside `{errors.photo}` and `{errors.photo_webcam_data}`.
 - **Broken Image Fallback (`onError`)**: Displays an explicit `Unavailable` placeholder and replacement warning banner if a historical server image cannot be decoded instead of showing a broken browser icon.
 - **Mobile-First Webcam Modal (`WebcamCaptureModal.jsx`)**: Bottom-sheet on phones (`items-end rounded-t-2xl max-h-[94vh]`) and centered dialog on larger viewports (`sm:items-center sm:rounded-2xl max-h-[90vh]`) with pinned header/footer (`>=44px` buttons), `streamRef` camera lifecycle cleanup, Retake `<video>` re-binding effect (preventing black screen after Retake), `isVideoReady` (`videoWidth > 0`) snapshot lock, front-camera mirror flip, and compressed fallback upload when WebRTC is unavailable on insecure HTTP origins.
+
+---
+
+## 10. System Health One-Operation Catalog Bundle Sync UI (`[x] Implemented`)
+
+Integrated as the dedicated **Catalog Sync (`লোকাল -> লাইভ`)** segmented tab in `resources/js/Pages/Admin/SystemHealth.jsx` (`CatalogBundleSyncPanel.jsx`), visible exclusively to `Super Admin`:
+
+- **Live Footprint Summary Strip**: Responsive `grid-cols-2 sm:grid-cols-3 lg:grid-cols-5` counters displaying live row counts across all 9 **Medicines & Repertory** modules.
+- **2-Column Action Cards (`grid-cols-1 lg:grid-cols-2`)**:
+  - **Step 1 Export Card**: Toggle checkboxes (`min-h-[44px]`) for Clinical & Repertory Catalogs (6), Advice & Food Guidelines (2), and Pharmacy Inventory Batches (optional) with 1-click `.json` download.
+  - **Step 2 Import Card**: `.json` file selector (up to 25 MB), duplicate handling radio cards (`Skip Existing` default vs `Update Existing`), `Keep Approved status on incoming approved Symptom Maps` (default checked) and `Include Pharmacy Inventory Batches` (default unchecked), and automatic tab persistence after redirect.
+- **Per-Module Breakdown Report**: Desktop table (`hidden md:block`) and compact mobile touch cards (`block md:hidden`) listing Added / Updated / Skipped / Notice counts per module.

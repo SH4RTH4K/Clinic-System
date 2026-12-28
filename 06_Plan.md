@@ -1125,6 +1125,18 @@
 - [x] **Task 73.3**: Verification, Pint, Vite Build & Workflow Sync
   - Expanded `tests/Feature/CatalogImportExportCoverageTest.php` verifying RBAC 403 gates, sequential zero-SMS queue imports, leave conflict warnings + calendar export, zero-inventory-mutation historical invoice migration + settled invoice lock, and real bulk SMS dispatch; verified Pint, PHPUnit, `npm run build`, and synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
 
+### Phase 74: One-Operation Catalog Bundle Sync & Standalone CSV Round-Trip Parity (`[x] COMPLETED`)
+- [x] **Task 74.1**: Unified JSON Catalog Bundle Engine (`CatalogBundleSyncService.php`, `ImportCatalogBundleRequest.php`, `HandleInertiaRequests.php`, `SystemHealthController.php`, `routes/admin.php`)
+  - Implemented portable natural-key `.json` export and single-transaction 9-module import (`manufacturers`, `medicines`, `pharmaceuticals`, `symptoms`, `symptom_medicine_maps`, `lab_investigations`, `advice_items`, `food_restrictions`, and opt-in `medicine_batches`) strictly gated by `role:Super Admin` + `throttle`.
+  - Enabled `skip` and `update` deduplication without duplicating records or mutating existing Live patients, visits, `approved` repertory mappings, or `medicine_batches.current_quantity`, suppressed per-row activity log bloat via `activity()->withoutLogs()`, and added exact `medicine_name` + `medicine_potency` disambiguation.
+- [x] **Task 74.2**: Standalone CSV Round-Trip Parity Fixes (`SymptomMedicineMapCsvImportService.php`, `CatalogImportExportService.php`)
+  - Allowed optional `review_status` column in `SymptomMedicineMapCsvImportService::prepare()` so exported repertory CSVs re-import cleanly.
+  - Updated `CatalogImportExportService::importInventoryBatches()` to accept `InventoryController::export()` headers (`Purchase Price (BDT)`, `Selling Price (BDT)`, `Potency / Strength`, `Supplier / Manufacturer`), composite display item names, `'—'` placeholders, and `'No Expiry'` null dates.
+- [x] **Task 74.3**: Multi-Screen Catalog Sync UI (`CatalogBundleSyncPanel.jsx`, `SystemHealth.jsx`)
+  - Added Super Admin **Catalog Sync (`লোকাল -> লাইভ`)** segmented tab in `SystemHealth.jsx` with 9-module live counters, Export/Import scope cards, `Skip`/`Update` radio selectors, `Preserve Approved` & `Include Inventory` toggles (`include_inventory` off by default), `flash.warning` display, and responsive desktop/mobile per-module summary breakdown.
+- [x] **Task 74.4**: Verification, Pint, Vite Build & Canonical Docs Sync
+  - Expanded `tests/Feature/SystemHealthWorkstationTest.php` and `tests/Feature/CatalogImportExportCoverageTest.php`, verified Pint, PHPUnit suites, `npm run build`, and updated `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
+
 
 
 
