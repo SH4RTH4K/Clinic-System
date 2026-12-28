@@ -6,15 +6,19 @@ namespace Tests\Feature;
 
 use App\Models\AppointmentRequest;
 use App\Models\Doctor;
+use App\Models\Invoice;
 use App\Models\Manufacturer;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Patient;
 use App\Models\PatientNotification;
 use App\Models\PatientNumberingProfile;
+use App\Models\PatientQueueToken;
+use App\Models\Payment;
 use App\Models\Symptom;
 use App\Models\SymptomMedicineMap;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Spatie\Activitylog\Models\Activity;
@@ -46,8 +50,10 @@ class CatalogImportExportCoverageTest extends TestCase
             'food_restrictions.view', 'food_restrictions.create', 'food_restrictions.update',
             'inventory.view', 'inventory.create', 'inventory.update',
             'patients.view', 'patients.create', 'patients.update', 'clinical_records.view',
-            'visits.view', 'visits.export',
-            'doctors.view', 'appointments.view', 'communications.view',
+            'visits.view', 'visits.create', 'visits.export',
+            'doctors.view', 'doctors.create', 'appointments.view', 'appointments.create',
+            'calendar.view', 'calendar.manage', 'billing.view', 'queue.view',
+            'communications.view',
             'activity_logs.view', 'activity_logs.export',
         ];
 
@@ -94,7 +100,15 @@ class CatalogImportExportCoverageTest extends TestCase
             'admin.inventory.import_template',
             'admin.patients.import_template',
             'admin.doctors.export',
+            'admin.doctors.import_template',
             'admin.appointment_requests.export',
+            'admin.appointment_requests.import_template',
+            'admin.doctor_schedules.export',
+            'admin.doctor_schedules.import_template',
+            'admin.visits.import_template',
+            'admin.billing.cash_register.export',
+            'admin.queue.export',
+            'admin.users.export',
             'admin.communications.export',
         ];
 
@@ -111,6 +125,10 @@ class CatalogImportExportCoverageTest extends TestCase
             'admin.food_restrictions.import',
             'admin.inventory.import',
             'admin.patients.import',
+            'admin.visits.import',
+            'admin.doctors.import',
+            'admin.appointment_requests.import',
+            'admin.doctor_schedules.import',
         ] as $name) {
             $this->post(route($name))->assertRedirect(route('login'));
         }
@@ -362,5 +380,185 @@ class CatalogImportExportCoverageTest extends TestCase
         $this->assertStringContainsString('Dr. Roster Test', $this->actingAs($this->superAdmin)->get(route('admin.doctors.export'))->streamedContent());
         $this->assertStringContainsString('Inquiry Patient', $this->actingAs($this->superAdmin)->get(route('admin.appointment_requests.export'))->streamedContent());
         $this->assertStringContainsString('Token issued', $this->actingAs($this->superAdmin)->get(route('admin.communications.export'))->streamedContent());
+    }
+
+    public function test_visits_import_enforces_clinical_records_gate_and_preserves_inventory(): void
+    {
+        $visitCreatorWithoutClinical = User::factory()->create([
+            'email' => 'frontdesk-no-clinical@remediq.test',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+        $visitCreatorWithoutClinical->givePermissionTo(['visits.create']);
+
+        $this->actingAs($visitCreatorWithoutClinical)
+            ->get(route('admin.visits.import_template'))
+            ->assertForbidden();
+
+        $fileDenied = UploadedFile::fake()->createWithContent('visits.csv', "Visit Date,Chief Complaint\n2026-02-01,Fever");
+        $this->actingAs($visitCreatorWithoutClinical)
+            ->post(route('admin.visits.import'), ['file' => $fileDenied, 'duplicate_strategy' => 'skip'])
+            ->assertForbidden();
+
+        $medicine = Medicine::create(['name' => 'Belladonna', 'potency' => '30C', 'form' => 'drops', 'is_active' => true]);
+        $batch = MedicineBatch::create([
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'LOCK-STOCK-1',
+            'expiry_date' => '2028-12-31',
+            'initial_quantity' => 40,
+            'current_quantity' => 40,
+            'unit' => 'bottles',
+        ]);
+
+        $doctor = Doctor::create(['name' => 'Dr. Clinical Importer', 'is_active' => true]);
+        $patient = Patient::factory()->create([
+            'name' => 'History Visit Patient',
+            'phone' => '01788990011',
+            'patient_code' => 'PAT-9001',
+            'old_or_other_id' => 'OLD-V1',
+        ]);
+
+        $tpl = $this->actingAs($this->superAdmin)->get(route('admin.visits.import_template'));
+        $tpl->assertOk();
+        $this->assertStringContainsString('Chief Complaint', $tpl->streamedContent());
+
+        $csv = UploadedFile::fake()->createWithContent('visits.csv', implode("\n", [
+            'Patient Code,Old Or Other ID,Patient Name,Patient Phone,Visit Date,Doctor Name,Chief Complaint,Provisional Diagnosis,Final Diagnosis,Clinical Notes,Diagnosis Notes,Prescribed Medications,Follow-up Date,Status',
+            'PAT-9001,,History Visit Patient,01788990011,2026-02-10,Dr. Clinical Importer,Throbbing headache,Migraine,Classical Migraine,Worse sunlight,Drink water,Belladonna 30C (5 drops BD),2026-02-20,finalized',
+            ',OLD-V1,History Visit Patient,01788990011,2026-02-12,Dr. Clinical Importer,Mild acidity,Dyspepsia,,After oily food,,,2026-02-25,draft',
+            'UNKNOWN-CODE,,,01999999999,2026-02-15,,Ghost Complaint,,,,,,,draft',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.visits.import'), ['file' => $csv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.visits.index'))
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('visits', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'chief_complaint' => 'Throbbing headache',
+            'final_diagnosis' => 'Classical Migraine',
+            'status' => 'finalized',
+        ]);
+
+        $finalizedVisit = Visit::where('chief_complaint', 'Throbbing headache')->firstOrFail();
+        $this->assertStringContainsString('[Imported Rx]: Belladonna 30C (5 drops BD)', (string) $finalizedVisit->diagnosis_notes);
+        $this->assertSame(40, (int) $batch->fresh()->current_quantity);
+
+        $updateCsv = UploadedFile::fake()->createWithContent('visits-update.csv', implode("\n", [
+            'Patient Code,Visit Date,Chief Complaint,Final Diagnosis,Status',
+            'PAT-9001,2026-02-10,Throbbing headache,Attempted Overwrite,finalized',
+            'PAT-9001,2026-02-12,Mild acidity,Updated Draft Diagnosis,draft',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.visits.import'), ['file' => $updateCsv, 'duplicate_strategy' => 'update'])
+            ->assertRedirect(route('admin.visits.index'))
+            ->assertSessionHas('warning');
+
+        $this->assertSame('Classical Migraine', $finalizedVisit->fresh()->final_diagnosis);
+        $this->assertDatabaseHas('visits', [
+            'patient_id' => $patient->id,
+            'chief_complaint' => 'Mild acidity',
+            'final_diagnosis' => 'Updated Draft Diagnosis',
+        ]);
+    }
+
+    public function test_doctors_appointments_and_schedules_import_and_operational_exports(): void
+    {
+        $docCsv = UploadedFile::fake()->createWithContent('doctors.csv', implode("\n", [
+            'Name,Name (BN),Credentials,Specialty,Govt Reg No,Phone,Email,Sort Order,Active',
+            'Dr. Imported Specialist,ডাঃ স্পেশালিস্ট,BHMS,Homeopathy,H-7788,01711112222,docimport@remediq.test,3,1',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.doctors.import'), ['file' => $docCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.doctors.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('doctors', ['name' => 'Dr. Imported Specialist', 'govt_reg_no' => 'H-7788']);
+        $doctorsExport = $this->actingAs($this->superAdmin)->get(route('admin.doctors.export'))->streamedContent();
+        $this->assertStringContainsString('H-7788', $doctorsExport);
+
+        $apptCsv = UploadedFile::fake()->createWithContent('appointments.csv', implode("\n", [
+            'Patient Name,Phone,Preferred Date,Preferred Time,Status,Source,Concern / Notes',
+            'Camp Inquiry,01799887766,2026-12-30,11:00,scheduled,camp,Seasonal allergy',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.appointment_requests.import'), ['file' => $apptCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.appointment_requests.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('appointment_requests', ['name' => 'Camp Inquiry', 'source' => 'camp', 'status' => 'scheduled']);
+
+        $schedCsv = UploadedFile::fake()->createWithContent('schedules.csv', implode("\n", [
+            'Doctor Name,Doctor Email,Day Of Week,Start Time,End Time,Chamber No,Slot Minutes,Max Patients,Active',
+            ',docimport@remediq.test,Saturday,09:00,13:00,Chamber 2,15,25,1',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.doctor_schedules.import'), ['file' => $schedCsv, 'duplicate_strategy' => 'update'])
+            ->assertRedirect(route('admin.doctor_schedules.index'))
+            ->assertSessionHas('success');
+
+        $importedDoc = Doctor::where('email', 'docimport@remediq.test')->firstOrFail();
+        $this->assertDatabaseHas('doctor_schedules', [
+            'doctor_id' => $importedDoc->id,
+            'day_of_week' => 6,
+            'chamber_no' => 'Chamber 2',
+        ]);
+        $schedExport = $this->actingAs($this->superAdmin)->get(route('admin.doctor_schedules.export'))->streamedContent();
+        $this->assertStringContainsString('Dr. Imported Specialist', $schedExport);
+
+        $patient = Patient::factory()->create(['name' => 'Cash Export Patient']);
+        $invoice = Invoice::create([
+            'invoice_number' => 'INV-EXP-01',
+            'patient_id' => $patient->id,
+            'invoice_date' => '2026-12-28',
+            'subtotal' => 500,
+            'total_amount' => 500,
+            'paid_amount' => 500,
+            'due_amount' => 0,
+            'status' => 'paid',
+        ]);
+        Payment::create([
+            'payment_number' => 'PAY-EXP-01',
+            'invoice_id' => $invoice->id,
+            'payment_method' => 'bkash',
+            'amount' => 500,
+            'transaction_reference' => 'TRX9988',
+            'payment_date' => '2026-12-28',
+            'received_by' => $this->superAdmin->id,
+        ]);
+
+        $cashCsv = $this->actingAs($this->superAdmin)
+            ->get(route('admin.billing.cash_register.export', ['start_date' => '2026-12-28', 'end_date' => '2026-12-28']))
+            ->streamedContent();
+        $this->assertStringContainsString('PAY-EXP-01', $cashCsv);
+        $this->assertStringContainsString('TRX9988', $cashCsv);
+
+        PatientQueueToken::create([
+            'token_number' => 1,
+            'token_code' => 'T-001',
+            'token_date' => '2026-12-28',
+            'patient_id' => $patient->id,
+            'patient_name' => 'Cash Export Patient',
+            'doctor_id' => $importedDoc->id,
+            'status' => 'waiting',
+        ]);
+
+        $queueCsv = $this->actingAs($this->superAdmin)
+            ->get(route('admin.queue.export', ['date' => '2026-12-28']))
+            ->streamedContent();
+        $this->assertStringContainsString('T-001', $queueCsv);
+        $this->assertStringContainsString('Cash Export Patient', $queueCsv);
+
+        $usersCsv = $this->actingAs($this->superAdmin)->get(route('admin.users.export'))->streamedContent();
+        $this->assertStringContainsString('superadmin-transfer@remediq.test', $usersCsv);
+        $this->assertStringNotContainsString($this->superAdmin->password, $usersCsv);
     }
 }
