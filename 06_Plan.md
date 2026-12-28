@@ -1134,8 +1134,11 @@
   - Updated `CatalogImportExportService::importInventoryBatches()` to accept `InventoryController::export()` headers (`Purchase Price (BDT)`, `Selling Price (BDT)`, `Potency / Strength`, `Supplier / Manufacturer`), composite display item names, `'—'` placeholders, and `'No Expiry'` null dates.
 - [x] **Task 74.3**: Multi-Screen Catalog Sync UI (`CatalogBundleSyncPanel.jsx`, `SystemHealth.jsx`)
   - Added Super Admin **Catalog Sync (`লোকাল -> লাইভ`)** segmented tab in `SystemHealth.jsx` with 9-module live counters, Export/Import scope cards, `Skip`/`Update` radio selectors, `Preserve Approved` & `Include Inventory` toggles (`include_inventory` off by default), `flash.warning` display, and responsive desktop/mobile per-module summary breakdown.
-- [x] **Task 74.4**: Verification, Pint, Vite Build & Canonical Docs Sync
-  - Expanded `tests/Feature/SystemHealthWorkstationTest.php` and `tests/Feature/CatalogImportExportCoverageTest.php`, verified Pint, PHPUnit suites, `npm run build`, and updated `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
+- [x] **Task 74.4**: System Backup Restore Hardening & Merge Verification (`SystemBackupRestoreService.php`, `SystemHealthTest.php`)
+  - Resolved three full-backup restore defects exposed while restoring/merging the Live `full-*.zip` package: allowed backticked `DROP TABLE IF EXISTS \`table\`` statements emitted by `DatabaseBackupService` (preserving unsafe-DDL rejections), fixed `set_error_handler()` leak in `assertDatabaseDumpIsReadable()` via `restore_error_handler()` in `finally`, and skipped pre-existing `.htaccess`/`.keep` dotfiles during overwrite media restore.
+  - Executed non-destructive Local + Live merge (`70` Live patients + Local Patient #1 photo, Live invoice/payment, merged `media`, union `role_has_permissions`, and all `1,141` Medicines & Repertory items), and produced verified restorable full backup & JSON catalog bundle packages.
+- [x] **Task 74.5**: Verification, Pint, Vite Build & Canonical Docs Sync
+  - Expanded `tests/Feature/SystemHealthTest.php`, `tests/Feature/SystemHealthWorkstationTest.php`, and `tests/Feature/CatalogImportExportCoverageTest.php`, verified Pint, PHPUnit suites, `npm run build`, and updated `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
 
 
 
