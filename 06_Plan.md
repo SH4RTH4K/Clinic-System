@@ -1092,6 +1092,17 @@
 - [x] **Task 70.4**: Verification, Pint, Vite Build & Workflow Sync
   - Authored `tests/Feature/CatalogImportExportCoverageTest.php`, verified Pint formatting, compiled Vite production assets (`npm run build`), passed all targeted PHPUnit suites, and synced `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
 
+### Phase 71: Patient Photo Capture, Client Compression & Symlink-Free Serving (`[x] COMPLETED`)
+- [x] **Task 71.1**: Symlink-Free Authenticated Photo Serving & Validation (`Patient.php`, `PatientController.php`, `PatientDataRequest.php`)
+  - Updated `Patient::getPhotoUrlAttribute()` to return relative cache-busted `route('admin.patients.photo', ['patient' => ..., 'v' => ...], false)` URLs independent of `APP_URL` and `public/storage` symlinks across `localhost`, `127.0.0.1`, and HTTPS cPanel hosts.
+  - Hardened `PatientController::photo()` and `opdCard()` with `Super Admin` access parity, image MIME allowlisting, path-traversal-safe legacy `public/storage/patients/photos/` fallback (`resolveLegacyPublicPhotoPath()`), dual-location cleanup (`deleteStoredPatientPhoto()`), and explicit `photo_webcam_data` `ValidationException` feedback (`max:7500000` in `PatientDataRequest`).
+- [x] **Task 71.2**: Client Image Normalization, Webcam Lifecycle Fix & Shared `PatientPhotoField` (`imageUploadHelper.js`, `WebcamCaptureModal.jsx`, `PatientPhotoField.jsx`, Patient/Queue/Visit pages)
+  - Created `normalizePatientImageFile` (`imageUploadHelper.js`) scaling oversized mobile camera / upload photos (`>1024px` or `>800KB`) to JPEG `0.86` with instant DataURL previews and friendly format error messages.
+  - Fixed `WebcamCaptureModal.jsx` stream cleanup (`streamRef`), Retake black-screen `<video>` re-attaching effect, `isVideoReady` snapshot lock, mirrored capture, compressed fallback picker, and mobile bottom-sheet ergonomics.
+  - Extracted shared `PatientPhotoField.jsx` used in `Patients/Create.jsx` and `Patients/Edit.jsx` (`e.target.value = ''` input reset, `<img onError>` fallback, `errors.photo_webcam_data` display, `42px` responsive controls) and updated `Queue/Create.jsx`, `Queue/Index.jsx`, and `Visits/Create.jsx` to prefer `photo_url`.
+- [x] **Task 71.3**: Verification, Pint, Vite Build & Workflow Sync
+  - Expanded `tests/Feature/PatientAttachmentsAndOpdCardTest.php` covering authenticated route URLs, guest/unauthorized/authorized/Super Admin access, legacy `public/storage` fallback, and malformed `photo_webcam_data` rejection; verified Pint, Vite production build (`npm run build`), and passing PHPUnit suites; synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
+
 
 
 

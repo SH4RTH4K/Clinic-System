@@ -154,7 +154,11 @@ Route::post('/system/git-repository/database/migrate', [...])
 ### 5.5 Standardized CSV/JSON Data Transfer & Export Hardening
 - **`CsvDataTransferService`**: Centralizes UTF-8 BOM emission (`\xEF\xBB\xBF`) for Bengali Microsoft Excel compatibility, OWASP spreadsheet formula-injection neutralization (`sanitizeCell()` escaping leading `=`, `+`, `@`, tabs, CR, and non-numeric `-` values), delimiter auto-detection (`,`, `;`, `\t`), header alias normalization, and strict `5,000`-row import bounds across all CSV/JSON endpoints.
 - **`CatalogImportExportService`**: Implements DRY export, template generation, and transactional `skip`/`update`/`append` deduplication for `Symptoms`, `SymptomMedicineMap`, `Pharmaceuticals`, `LabInvestigations`, `Manufacturers`, `AdviceItems`, `FoodRestrictions`, `Inventory` batches (+ stock ledger), `Patients` (locking `PatientNumberingProfile`), `Doctors`, `AppointmentRequests`, and `Communications` logs, guarded by explicit Laravel `FormRequest` (`ImportCatalogFileRequest`) and static-before-resource route declarations in `routes/admin.php`.
-```
+
+### 5.6 Authenticated Patient Photo Streaming & cPanel Storage Resilience
+- **Host- & Symlink-Independent Photo URLs (`Patient::getPhotoUrlAttribute`)**: Emits relative `route('admin.patients.photo', ['patient' => $id, 'v' => $timestamp], false)` URLs rather than `Storage::disk('public')->url()`, preventing broken images caused by missing `public/storage` symlinks on shared cPanel hosting or host mismatches between `localhost`, `127.0.0.1`, and HTTPS domains.
+- **RBAC Streaming & Legacy Fallback (`PatientController::photo`)**: Enforces `Super Admin`, `patients.view`, or `clinical_records.view`, restricts served MIME types strictly to `image/jpeg`, `image/png`, and `image/webp` with `Cache-Control: private, max-age=300` and `X-Content-Type-Options: nosniff`, and falls back safely via path-traversal-validated `resolveLegacyPublicPhotoPath()` for files already placed in `public/storage/patients/photos/`.
+- **Webcam Base64 & Client Compression Guard (`PatientDataRequest` + `imageUploadHelper.js`)**: Client-side canvas scaling keeps camera/file uploads within `1024px` (`0.86` JPEG) below PHP/cPanel upload caps, while server-side base64 decoding rejects malformed `photo_webcam_data` payloads with explicit `ValidationException` feedback and removes superseded files from both storage locations via `deleteStoredPatientPhoto()`.
 
 ---
 

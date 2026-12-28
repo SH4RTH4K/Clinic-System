@@ -848,3 +848,24 @@ flowchart TD
     SafeSkip & SmartUpdate & AppendRow --> FlashBanner[Flash Summary + Row Warning Notices]
 ```
 
+---
+
+## 14. Patient Photo Capture, Normalization & Symlink-Free Serving Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Staff["Staff on Patients Create / Edit (PatientPhotoField.jsx)"] --> CaptureMode{Capture Method}
+    CaptureMode -- "Mobile Camera / File Picker" --> Normalize["imageUploadHelper: Resize <=1024px, JPEG 0.86 + DataURL Preview"]
+    CaptureMode -- "Live Webcam" --> WebcamModal["WebcamCaptureModal: streamRef + Retake Re-attach + isVideoReady Guard"]
+    WebcamModal -- "Insecure HTTP or Denied" --> ModalFallback["Compressed Fallback File Picker"]
+
+    Normalize --> SubmitForm["Inertia FormData POST/PUT -> PatientDataRequest (max 5MB / 7.5MB base64)"]
+    WebcamModal --> SubmitForm
+    ModalFallback --> SubmitForm
+
+    SubmitForm --> SavePhoto["PatientController@handlePatientPhoto: Validate Image/Base64 + Cleanup Old Files"]
+    SavePhoto --> RelUrl["Patient::getPhotoUrlAttribute -> /admin/patients/{id}/photo?v={ts}"]
+    RelUrl --> StreamRoute["PatientController@photo: RBAC + MIME Check + public/storage Legacy Fallback"]
+```
+
+
