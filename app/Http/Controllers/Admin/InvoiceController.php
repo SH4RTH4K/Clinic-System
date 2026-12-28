@@ -14,6 +14,7 @@ use App\Models\MedicineBatch;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\Visit;
+use App\Services\Admin\CsvDataTransferService;
 use App\Services\BillingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -419,7 +420,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         $query = Invoice::query()->with([
             'patient:id,name,patient_no,patient_series,patient_code,phone',
@@ -481,16 +482,30 @@ class InvoiceController extends Controller
 
         $invoices = $query->get();
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="invoices-billing-ledger-'.now()->format('Y-m-d').'.csv"',
-        ];
+        $rows = $invoices->map(function (Invoice $inv): array {
+            $methods = $inv->payments->pluck('payment_method')->unique()->map(fn ($m) => strtoupper($m))->join(', ');
 
-        return response()->stream(function () use ($invoices): void {
-            $file = fopen('php://output', 'w');
-            fwrite($file, "\xEF\xBB\xBF"); // UTF-8 BOM
+            return [
+                $inv->invoice_number,
+                $inv->invoice_date?->format('Y-m-d') ?? '',
+                $inv->patient?->patient_code ?? ($inv->patient?->id ? (string) $inv->patient->id : 'Walk-in'),
+                $inv->patient?->name ?? 'Walk-in Patient',
+                $inv->patient?->phone ?? '—',
+                $inv->visit?->doctor?->name ?? 'Direct Desk Bill',
+                number_format((float) $inv->subtotal, 2, '.', ''),
+                number_format((float) $inv->discount_amount, 2, '.', ''),
+                number_format((float) $inv->total_amount, 2, '.', ''),
+                number_format((float) $inv->paid_amount, 2, '.', ''),
+                number_format((float) $inv->due_amount, 2, '.', ''),
+                ucwords(str_replace('_', ' ', $inv->status)),
+                $methods ?: 'Unpaid',
+                $inv->createdBy?->name ?? 'System',
+            ];
+        });
 
-            fputcsv($file, [
+        return $csvTransfer->streamCsv(
+            'invoices-billing-ledger-'.now()->format('Y-m-d').'.csv',
+            [
                 'Invoice Number',
                 'Invoice Date',
                 'Patient ID',
@@ -505,29 +520,8 @@ class InvoiceController extends Controller
                 'Payment Status',
                 'Payment Methods',
                 'Created By',
-            ]);
-
-            foreach ($invoices as $inv) {
-                $methods = $inv->payments->pluck('payment_method')->unique()->map(fn ($m) => strtoupper($m))->join(', ');
-                fputcsv($file, [
-                    $inv->invoice_number,
-                    $inv->invoice_date?->format('Y-m-d') ?? '',
-                    $inv->patient?->patient_code ?? ($inv->patient?->id ? (string) $inv->patient->id : 'Walk-in'),
-                    $inv->patient?->name ?? 'Walk-in Patient',
-                    $inv->patient?->phone ?? '—',
-                    $inv->visit?->doctor?->name ?? 'Direct Desk Bill',
-                    number_format((float) $inv->subtotal, 2, '.', ''),
-                    number_format((float) $inv->discount_amount, 2, '.', ''),
-                    number_format((float) $inv->total_amount, 2, '.', ''),
-                    number_format((float) $inv->paid_amount, 2, '.', ''),
-                    number_format((float) $inv->due_amount, 2, '.', ''),
-                    ucwords(str_replace('_', ' ', $inv->status)),
-                    $methods ?: 'Unpaid',
-                    $inv->createdBy?->name ?? 'System',
-                ]);
-            }
-
-            fclose($file);
-        }, 200, $headers);
+            ],
+            $rows
+        );
     }
 }

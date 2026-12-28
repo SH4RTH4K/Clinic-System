@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
@@ -39,6 +40,7 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
     const [status, setStatus] = useState(filters.status || 'all');
     const [specimen, setSpecimen] = useState(filters.specimen || 'all');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -196,17 +198,43 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                     title="Diagnostic Lab Investigations (পরীক্ষা-নিরীক্ষা ক্যাটালগ)"
                     subtitle="Standard clinical laboratory tests and imaging investigations for doctor consultation orders and cashier billing."
                     actions={
-                        canCreate && (
-                            <Link
-                                href={route('admin.lab_investigations.create')}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition shadow-xs"
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.lab_investigations.export', {
+                                    search: search || undefined,
+                                    category: category !== 'all' ? category : undefined,
+                                    status: status !== 'all' ? status : undefined,
+                                    specimen: specimen !== 'all' ? specimen : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs"
                             >
-                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                                </svg>
-                                <span>Add Investigation</span>
-                            </Link>
-                        )
+                                <span>📥</span>
+                                <span>Export CSV</span>
+                            </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg border border-primary-300 bg-primary-50 text-primary-700 hover:bg-primary-100 transition shadow-xs"
+                                >
+                                    <span>⬆️</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
+                            {canCreate && (
+                                <Link
+                                    href={route('admin.lab_investigations.create')}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition shadow-xs"
+                                >
+                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                                    </svg>
+                                    <span>Add Investigation</span>
+                                </Link>
+                            )}
+                        </div>
                     }
                 />
 
@@ -475,6 +503,17 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                         onCancel={() => setDeleteTarget(null)}
                     />
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Diagnostic Lab Investigations"
+                    subtitle="Bulk import tests, short codes, Bengali names, specimen types, and billing fees"
+                    templateRoute={route('admin.lab_investigations.import_template')}
+                    templateHelpText="Download the sample CSV template supporting Code, Test Name, Name (BN), Category, Specimen Type, Standard Cost, and Preparation Instructions."
+                    importRoute={route('admin.lab_investigations.import')}
+                    matchKeyLabel="Code or Test Name"
+                />
             </div>
         </AuthenticatedLayout>
     );

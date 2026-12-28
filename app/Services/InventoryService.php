@@ -19,6 +19,8 @@ class InventoryService
     {
         return DB::transaction(function () use ($data, $user): MedicineBatch {
             $initialQty = (float) ($data['initial_quantity'] ?? 0.0);
+            $purchaseInvoice = $data['purchase_invoice'] ?? null;
+            unset($data['purchase_invoice']);
             $data['current_quantity'] = $initialQty;
 
             $batch = MedicineBatch::create($data);
@@ -28,7 +30,7 @@ class InventoryService
                 'transaction_type' => 'purchase',
                 'quantity' => $initialQty,
                 'balance_after' => $initialQty,
-                'reference_number' => $data['purchase_invoice'] ?? null,
+                'reference_number' => $purchaseInvoice,
                 'performed_by' => $user?->id,
                 'notes' => 'Initial stock receipt: '.($data['supplier_name'] ?? 'Supplier'),
             ]);

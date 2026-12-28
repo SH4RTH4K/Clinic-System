@@ -1,3 +1,4 @@
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import DataTable from '@/Components/DataTable';
 import PageHeader from '@/Components/PageHeader';
@@ -37,6 +38,7 @@ export default function Index({
     );
     const [deleteId, setDeleteId] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const onSearch = (e) => {
         if (e) e.preventDefault();
@@ -343,7 +345,7 @@ export default function Index({
                     title="Patients"
                     subtitle="Register and manage patient health records"
                     actions={
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <a
                                 href={route('admin.patients.export', {
                                     search: data.search,
@@ -352,7 +354,7 @@ export default function Index({
                                     blood_group: data.blood_group,
                                     date_filter: data.date_filter,
                                 })}
-                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 transition"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 transition"
                                 title="Export filtered patient list to CSV"
                             >
                                 <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -360,9 +362,19 @@ export default function Index({
                                 </svg>
                                 <span>Export CSV</span>
                             </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg border border-primary-300 bg-primary-50 px-3 py-1.5 text-xs sm:text-sm font-bold text-primary-700 shadow-xs hover:bg-primary-100 transition"
+                                >
+                                    <span>⬆️</span>
+                                    <span>Import CSV</span>
+                                </button>
+                            )}
                             {canCreate ? (
                                 <Link href={route('admin.patients.create')} className="flex-1 sm:flex-initial">
-                                    <PrimaryButton className="w-full justify-center gap-1.5 text-xs sm:text-sm py-2">
+                                    <PrimaryButton className="w-full justify-center gap-1.5 text-xs sm:text-sm min-h-[38px] py-1.5">
                                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.5v15m7.5-7.5h-15" />
                                         </svg>
@@ -770,6 +782,17 @@ export default function Index({
                     isLoading={isDeleting}
                     onConfirm={confirmDelete}
                     onClose={() => setDeleteId(null)}
+                />
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Patient Records (রোগী ইমপোর্ট)"
+                    subtitle="Bulk import new or legacy register patients with automatic numbering profile ID assignment"
+                    templateRoute={route('admin.patients.import_template')}
+                    templateHelpText="Download the sample CSV template supporting Name, Gender, Phone, Age Years, DOB, Guardian, Blood Group, Address, and Old/Legacy ID."
+                    importRoute={route('admin.patients.import')}
+                    matchKeyLabel="Old/Other ID or Name + Phone"
                 />
             </div>
         </AuthenticatedLayout>

@@ -25,6 +25,7 @@ use App\Models\Visit;
 use App\Models\VisitAmendment;
 use App\Models\VisitDraft;
 use App\Services\Admin\ClinicalAccessAuditService;
+use App\Services\Admin\CsvDataTransferService;
 use App\Services\Admin\VisitAuthorizationService;
 use App\Services\CommunicationService;
 use App\Services\InventoryService;
@@ -126,7 +127,7 @@ class VisitController extends Controller
         ]);
     }
 
-    public function export(Request $request)
+    public function export(Request $request, CsvDataTransferService $csvTransfer)
     {
         $query = Visit::query()
             ->with([
@@ -183,19 +184,33 @@ class VisitController extends Controller
         }
 
         $visits = $query->get();
-        $filename = 'visits-export-'.now()->format('Y-m-d-His').'.csv';
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=utf-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
-        ];
+        $rows = $visits->map(function (Visit $v): array {
+            $p = $v->patient;
 
-        $callback = function () use ($visits): void {
-            $file = fopen('php://output', 'w');
-            fputcsv($file, [
+            return [
+                $v->visit_date ? $v->visit_date->format('Y-m-d') : '',
+                $p?->patient_identifier ?? $p?->patient_code ?? "{$p?->patient_no}{$p?->patient_series}",
+                $p?->name ?? 'N/A',
+                ucfirst((string) ($p?->gender ?? '')),
+                $v->age_summary ?? ($p?->age_years ? "{$p->age_years} Y" : ''),
+                $p?->phone ?? '',
+                $v->doctor?->name ?? 'Unassigned',
+                $v->chief_complaint ?? '',
+                $v->final_diagnosis ?: ($v->provisional_diagnosis ?: ''),
+                ucfirst((string) $v->status),
+                $v->prescription_items_count ?? 0,
+                $v->lab_investigations_count ?? 0,
+                $v->follow_up_date ? $v->follow_up_date->format('Y-m-d') : '',
+                $v->invoice?->invoice_number ?? 'Unbilled',
+                $v->invoice?->status ? ucfirst((string) $v->invoice->status) : 'Unbilled',
+                $v->invoice?->total_amount ? number_format((float) $v->invoice->total_amount, 2) : '0.00',
+            ];
+        });
+
+        return $csvTransfer->streamCsv(
+            'visits-export-'.now()->format('Y-m-d-His').'.csv',
+            [
                 'Visit Date',
                 'Patient ID',
                 'Patient Name',
@@ -212,34 +227,9 @@ class VisitController extends Controller
                 'Invoice Number',
                 'Invoice Status',
                 'Invoice Total',
-            ]);
-
-            foreach ($visits as $v) {
-                $p = $v->patient;
-                fputcsv($file, [
-                    $v->visit_date ? $v->visit_date->format('Y-m-d') : '',
-                    $p?->patient_identifier ?? $p?->patient_code ?? "{$p?->patient_no}{$p?->patient_series}",
-                    $p?->name ?? 'N/A',
-                    ucfirst((string) ($p?->gender ?? '')),
-                    $v->age_summary ?? ($p?->age_years ? "{$p->age_years} Y" : ''),
-                    $p?->phone ?? '',
-                    $v->doctor?->name ?? 'Unassigned',
-                    $v->chief_complaint ?? '',
-                    $v->final_diagnosis ?: ($v->provisional_diagnosis ?: ''),
-                    ucfirst((string) $v->status),
-                    $v->prescription_items_count ?? 0,
-                    $v->lab_investigations_count ?? 0,
-                    $v->follow_up_date ? $v->follow_up_date->format('Y-m-d') : '',
-                    $v->invoice?->invoice_number ?? 'Unbilled',
-                    $v->invoice?->status ? ucfirst((string) $v->invoice->status) : 'Unbilled',
-                    $v->invoice?->total_amount ? number_format((float) $v->invoice->total_amount, 2) : '0.00',
-                ]);
-            }
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+            ],
+            $rows
+        );
     }
 
     public function create(Request $request)

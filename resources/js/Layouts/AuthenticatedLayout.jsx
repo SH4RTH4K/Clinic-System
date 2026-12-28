@@ -15,7 +15,7 @@ export default function AuthenticatedLayout({ header, children }) {
     const roles = Array.isArray(rawAuth.roles)
         ? rawAuth.roles
         : (rawAuth.roles && typeof rawAuth.roles === 'object' ? Object.values(rawAuth.roles) : []);
-    const { success, error } = (pageProps.flash && typeof pageProps.flash === 'object') ? pageProps.flash : {};
+    const { success, warning, error } = (pageProps.flash && typeof pageProps.flash === 'object') ? pageProps.flash : {};
     const systemAlerts = (pageProps.systemAlerts && typeof pageProps.systemAlerts === 'object') ? pageProps.systemAlerts : {};
     const pendingMigrations = Number(systemAlerts.pending_migrations || 0);
     const clinic = (pageProps.clinic && typeof pageProps.clinic === 'object') ? pageProps.clinic : {};
@@ -846,8 +846,13 @@ export default function AuthenticatedLayout({ header, children }) {
                         </div>
                     )}
                     {success && (
-                        <div role="status" className="mb-6 rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+                        <div role="status" className="mb-6 rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">
                             {success}
+                        </div>
+                    )}
+                    {warning && (
+                        <div role="alert" className="mb-6 rounded-md bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+                            {warning}
                         </div>
                     )}
                     {error && (

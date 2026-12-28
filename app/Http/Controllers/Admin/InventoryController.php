@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdjustStockRequest;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreMedicineBatchRequest;
 use App\Http\Requests\Admin\UpdateMedicineBatchRequest;
 use App\Models\Manufacturer;
@@ -11,6 +12,8 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Pharmaceutical;
 use App\Models\StockTransaction;
+use App\Services\Admin\CatalogImportExportService;
+use App\Services\Admin\CsvDataTransferService;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -192,7 +195,36 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function exportTransactions(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportStockTransactions($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateInventoryBatches();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('inventory.create'), 403);
+
+        $result = $service->importInventoryBatches(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy'),
+            $request->user()
+        );
+        $flash = $service->formatImportSummary('Inventory batches', $result);
+
+        $response = redirect()->route('admin.inventory.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
+    }
+
+    public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         $query = MedicineBatch::query()->with([
             'medicine:id,name,potency,form',
@@ -207,11 +239,44 @@ class InventoryController extends Controller
             $query->where('is_active', $request->input('status') === 'active');
         }
 
+        if ($request->filled('stock_level') && $request->input('stock_level') !== 'all') {
+            match ($request->input('stock_level')) {
+                'low_stock' => $query->lowStock(),
+                'out_of_stock' => $query->where('current_quantity', '<=', 0),
+                'in_stock' => $query->where('current_quantity', '>', 0),
+                default => null,
+            };
+        }
+
+        if ($request->filled('expiry_status') && $request->input('expiry_status') !== 'all') {
+            match ($request->input('expiry_status')) {
+                'expired' => $query->expired(),
+                'near_expiry' => $query->expiringSoon(90),
+                '30_days' => $query->expiringSoon(30),
+                '60_days' => $query->expiringSoon(60),
+                '90_days' => $query->expiringSoon(90),
+                '180_days' => $query->expiringSoon(180),
+                'valid' => $query->where(fn ($q) => $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>', now()->addDays(90))),
+                default => null,
+            };
+        }
+
+        if ($request->filled('status') && in_array($request->status, ['low_stock', 'expiring', 'expired', 'out_of_stock'], true)) {
+            match ($request->status) {
+                'low_stock' => $query->lowStock(),
+                'expiring' => $query->expiringSoon(30),
+                'expired' => $query->expired(),
+                'out_of_stock' => $query->where('current_quantity', '<=', 0),
+                default => null,
+            };
+        }
+
         if ($request->filled('search')) {
             $term = trim($request->search);
             $query->where(function ($q) use ($term): void {
                 $q->where('batch_number', 'like', "%{$term}%")
                     ->orWhere('supplier_name', 'like', "%{$term}%")
+                    ->orWhere('potency', 'like', "%{$term}%")
                     ->orWhereHas('medicine', fn ($m) => $m->where('name', 'like', "%{$term}%"))
                     ->orWhereHas('pharmaceutical', fn ($p) => $p->where('brand_name', 'like', "%{$term}%")->orWhere('generic_name', 'like', "%{$term}%"));
             });
@@ -222,21 +287,38 @@ class InventoryController extends Controller
             'expiry_asc' => $query->orderByRaw('CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END, expiry_date ASC'),
             'stock_asc' => $query->orderBy('current_quantity', 'asc'),
             'valuation_desc' => $query->orderByRaw('(current_quantity * selling_price) DESC'),
+            'name_asc' => $query->orderBy('batch_number', 'asc'),
             default => $query->latest(),
         };
 
         $batches = $query->get();
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="pharmacy-stocktake-audit-'.now()->format('Y-m-d').'.csv"',
-        ];
+        $rows = $batches->map(function (MedicineBatch $b): array {
+            $costVal = (float) $b->current_quantity * (float) $b->purchase_price;
+            $retailVal = (float) $b->current_quantity * (float) $b->selling_price;
+            $strengthOrPotency = $b->item_type === 'remedy' ? ($b->potency ?? $b->medicine?->potency) : ($b->pharmaceutical?->strength ?? '—');
+            $supplierOrMfr = $b->supplier_name ?: ($b->pharmaceutical?->manufacturer ?? '—');
 
-        return response()->stream(function () use ($batches): void {
-            $file = fopen('php://output', 'w');
-            fwrite($file, "\xEF\xBB\xBF"); // UTF-8 BOM
+            return [
+                $b->batch_number,
+                $b->item_type === 'remedy' ? 'Homeopathic Remedy' : 'Conventional Pharmaceutical',
+                $b->item_name,
+                $strengthOrPotency ?? '—',
+                $supplierOrMfr,
+                number_format((float) $b->purchase_price, 2, '.', ''),
+                number_format((float) $b->selling_price, 2, '.', ''),
+                (float) $b->current_quantity,
+                (float) $b->reorder_level,
+                $b->expiry_date?->format('Y-m-d') ?? 'No Expiry',
+                number_format($costVal, 2, '.', ''),
+                number_format($retailVal, 2, '.', ''),
+                $b->is_active ? 'Active' : 'Inactive',
+            ];
+        });
 
-            fputcsv($file, [
+        return $csvTransfer->streamCsv(
+            'pharmacy-stocktake-audit-'.now()->format('Y-m-d').'.csv',
+            [
                 'Batch Number',
                 'Item Type',
                 'Item Name',
@@ -250,36 +332,12 @@ class InventoryController extends Controller
                 'Stock Valuation Cost (BDT)',
                 'Stock Valuation Retail (BDT)',
                 'Status',
-            ]);
-
-            foreach ($batches as $b) {
-                $costVal = (float) $b->current_quantity * (float) $b->purchase_price;
-                $retailVal = (float) $b->current_quantity * (float) $b->selling_price;
-                $strengthOrPotency = $b->item_type === 'remedy' ? ($b->potency ?? $b->medicine?->potency) : ($b->pharmaceutical?->strength ?? '—');
-                $supplierOrMfr = $b->supplier_name ?: ($b->pharmaceutical?->manufacturer ?? '—');
-
-                fputcsv($file, [
-                    $b->batch_number,
-                    $b->item_type === 'remedy' ? 'Homeopathic Remedy' : 'Conventional Pharmaceutical',
-                    $b->item_name,
-                    $strengthOrPotency ?? '—',
-                    $supplierOrMfr,
-                    number_format((float) $b->purchase_price, 2, '.', ''),
-                    number_format((float) $b->selling_price, 2, '.', ''),
-                    (float) $b->current_quantity,
-                    (float) $b->reorder_level,
-                    $b->expiry_date?->format('Y-m-d') ?? 'No Expiry',
-                    number_format($costVal, 2, '.', ''),
-                    number_format($retailVal, 2, '.', ''),
-                    $b->is_active ? 'Active' : 'Inactive',
-                ]);
-            }
-
-            fclose($file);
-        }, 200, $headers);
+            ],
+            $rows
+        );
     }
 
-    public function exportPurchaseOrderDraft(Request $request): StreamedResponse
+    public function exportPurchaseOrderDraft(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         $query = MedicineBatch::query()
             ->active()
@@ -295,16 +353,31 @@ class InventoryController extends Controller
 
         $batches = $query->orderBy('reorder_level', 'desc')->get();
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="pharmacy-purchase-order-draft-'.now()->format('Y-m-d').'.csv"',
-        ];
+        $rows = $batches->map(function (MedicineBatch $b): array {
+            $currentQty = (float) $b->current_quantity;
+            $reorderLvl = (float) $b->reorder_level;
+            $suggestedQty = max(10.0, ($reorderLvl * 2) - $currentQty);
+            $estCost = $suggestedQty * (float) $b->purchase_price;
+            $strengthOrPotency = $b->item_type === 'remedy' ? ($b->potency ?? $b->medicine?->potency) : ($b->pharmaceutical?->strength ?? '—');
+            $supplierOrMfr = $b->supplier_name ?: ($b->pharmaceutical?->manufacturer ?? '—');
 
-        return response()->stream(function () use ($batches): void {
-            $file = fopen('php://output', 'w');
-            fwrite($file, "\xEF\xBB\xBF"); // UTF-8 BOM
+            return [
+                $b->item_type === 'remedy' ? 'Homeopathic Remedy' : 'Conventional Pharmaceutical',
+                $b->item_name,
+                $strengthOrPotency ?? '—',
+                $supplierOrMfr,
+                $currentQty,
+                $reorderLvl,
+                $suggestedQty,
+                number_format((float) $b->purchase_price, 2, '.', ''),
+                number_format($estCost, 2, '.', ''),
+                $b->batch_number,
+            ];
+        });
 
-            fputcsv($file, [
+        return $csvTransfer->streamCsv(
+            'pharmacy-purchase-order-draft-'.now()->format('Y-m-d').'.csv',
+            [
                 'Item Type',
                 'Item Name',
                 'Potency / Strength',
@@ -315,31 +388,8 @@ class InventoryController extends Controller
                 'Unit Purchase Price (BDT)',
                 'Estimated Cost (BDT)',
                 'Batch Ref',
-            ]);
-
-            foreach ($batches as $b) {
-                $currentQty = (float) $b->current_quantity;
-                $reorderLvl = (float) $b->reorder_level;
-                $suggestedQty = max(10.0, ($reorderLvl * 2) - $currentQty);
-                $estCost = $suggestedQty * (float) $b->purchase_price;
-                $strengthOrPotency = $b->item_type === 'remedy' ? ($b->potency ?? $b->medicine?->potency) : ($b->pharmaceutical?->strength ?? '—');
-                $supplierOrMfr = $b->supplier_name ?: ($b->pharmaceutical?->manufacturer ?? '—');
-
-                fputcsv($file, [
-                    $b->item_type === 'remedy' ? 'Homeopathic Remedy' : 'Conventional Pharmaceutical',
-                    $b->item_name,
-                    $strengthOrPotency ?? '—',
-                    $supplierOrMfr,
-                    $currentQty,
-                    $reorderLvl,
-                    $suggestedQty,
-                    number_format((float) $b->purchase_price, 2, '.', ''),
-                    number_format($estCost, 2, '.', ''),
-                    $b->batch_number,
-                ]);
-            }
-
-            fclose($file);
-        }, 200, $headers);
+            ],
+            $rows
+        );
     }
 }

@@ -12,6 +12,7 @@ use App\Models\ClinicSetting;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Services\Admin\AppointmentRequestPatientMatcher;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\CommunicationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AppointmentRequestController extends Controller
 {
@@ -440,5 +442,10 @@ class AppointmentRequestController extends Controller
     private function formatTime(?string $time): ?string
     {
         return $time === null ? null : substr($time, 0, 5);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportAppointments($request);
     }
 }

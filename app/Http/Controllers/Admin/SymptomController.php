@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreSymptomRequest;
 use App\Http\Requests\Admin\UpdateSymptomRequest;
 use App\Models\Symptom;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SymptomController extends Controller
 {
@@ -134,5 +137,33 @@ class SymptomController extends Controller
 
         return redirect()->route('admin.symptoms.index')
             ->with('success', 'Symptom rubric removed.');
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportSymptoms($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateSymptoms();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('symptoms.create'), 403);
+
+        $result = $service->importSymptoms(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Symptoms', $result);
+
+        $response = redirect()->route('admin.symptoms.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

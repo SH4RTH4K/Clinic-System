@@ -274,14 +274,30 @@ export default function Index({
                     title="Doctors &amp; Practitioners (চিকিৎসক তালিকা)"
                     subtitle="Manage clinic physicians, medical qualifications, government registrations, digital signatures, and chamber schedules"
                     actions={
-                        canCreate ? (
-                            <Link
-                                href={route('admin.doctors.create')}
-                                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition inline-flex items-center gap-1.5"
-                            >
-                                + Add Doctor
-                            </Link>
-                        ) : null
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            {canView && (
+                                <a
+                                    href={route('admin.doctors.export', {
+                                        search: search || undefined,
+                                        status: status !== 'all' ? status : undefined,
+                                        account: account !== 'all' ? account : undefined,
+                                    })}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition"
+                                >
+                                    <span>📥</span> Export CSV
+                                </a>
+                            )}
+                            {canCreate ? (
+                                <Link
+                                    href={route('admin.doctors.create')}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition"
+                                >
+                                    + Add Doctor
+                                </Link>
+                            ) : null}
+                        </div>
                     }
                 />
 

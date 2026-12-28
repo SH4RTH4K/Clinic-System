@@ -9,6 +9,7 @@ use App\Models\ClinicSetting;
 use App\Models\Patient;
 use App\Models\PatientNotification;
 use App\Models\Visit;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\CommunicationService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CommunicationController extends Controller
 {
@@ -209,5 +211,10 @@ class CommunicationController extends Controller
             'share_url' => $visit->share_url,
             'phone' => $visit->patient?->phone,
         ]);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportCommunications($request);
     }
 }

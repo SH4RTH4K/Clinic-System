@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
@@ -22,6 +23,7 @@ export default function Index({
     const [defaultFilter, setDefaultFilter] = useState(filters.default || 'all');
     const [status, setStatus] = useState(filters.status || 'all');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -202,14 +204,38 @@ export default function Index({
                     title="Advice Templates &amp; Instructions (পরামর্শ ও স্বাস্থ্যবিধি)"
                     subtitle="Manage pre-configured clinical advice, homeopathic rules, and lifestyle guidelines attached to prescriptions"
                     actions={
-                        canCreate ? (
-                            <Link
-                                href={route('admin.advice_items.create')}
-                                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition inline-flex items-center gap-1"
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.advice_items.export', {
+                                    search: search || undefined,
+                                    category: category !== 'all' ? category : undefined,
+                                    default: defaultFilter !== 'all' ? defaultFilter : undefined,
+                                    status: status !== 'all' ? status : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition"
                             >
-                                + New Advice Item
-                            </Link>
-                        ) : null
+                                <span>📥</span> Export CSV
+                            </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 border border-primary-300 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-lg text-xs font-bold shadow-xs transition"
+                                >
+                                    <span>⬆️</span> Import
+                                </button>
+                            )}
+                            {canCreate ? (
+                                <Link
+                                    href={route('admin.advice_items.create')}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 min-h-[38px] px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition"
+                                >
+                                    + New Advice Item
+                                </Link>
+                            ) : null}
+                        </div>
                     }
                 />
 
@@ -431,6 +457,17 @@ export default function Index({
                     isDestructive={true}
                     onConfirm={confirmDelete}
                     onCancel={() => setDeleteTarget(null)}
+                />
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Clinical Advice Templates"
+                    subtitle="Bulk import bilingual prescription advice guidelines"
+                    templateRoute={route('admin.advice_items.import_template')}
+                    templateHelpText="Download the sample CSV template containing Text (BN), Text (EN), Category, Is Default, Is Active, and Sort Order."
+                    importRoute={route('admin.advice_items.import')}
+                    matchKeyLabel="Bengali Text (Text BN)"
                 />
             </div>
         </AuthenticatedLayout>

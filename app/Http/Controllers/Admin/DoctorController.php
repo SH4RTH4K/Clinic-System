@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateDoctorRequest;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Models\Visit;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DoctorController extends Controller
 {
@@ -286,5 +288,10 @@ class DoctorController extends Controller
             )) {
             File::delete($legacyPath);
         }
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportDoctors($request);
     }
 }

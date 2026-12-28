@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StorePatientRequest;
 use App\Http\Requests\Admin\UpdatePatientMedicalHistoryRequest;
 use App\Http\Requests\Admin\UpdatePatientRequest;
@@ -16,10 +17,13 @@ use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
 use App\Services\Admin\AppointmentRequestPatientMatcher;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\ClinicalAccessAuditService;
+use App\Services\Admin\CsvDataTransferService;
 use App\Services\BarcodeService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonInterface;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +31,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PatientController extends Controller
 {
@@ -117,7 +122,7 @@ class PatientController extends Controller
         ]);
     }
 
-    public function export(Request $request)
+    public function export(Request $request, CsvDataTransferService $csvTransfer)
     {
         $user = $request->user();
         abort_unless($user && ($user->hasRole('Super Admin') || $user->can('patients.view')), 403);
@@ -158,19 +163,23 @@ class PatientController extends Controller
             ->latest()
             ->get();
 
-        $filename = 'patients-export-'.now()->format('Y-m-d-His').'.csv';
+        $rows = $patients->map(fn (Patient $p): array => [
+            $p->patient_identifier ?? $p->patient_code ?? "{$p->patient_no}{$p->patient_series}",
+            $p->old_or_other_id ?? '',
+            $p->name,
+            $p->guardian_name ? "{$p->guardian_name} ({$p->guardian_relationship})" : '',
+            ucfirst((string) $p->gender),
+            $p->age_years ?? '',
+            $p->dob ? $p->dob->format('Y-m-d') : '',
+            $p->phone ?? '',
+            $p->blood_group ?? '',
+            $p->address ?? '',
+            $p->created_at ? $p->created_at->format('Y-m-d H:i') : '',
+        ]);
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=utf-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
-        ];
-
-        $callback = function () use ($patients): void {
-            $file = fopen('php://output', 'w');
-            fputcsv($file, [
+        return $csvTransfer->streamCsv(
+            'patients-export-'.now()->format('Y-m-d-His').'.csv',
+            [
                 'Patient ID',
                 'Old/Other ID',
                 'Name',
@@ -182,28 +191,9 @@ class PatientController extends Controller
                 'Blood Group',
                 'Address',
                 'Registered Date',
-            ]);
-
-            foreach ($patients as $p) {
-                fputcsv($file, [
-                    $p->patient_identifier ?? $p->patient_code ?? "{$p->patient_no}{$p->patient_series}",
-                    $p->old_or_other_id ?? '',
-                    $p->name,
-                    $p->guardian_name ? "{$p->guardian_name} ({$p->guardian_relationship})" : '',
-                    ucfirst((string) $p->gender),
-                    $p->age_years ?? '',
-                    $p->dob ? $p->dob->format('Y-m-d') : '',
-                    $p->phone ?? '',
-                    $p->blood_group ?? '',
-                    $p->address ?? '',
-                    $p->created_at ? $p->created_at->format('Y-m-d H:i') : '',
-                ]);
-            }
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+            ],
+            $rows
+        );
     }
 
     /**
@@ -907,5 +897,30 @@ class PatientController extends Controller
         }
 
         return $fieldConfig;
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templatePatients();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->hasRole('Super Admin') || $user->can('patients.create')), 403);
+
+        $result = $service->importPatients(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy'),
+            $user
+        );
+        $flash = $service->formatImportSummary('Patients', $result);
+
+        $response = redirect()->route('admin.patients.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

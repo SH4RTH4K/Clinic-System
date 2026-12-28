@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Doctor;
 use App\Models\PrescriptionItem;
 use App\Models\Visit;
+use App\Services\Admin\CsvDataTransferService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -195,7 +196,7 @@ class ReportController extends Controller
     /**
      * Stream CSV export of clinical consultation reports.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         $this->authorizeAccess($request);
 
@@ -217,12 +218,9 @@ class ReportController extends Controller
 
         $fileName = 'clinical_reports_export_'.now()->format('Y_m_d_His').'.csv';
 
-        return response()->streamDownload(function () use ($query): void {
-            $handle = fopen('php://output', 'w');
-            // Write UTF-8 BOM for Excel compatibility
-            fwrite($handle, "\xEF\xBB\xBF");
-
-            fputcsv($handle, [
+        return $csvTransfer->streamCsv(
+            $fileName,
+            [
                 'Visit Date',
                 'Visit ID',
                 'Patient Name',
@@ -236,36 +234,33 @@ class ReportController extends Controller
                 'Provisional Diagnosis',
                 'Final Diagnosis',
                 'Prescribed Items Count',
-            ]);
+            ],
+            function ($handle, CsvDataTransferService $service) use ($query): void {
+                $query->chunk(200, function ($chunk) use ($handle, $service): void {
+                    foreach ($chunk as $v) {
+                        $patient = $v->patient;
+                        $code = $patient?->patient_code ?? "{$patient?->patient_no}{$patient?->patient_series}";
 
-            $query->chunk(200, function ($chunk) use ($handle): void {
-                foreach ($chunk as $v) {
-                    $patient = $v->patient;
-                    $code = $patient?->patient_code ?? "{$patient?->patient_no}{$patient?->patient_series}";
-
-                    fputcsv($handle, [
-                        $v->visit_date ? $v->visit_date->format('Y-m-d') : '',
-                        $v->id,
-                        $patient?->name ?? 'Unknown',
-                        $code,
-                        $patient?->phone ?? '',
-                        $patient?->gender ?? '',
-                        $v->age_summary ?? $patient?->age_years ?? '',
-                        $v->doctor?->name ?? 'Unassigned',
-                        ucfirst((string) $v->status),
-                        $v->chief_complaint ?? '',
-                        $v->provisional_diagnosis ?? '',
-                        $v->final_diagnosis ?? '',
-                        $v->prescription_items_count ?? 0,
-                    ]);
-                }
-            });
-
-            fclose($handle);
-        }, $fileName, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Cache-Control' => 'no-store, no-cache',
-        ]);
+                        $service->writeRow($handle, [
+                            $v->visit_date ? $v->visit_date->format('Y-m-d') : '',
+                            $v->id,
+                            $patient?->name ?? 'Unknown',
+                            $code,
+                            $patient?->phone ?? '',
+                            $patient?->gender ?? '',
+                            $v->age_summary ?? $patient?->age_years ?? '',
+                            $v->doctor?->name ?? 'Unassigned',
+                            ucfirst((string) $v->status),
+                            $v->chief_complaint ?? '',
+                            $v->provisional_diagnosis ?? '',
+                            $v->final_diagnosis ?? '',
+                            $v->prescription_items_count ?? 0,
+                        ]);
+                    }
+                });
+            },
+            false
+        );
     }
 
     /**

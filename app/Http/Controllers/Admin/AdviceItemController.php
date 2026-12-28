@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreAdviceItemRequest;
 use App\Http\Requests\Admin\UpdateAdviceItemRequest;
 use App\Models\AdviceItem;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdviceItemController extends Controller
 {
@@ -115,5 +118,37 @@ class AdviceItemController extends Controller
         $adviceItem->delete();
 
         return back()->with('success', 'Clinical advice item removed successfully.');
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportAdviceItems($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateAdviceItems();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless(
+            $request->user()?->can('advice_items.create') === true
+            || $request->user()?->can('settings.create') === true,
+            403
+        );
+
+        $result = $service->importAdviceItems(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Advice items', $result);
+
+        $response = redirect()->route('admin.advice_items.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

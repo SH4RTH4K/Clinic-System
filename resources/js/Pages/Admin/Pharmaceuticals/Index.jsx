@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
@@ -41,6 +42,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
     const [selectedStock, setSelectedStock] = useState(filters.stock_status || 'all');
     const [perPage, setPerPage] = useState(filters.per_page || '15');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -235,23 +237,34 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                     title="Pharmaceutical Drugs (ঔষধ ক্যাটালগ)"
                     subtitle="General Practice & Allopathy medication catalog: generic & brand names, strengths, dosage forms, and batch inventory."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <a
                                 href={route('admin.pharmaceuticals.export', {
                                     search: searchTerm || undefined,
                                     dosage_form: selectedForm !== 'all' ? selectedForm : undefined,
                                     status: selectedStatus !== 'all' ? selectedStatus : undefined,
+                                    stock_status: selectedStock !== 'all' ? selectedStock : undefined,
                                 })}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition border border-gray-200 shadow-2xs"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition border border-gray-200 shadow-2xs"
                                 title="Download filtered catalog as CSV"
                             >
                                 <span>📥</span>
                                 <span>Export CSV</span>
                             </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg border border-primary-300 bg-primary-50 text-primary-700 hover:bg-primary-100 transition shadow-2xs"
+                                >
+                                    <span>⬆️</span>
+                                    <span>Import</span>
+                                </button>
+                            )}
                             {canCreate ? (
                                 <Link
                                     href={route('admin.pharmaceuticals.create')}
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition shadow-xs"
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition shadow-xs"
                                 >
                                     <span>+</span>
                                     <span>Add Pharmaceutical Drug</span>
@@ -260,7 +273,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                 <button
                                     type="button"
                                     disabled
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-primary-600 text-white opacity-50 cursor-not-allowed shadow-xs"
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-primary-600 text-white opacity-50 cursor-not-allowed shadow-xs"
                                 >
                                     + Add Pharmaceutical Drug
                                 </button>
@@ -525,6 +538,17 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                         onCancel={() => setDeleteTarget(null)}
                     />
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Pharmaceutical Drugs (ঔষধ ইমপোর্ট)"
+                    subtitle="Bulk import Allopathic brand names, generics, dosage forms, strengths, and manufacturers"
+                    templateRoute={route('admin.pharmaceuticals.import_template')}
+                    templateHelpText="Download the sample CSV template supporting Brand Name, Generic Name, Dosage Form, Strength, and Manufacturer."
+                    importRoute={route('admin.pharmaceuticals.import')}
+                    matchKeyLabel="Brand Name + Strength + Dosage Form"
+                />
             </div>
         </AuthenticatedLayout>
     );

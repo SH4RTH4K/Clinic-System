@@ -67,8 +67,11 @@ Route::middleware(['auth', 'role:Super Admin', 'permission:roles.update'])
     ->put('permissions/{role}', [PermissionController::class, 'update'])->name('permissions.update');
 
 // Patients
-Route::middleware(['auth', 'role_or_permission:Super Admin|patients.create'])
-    ->group(fn () => Route::resource('patients', PatientController::class)->only(['create', 'store']));
+Route::middleware(['auth', 'role_or_permission:Super Admin|patients.create'])->group(function () {
+    Route::post('patients/import', [PatientController::class, 'import'])->name('patients.import');
+    Route::get('patients/import-template', [PatientController::class, 'downloadTemplate'])->name('patients.import_template');
+    Route::resource('patients', PatientController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'role_or_permission:Super Admin|patients.view'])->group(function () {
     Route::get('patients/export', [PatientController::class, 'export'])->name('patients.export');
     Route::get('patients/search', [PatientController::class, 'search'])->name('patients.search');
@@ -122,8 +125,11 @@ Route::middleware(['auth', 'permission:medicines.delete'])
     ->group(fn () => Route::resource('medicines', MedicineController::class)->only(['destroy']));
 
 // Pharmaceuticals (General Practice & Dual Mode Catalog)
-Route::middleware(['auth', 'permission:pharmaceuticals.create'])
-    ->group(fn () => Route::resource('pharmaceuticals', PharmaceuticalController::class)->only(['create', 'store']));
+Route::middleware(['auth', 'permission:pharmaceuticals.create'])->group(function () {
+    Route::post('pharmaceuticals/import', [PharmaceuticalController::class, 'import'])->name('pharmaceuticals.import');
+    Route::get('pharmaceuticals/import-template', [PharmaceuticalController::class, 'downloadTemplate'])->name('pharmaceuticals.import_template');
+    Route::resource('pharmaceuticals', PharmaceuticalController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'permission:pharmaceuticals.view'])->group(function () {
     Route::get('pharmaceuticals/search', [PharmaceuticalController::class, 'search'])->name('pharmaceuticals.search');
     Route::get('pharmaceuticals/export', [PharmaceuticalController::class, 'export'])->name('pharmaceuticals.export');
@@ -135,10 +141,14 @@ Route::middleware(['auth', 'permission:pharmaceuticals.delete'])
     ->group(fn () => Route::resource('pharmaceuticals', PharmaceuticalController::class)->only(['destroy']));
 
 // Diagnostic Lab Investigations
-Route::middleware(['auth', 'permission:lab_investigations.create'])
-    ->group(fn () => Route::resource('lab-investigations', LabInvestigationController::class)->only(['create', 'store'])->names('lab_investigations'));
+Route::middleware(['auth', 'permission:lab_investigations.create'])->group(function () {
+    Route::post('lab-investigations/import', [LabInvestigationController::class, 'import'])->name('lab_investigations.import');
+    Route::get('lab-investigations/import-template', [LabInvestigationController::class, 'downloadTemplate'])->name('lab_investigations.import_template');
+    Route::resource('lab-investigations', LabInvestigationController::class)->only(['create', 'store'])->names('lab_investigations');
+});
 Route::middleware(['auth', 'permission:lab_investigations.view'])->group(function () {
     Route::get('lab-investigations/search', [LabInvestigationController::class, 'search'])->name('lab_investigations.search');
+    Route::get('lab-investigations/export', [LabInvestigationController::class, 'export'])->name('lab_investigations.export');
     Route::resource('lab-investigations', LabInvestigationController::class)->only(['index', 'show'])->names('lab_investigations');
 });
 Route::middleware(['auth', 'permission:lab_investigations.update'])
@@ -147,10 +157,14 @@ Route::middleware(['auth', 'permission:lab_investigations.delete'])
     ->group(fn () => Route::resource('lab-investigations', LabInvestigationController::class)->only(['destroy'])->names('lab_investigations'));
 
 // Pharmaceutical & Remedy Manufacturers
-Route::middleware(['auth', 'permission:manufacturers.create'])
-    ->group(fn () => Route::resource('manufacturers', ManufacturerController::class)->only(['create', 'store']));
+Route::middleware(['auth', 'permission:manufacturers.create'])->group(function () {
+    Route::post('manufacturers/import', [ManufacturerController::class, 'import'])->name('manufacturers.import');
+    Route::get('manufacturers/import-template', [ManufacturerController::class, 'downloadTemplate'])->name('manufacturers.import_template');
+    Route::resource('manufacturers', ManufacturerController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'permission:manufacturers.view'])->group(function () {
     Route::get('manufacturers/search', [ManufacturerController::class, 'search'])->name('manufacturers.search');
+    Route::get('manufacturers/export', [ManufacturerController::class, 'export'])->name('manufacturers.export');
     Route::resource('manufacturers', ManufacturerController::class)->only(['index', 'show']);
 });
 Route::middleware(['auth', 'permission:manufacturers.update'])
@@ -164,8 +178,11 @@ Route::middleware(['auth', 'permission:inventory.view'])->group(function () {
     Route::get('inventory/export', [InventoryController::class, 'export'])->name('inventory.export');
     Route::get('inventory/purchase-order-draft', [InventoryController::class, 'exportPurchaseOrderDraft'])->name('inventory.purchase_order_draft');
     Route::get('inventory/transactions', [InventoryController::class, 'transactions'])->name('inventory.transactions');
+    Route::get('inventory/transactions/export', [InventoryController::class, 'exportTransactions'])->name('inventory.transactions.export');
 });
 Route::middleware(['auth', 'permission:inventory.create'])->group(function () {
+    Route::post('inventory/import', [InventoryController::class, 'import'])->name('inventory.import');
+    Route::get('inventory/import-template', [InventoryController::class, 'downloadTemplate'])->name('inventory.import_template');
     Route::get('inventory/create', [InventoryController::class, 'create'])->name('inventory.create');
     Route::post('inventory', [InventoryController::class, 'store'])->name('inventory.store');
 });
@@ -179,10 +196,15 @@ Route::middleware(['auth', 'permission:inventory.delete'])
     ->name('inventory.destroy');
 
 // Symptoms
-Route::middleware(['auth', 'permission:symptoms.create'])
-    ->group(fn () => Route::resource('symptoms', SymptomController::class)->only(['create', 'store']));
-Route::middleware(['auth', 'permission:symptoms.view'])
-    ->group(fn () => Route::resource('symptoms', SymptomController::class)->only(['index', 'show']));
+Route::middleware(['auth', 'permission:symptoms.create'])->group(function () {
+    Route::post('symptoms/import', [SymptomController::class, 'import'])->name('symptoms.import');
+    Route::get('symptoms/import-template', [SymptomController::class, 'downloadTemplate'])->name('symptoms.import_template');
+    Route::resource('symptoms', SymptomController::class)->only(['create', 'store']);
+});
+Route::middleware(['auth', 'permission:symptoms.view'])->group(function () {
+    Route::get('symptoms/export', [SymptomController::class, 'export'])->name('symptoms.export');
+    Route::resource('symptoms', SymptomController::class)->only(['index', 'show']);
+});
 Route::middleware(['auth', 'permission:symptoms.update'])
     ->group(fn () => Route::resource('symptoms', SymptomController::class)->only(['edit', 'update']));
 Route::middleware(['auth', 'permission:symptoms.delete'])
@@ -234,6 +256,7 @@ Route::middleware(['auth', 'permission:clinical_records.view', 'permission:visit
 Route::middleware(['auth', 'permission:symptom_medicine_map.create'])
     ->group(fn () => Route::resource('symptom_medicine_map', SymptomMedicineMapController::class)->only(['create', 'store']));
 Route::middleware(['auth', 'permission:symptom_medicine_map.view'])->group(function () {
+    Route::get('symptom_medicine_map/export', [SymptomMedicineMapController::class, 'export'])->name('symptom_medicine_map.export');
     Route::resource('symptom_medicine_map', SymptomMedicineMapController::class)->only(['index']);
 });
 Route::middleware(['auth', 'permission:symptom_medicine_map.update'])
@@ -244,10 +267,11 @@ Route::middleware(['auth', 'permission:symptom_medicine_map.update'])
     ->post('symptom_medicine_map/{mapping}/restore', [SymptomMedicineMapController::class, 'restore'])->name('symptom_medicine_map.restore');
 Route::middleware(['auth', 'permission:symptom_medicine_map.update|symptom_medicine_map.review'])
     ->group(fn () => Route::resource('symptom_medicine_map', SymptomMedicineMapController::class)->only(['edit', 'update']));
-Route::middleware(['auth', 'permission:symptom_medicine_map.create'])
-    ->post('symptom_medicine_map/import', [SymptomMedicineMapController::class, 'previewImport'])->name('symptom_medicine_map.import');
-Route::middleware(['auth', 'permission:symptom_medicine_map.create'])
-    ->post('symptom_medicine_map/import/confirm', [SymptomMedicineMapController::class, 'confirmImport'])->name('symptom_medicine_map.import.confirm');
+Route::middleware(['auth', 'permission:symptom_medicine_map.create'])->group(function () {
+    Route::post('symptom_medicine_map/import', [SymptomMedicineMapController::class, 'previewImport'])->name('symptom_medicine_map.import');
+    Route::get('symptom_medicine_map/import-template', [SymptomMedicineMapController::class, 'downloadTemplate'])->name('symptom_medicine_map.import_template');
+    Route::post('symptom_medicine_map/import/confirm', [SymptomMedicineMapController::class, 'confirmImport'])->name('symptom_medicine_map.import.confirm');
+});
 Route::middleware(['auth', 'permission:symptom_medicine_map.delete'])
     ->group(fn () => Route::resource('symptom_medicine_map', SymptomMedicineMapController::class)->only(['destroy']));
 
@@ -280,12 +304,13 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.
     ->put('settings/prescription-config', [PrescriptionOptionController::class, 'update'])->name('settings.prescription_config');
 
 // Doctor profiles
-Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.view'])
-    ->get('doctors/{doctor}/photo', [DoctorPhotoController::class, 'showAdmin'])->name('doctors.photo');
+Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.view'])->group(function () {
+    Route::get('doctors/export', [DoctorController::class, 'export'])->name('doctors.export');
+    Route::get('doctors/{doctor}/photo', [DoctorPhotoController::class, 'showAdmin'])->name('doctors.photo');
+    Route::resource('doctors', DoctorController::class)->only(['index', 'show']);
+});
 Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.create'])
     ->group(fn () => Route::resource('doctors', DoctorController::class)->only(['create', 'store']));
-Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.view'])
-    ->group(fn () => Route::resource('doctors', DoctorController::class)->only(['index', 'show']));
 Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.update'])
     ->group(function () {
         Route::patch('doctors/{doctor}/toggle-status', [DoctorController::class, 'toggleStatus'])->name('doctors.toggle-status');
@@ -295,17 +320,25 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|doctors.delete'])
     ->group(fn () => Route::resource('doctors', DoctorController::class)->only(['destroy']));
 
 // Keep shared settings permissions as a compatibility path for existing role assignments.
-Route::middleware(['auth', 'permission:advice_items.create|settings.create'])
-    ->group(fn () => Route::resource('advice_items', AdviceItemController::class)->only(['create', 'store']));
+Route::middleware(['auth', 'permission:advice_items.create|settings.create'])->group(function () {
+    Route::post('advice_items/import', [AdviceItemController::class, 'import'])->name('advice_items.import');
+    Route::get('advice_items/import-template', [AdviceItemController::class, 'downloadTemplate'])->name('advice_items.import_template');
+    Route::resource('advice_items', AdviceItemController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'permission:advice_items.update|settings.update'])
     ->group(fn () => Route::resource('advice_items', AdviceItemController::class)->only(['edit', 'update']));
 Route::middleware(['auth', 'permission:advice_items.delete|settings.delete'])
     ->group(fn () => Route::resource('advice_items', AdviceItemController::class)->only(['destroy']));
-Route::middleware(['auth', 'permission:advice_items.view|settings.view'])
-    ->group(fn () => Route::resource('advice_items', AdviceItemController::class)->only(['index', 'show']));
+Route::middleware(['auth', 'permission:advice_items.view|settings.view'])->group(function () {
+    Route::get('advice_items/export', [AdviceItemController::class, 'export'])->name('advice_items.export');
+    Route::resource('advice_items', AdviceItemController::class)->only(['index', 'show']);
+});
 
-Route::middleware(['auth', 'permission:food_restrictions.create|settings.create'])
-    ->group(fn () => Route::resource('food_restrictions', FoodRestrictionController::class)->only(['create', 'store']));
+Route::middleware(['auth', 'permission:food_restrictions.create|settings.create'])->group(function () {
+    Route::post('food_restrictions/import', [FoodRestrictionController::class, 'import'])->name('food_restrictions.import');
+    Route::get('food_restrictions/import-template', [FoodRestrictionController::class, 'downloadTemplate'])->name('food_restrictions.import_template');
+    Route::resource('food_restrictions', FoodRestrictionController::class)->only(['create', 'store']);
+});
 Route::middleware(['auth', 'permission:food_restrictions.update|settings.update'])
     ->group(function () {
         Route::patch('food_restrictions/{food_restriction}/toggle-status', [FoodRestrictionController::class, 'toggleStatus'])->name('food_restrictions.toggle-status');
@@ -314,8 +347,10 @@ Route::middleware(['auth', 'permission:food_restrictions.update|settings.update'
     });
 Route::middleware(['auth', 'permission:food_restrictions.delete|settings.delete'])
     ->group(fn () => Route::resource('food_restrictions', FoodRestrictionController::class)->only(['destroy']));
-Route::middleware(['auth', 'permission:food_restrictions.view|settings.view'])
-    ->group(fn () => Route::resource('food_restrictions', FoodRestrictionController::class)->only(['index', 'show']));
+Route::middleware(['auth', 'permission:food_restrictions.view|settings.view'])->group(function () {
+    Route::get('food_restrictions/export', [FoodRestrictionController::class, 'export'])->name('food_restrictions.export');
+    Route::resource('food_restrictions', FoodRestrictionController::class)->only(['index', 'show']);
+});
 
 // Reports
 Route::middleware([
@@ -385,6 +420,7 @@ Route::middleware(['auth', 'role:Super Admin'])->prefix('system/git-repository')
 // Appointments
 Route::middleware(['auth', 'role_or_permission:Super Admin|appointments.view'])->group(function () {
     Route::get('/appointment-requests', [AdminApptController::class, 'index'])->name('appointment_requests.index');
+    Route::get('/appointment-requests/export', [AdminApptController::class, 'export'])->name('appointment_requests.export');
 });
 Route::middleware(['auth', 'role_or_permission:Super Admin|appointments.create'])->group(function () {
     Route::get('/appointment-requests/create', [AdminApptController::class, 'create'])->name('appointment_requests.create');
@@ -461,6 +497,7 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|calendar.manage'])->g
 // Patient Communications (SMS & WhatsApp logs)
 Route::middleware(['auth', 'role_or_permission:Super Admin|communications.view'])->group(function () {
     Route::get('/communications', [CommunicationController::class, 'index'])->name('communications.index');
+    Route::get('/communications/export', [CommunicationController::class, 'export'])->name('communications.export');
     Route::get('/visits/{visit}/whatsapp-url', [CommunicationController::class, 'whatsappUrl'])->name('visits.whatsapp_url');
 });
 

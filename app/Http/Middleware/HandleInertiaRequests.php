@@ -38,6 +38,7 @@ class HandleInertiaRequests extends Middleware
             'locale' => app()->getLocale(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
+                'warning' => fn () => $request->session()->get('warning'),
                 'error' => fn () => $request->session()->get('error'),
                 'importResults' => fn () => $request->session()->get('importResults'),
                 'download_backup' => fn () => $request->session()->get('download_backup'),

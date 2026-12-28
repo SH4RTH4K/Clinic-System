@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StorePharmaceuticalRequest;
 use App\Http\Requests\Admin\UpdatePharmaceuticalRequest;
 use App\Models\Manufacturer;
@@ -10,6 +11,8 @@ use App\Models\MedicineBatch;
 use App\Models\Pharmaceutical;
 use App\Models\PrescriptionItem;
 use App\Models\StockTransaction;
+use App\Services\Admin\CatalogImportExportService;
+use App\Services\Admin\CsvDataTransferService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -197,7 +200,7 @@ class PharmaceuticalController extends Controller
         return response()->json($results);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         abort_unless($request->user()?->can('pharmaceuticals.view'), 403);
 
@@ -221,18 +224,31 @@ class PharmaceuticalController extends Controller
             $query->where('is_active', $request->input('status') === 'active');
         }
 
+        if ($request->filled('stock_status') && $request->input('stock_status') !== 'all') {
+            if ($request->input('stock_status') === 'in_stock') {
+                $query->whereHas('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0));
+            } elseif ($request->input('stock_status') === 'out_of_stock') {
+                $query->whereDoesntHave('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0));
+            }
+        }
+
         $drugs = $query->orderBy('brand_name')->get();
 
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="pharmaceuticals-catalog-'.now()->format('Y-m-d').'.csv"',
-        ];
+        $rows = $drugs->map(fn (Pharmaceutical $drug): array => [
+            $drug->id,
+            $drug->brand_name,
+            $drug->generic_name,
+            $drug->dosage_form,
+            $drug->strength,
+            $drug->manufacturer ?? '—',
+            $drug->is_active ? 'Active' : 'Inactive',
+            (float) ($drug->total_stock ?? 0),
+            $drug->active_batches_count ?? 0,
+        ]);
 
-        return response()->stream(function () use ($drugs): void {
-            $file = fopen('php://output', 'w');
-            fwrite($file, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel
-
-            fputcsv($file, [
+        return $csvTransfer->streamCsv(
+            'pharmaceuticals-catalog-'.now()->format('Y-m-d').'.csv',
+            [
                 'ID',
                 'Brand Name',
                 'Generic Name',
@@ -242,23 +258,31 @@ class PharmaceuticalController extends Controller
                 'Status',
                 'Current Stock',
                 'Active Batches',
-            ]);
+            ],
+            $rows
+        );
+    }
 
-            foreach ($drugs as $drug) {
-                fputcsv($file, [
-                    $drug->id,
-                    $drug->brand_name,
-                    $drug->generic_name,
-                    $drug->dosage_form,
-                    $drug->strength,
-                    $drug->manufacturer ?? '—',
-                    $drug->is_active ? 'Active' : 'Inactive',
-                    (float) ($drug->total_stock ?? 0),
-                    $drug->active_batches_count ?? 0,
-                ]);
-            }
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templatePharmaceuticals();
+    }
 
-            fclose($file);
-        }, 200, $headers);
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('pharmaceuticals.create'), 403);
+
+        $result = $service->importPharmaceuticals(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Pharmaceuticals', $result);
+
+        $response = redirect()->route('admin.pharmaceuticals.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

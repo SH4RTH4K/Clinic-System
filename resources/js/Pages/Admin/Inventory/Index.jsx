@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
@@ -114,6 +115,7 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
     const [selectedExpiry, setSelectedExpiry] = useState(safeFilters?.expiry_status || 'all');
     const [selectedSort, setSelectedSort] = useState(safeFilters?.sort || 'latest');
     const [perPage, setPerPage] = useState(safeFilters?.per_page || '15');
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -268,6 +270,8 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
         search: searchTerm || undefined,
         type: selectedType !== 'all' ? selectedType : undefined,
         status: selectedStatus !== 'all' ? selectedStatus : undefined,
+        stock_level: selectedStockLevel !== 'all' ? selectedStockLevel : undefined,
+        expiry_status: selectedExpiry !== 'all' ? selectedExpiry : undefined,
         sort: selectedSort !== 'latest' ? selectedSort : undefined,
     }, '/admin/inventory/export');
 
@@ -333,6 +337,16 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                                 <DownloadIcon className="w-3.5 h-3.5 text-white" />
                                 <span>Stocktake CSV</span>
                             </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-primary-300 bg-primary-50 px-3.5 py-1.5 text-xs font-bold text-primary-700 shadow-2xs transition hover:bg-primary-100"
+                                >
+                                    <span>⬆️</span>
+                                    <span>Import Batches</span>
+                                </button>
+                            )}
                             {canCreate && (
                                 <Link
                                     href={safeRoute('admin.inventory.create', undefined, '/admin/inventory/create')}
@@ -976,6 +990,17 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                     </div>
                 </div>
             )}
+
+            <CatalogImportModal
+                show={showImportModal}
+                onClose={() => setShowImportModal(false)}
+                title="Import Pharmacy Stock Batches"
+                subtitle="Bulk receive Homeopathic &amp; Pharmaceutical batches into FEFO inventory with purchase ledger entries"
+                templateRoute={safeRoute('admin.inventory.import_template', undefined, '/admin/inventory/import-template')}
+                templateHelpText="Download the sample CSV template supporting Item Type (remedy/pharmaceutical), Item Name, Potency/Strength, Batch Number, Expiry Date, Prices, and Initial Quantity."
+                importRoute={safeRoute('admin.inventory.import', undefined, '/admin/inventory/import')}
+                matchKeyLabel="Batch Number"
+            />
         </AuthenticatedLayout>
     );
 }

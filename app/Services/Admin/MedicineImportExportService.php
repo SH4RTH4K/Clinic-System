@@ -9,12 +9,28 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MedicineImportExportService
 {
-    private const MAX_IMPORT_ROWS = 5000;
+    private const HEADER_ALIASES = [
+        'name' => ['name', 'remedyname', 'remedy', 'medicinename', 'medicine'],
+        'abbreviation' => ['abbreviation', 'abbr', 'radarabbr', 'shortname'],
+        'common_name' => ['commonname', 'synonym', 'englishname'],
+        'kingdom' => ['kingdom', 'sourcekingdom'],
+        'family' => ['family', 'botanicalfamily', 'group'],
+        'miasm' => ['miasm', 'miasmatic'],
+        'thermal_state' => ['thermalstate', 'thermal', 'temperament'],
+        'potency' => ['potency', 'power', 'scale'],
+        'form' => ['form', 'formulation', 'type'],
+        'default_instruction' => ['defaultinstruction', 'instruction', 'instructions', 'dosage', 'direction'],
+        'keynotes' => ['keynotes', 'keynote', 'materiamedica'],
+        'relationships' => ['relationships', 'related', 'complementary', 'dd'],
+        'is_active' => ['isactive', 'active', 'status'],
+        'stock_qty' => ['stockqty', 'stock', 'quantity', 'qty'],
+    ];
+
+    public function __construct(private readonly CsvDataTransferService $csvTransfer) {}
 
     /**
      * Export medicines matching request filters to streamed CSV.
@@ -53,110 +69,89 @@ class MedicineImportExportService
             $query->where('is_active', $request->input('status') === 'active');
         }
 
-        $medicines = $query->orderBy('name')->get();
+        if ($request->filled('stock_status') && $request->input('stock_status') !== 'all') {
+            if ($request->input('stock_status') === 'in_stock') {
+                $query->whereHas('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0));
+            } elseif ($request->input('stock_status') === 'out_of_stock') {
+                $query->whereDoesntHave('batches', fn ($b) => $b->active()->where('current_quantity', '>', 0));
+            }
+        }
 
+        $medicines = $query->orderBy('name')->get();
         $hasRadar = Medicine::hasRadarColumns();
 
-        return $this->streamImportedCsv($medicines, $hasRadar);
-    }
+        $rowHeader = ['Remedy Name'];
+        if ($hasRadar) {
+            array_push($rowHeader, 'Abbreviation', 'Common Name', 'Kingdom', 'Family', 'Miasm', 'Thermal State');
+        }
+        array_push($rowHeader, 'Potency', 'Form', 'Default Instruction');
+        if ($hasRadar) {
+            array_push($rowHeader, 'Keynotes', 'Relationships');
+        }
+        array_push($rowHeader, 'Is Active', 'Stock Qty', 'Physical Batch Stock (Ref)');
 
-    private function streamImportedCsv($medicines, bool $hasRadar): StreamedResponse
-    {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="homeopathic-medicines-catalog-'.now()->format('Y-m-d').'.csv"',
-        ];
-
-        return response()->stream(function () use ($medicines, $hasRadar): void {
-            $file = fopen('php://output', 'wb');
-            if ($file === false) {
-                return;
-            }
-
-            // UTF-8 BOM for Microsoft Excel compatibility
-            fwrite($file, "\xEF\xBB\xBF");
-
-            $rowHeader = ['Remedy Name'];
+        $rows = [];
+        foreach ($medicines as $m) {
+            $row = [$m->name];
             if ($hasRadar) {
-                array_push($rowHeader, 'Abbreviation', 'Common Name', 'Kingdom', 'Family', 'Miasm', 'Thermal State');
+                array_push(
+                    $row,
+                    $m->abbreviation ?? '',
+                    $m->common_name ?? '',
+                    $m->kingdom ?? '',
+                    $m->family ?? '',
+                    $m->miasm ?? '',
+                    $m->thermal_state ?? ''
+                );
             }
-            array_push($rowHeader, 'Potency', 'Form', 'Default Instruction');
+            array_push($row, $m->potency, $m->form, $m->default_instruction ?? '');
             if ($hasRadar) {
-                array_push($rowHeader, 'Keynotes', 'Relationships');
+                array_push($row, $m->keynotes ?? '', $m->relationships ?? '');
             }
-            array_push($rowHeader, 'Is Active', 'Stock Qty', 'Physical Batch Stock (Ref)');
+            array_push($row, $m->is_active ? '1' : '0', $m->stock_qty ?? 0, (float) ($m->total_stock ?? 0));
+            $rows[] = $row;
+        }
 
-            fputcsv($file, $rowHeader);
-
-            foreach ($medicines as $m) {
-                $row = [$m->name];
-                if ($hasRadar) {
-                    array_push(
-                        $row,
-                        $m->abbreviation ?? '',
-                        $m->common_name ?? '',
-                        $m->kingdom ?? '',
-                        $m->family ?? '',
-                        $m->miasm ?? '',
-                        $m->thermal_state ?? ''
-                    );
-                }
-                array_push($row, $m->potency, $m->form, $m->default_instruction ?? '');
-                if ($hasRadar) {
-                    array_push($row, $m->keynotes ?? '', $m->relationships ?? '');
-                }
-                array_push($row, $m->is_active ? '1' : '0', $m->stock_qty ?? 0, (float) ($m->total_stock ?? 0));
-
-                fputcsv($file, $row);
-            }
-
-            fclose($file);
-        }, 200, $headers);
+        return $this->csvTransfer->streamCsv(
+            'homeopathic-medicines-catalog-'.now()->format('Y-m-d').'.csv',
+            $rowHeader,
+            $rows
+        );
     }
 
     /**
-     * Export template CSV with sample homeopathic remedies and instructions.
+     * Export template CSV with sample homeopathic remedies and RADAR taxonomy columns.
      */
     public function downloadTemplate(): StreamedResponse
     {
         $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="medicines-import-template.csv"',
+            'Remedy Name',
+            'Abbreviation',
+            'Common Name',
+            'Kingdom',
+            'Family',
+            'Miasm',
+            'Thermal State',
+            'Potency',
+            'Form',
+            'Default Instruction',
+            'Keynotes',
+            'Relationships',
+            'Is Active',
+            'Stock Qty',
         ];
 
-        return response()->stream(function (): void {
-            $file = fopen('php://output', 'wb');
-            if ($file === false) {
-                return;
-            }
+        $samples = [
+            ['Arnica Montana', 'arn.', "Leopard's Bane", 'Plant', 'Compositae', 'Sycosis', 'Chilly', '30C', 'drops', '৫ ফোটা করে দিনে ৩ বার খাবার আধা ঘন্টা আগে', 'Trauma, soreness, bruised feeling as if beaten; refuses touch.', 'Complementary: Acon., Rhus-t.', '1', '10'],
+            ['Thuja Occidentalis', 'thuj.', 'Arbor Vitae', 'Plant', 'Coniferae', 'Sycosis', 'Chilly', '200C', 'pills', '৪টি করে গ্লোবিউলস সকালে খালি পেটে', 'Fixed ideas, fig warts, profuse sweat on uncovered parts.', 'Follows well: Med., Merc., Sulph.', '1', '15'],
+            ['Aconitum Napellus', 'acon.', 'Monkshood', 'Plant', 'Ranunculaceae', 'Acute/Psora', 'Ambitendent', '1M', 'liquid', '৩ ফোটা জিহ্বায় সরাসরি সকাল ও রাতে', 'Sudden onset after cold dry wind; intense fear and restlessness.', 'Complementary: Coff., Sulph.', '1', '5'],
+            ['Nux Vomica', 'nux-v.', 'Poison Nut', 'Plant', 'Loganiaceae', 'Psora/Sycotic', 'Chilly', '30C', 'drops', '৫ ফোটা রাতে ঘুমানোর পূর্বে', 'Irritable, chilly, oversensitive; gastric upsets from stimulants.', 'Incompatible: Zinc.', '1', '20'],
+            ['Bryonia Alba', 'bry.', 'Wild Hops', 'Plant', 'Cucurbitaceae', 'Psora', 'Hot', '200C', 'drops', '৫ ফোটা দিনে ২ বার কুসুম গরম পানির সাথে', 'Worse from least motion; great thirst for large quantities.', 'Complementary: Alum., Rhus-t.', '1', '8'],
+            ['Sulphur', 'sulph.', 'Brimstone', 'Mineral', 'Elemental', 'Psora', 'Hot', '0/1', 'pills', '৪টি করে বড়ি প্রতি সকালে ১ বার', 'Burning heat, aversion to washing, 11 AM empty stomach sinking.', 'Follows well: Acon., Nux-v.', '1', '12'],
+            ['Calendula Officinalis', 'calen.', 'Marigold', 'Plant', 'Compositae', 'Psora', 'Ambitendent', 'Q', 'liquid', 'বাহ্যিক প্রয়োগ অথবা ১০ ফোটা পানির সাথে', 'Rapid healing of open wounds and lacerations; prevents suppuration.', 'Compare: Arn., Hyper.', '1', '25'],
+        ];
 
-            fwrite($file, "\xEF\xBB\xBF");
-
-            fputcsv($file, [
-                'Name',
-                'Potency',
-                'Form',
-                'Default Instruction',
-                'Is Active',
-                'Stock Qty',
-            ]);
-
-            $samples = [
-                ['Arnica Montana', '30C', 'drops', '৫ ফোটা করে দিনে ৩ বার খাবার আধা ঘন্টা আগে', '1', '10'],
-                ['Thuja Occidentalis', '200C', 'pills', '৪টি করে গ্লোবিউলস সকালে খালি পেটে', '1', '15'],
-                ['Aconitum Napellus', '1M', 'liquid', '৩ ফোটা জিহ্বায় সরাসরি সকাল ও রাতে', '1', '5'],
-                ['Nux Vomica', '30C', 'drops', '৫ ফোটা রাতে ঘুমানোর পূর্বে', '1', '20'],
-                ['Bryonia Alba', '200C', 'drops', '৫ ফোটা দিনে ২ বার কুসুম গরম পানির সাথে', '1', '8'],
-                ['Sulphur', '0/1', 'pills', '৪টি করে বড়ি প্রতি সকালে ১ বার', '1', '12'],
-                ['Calendula Officinalis', 'Q', 'liquid', 'বাহ্যিক প্রয়োগ অথবা ১০ ফোটা পানির সাথে', '1', '25'],
-            ];
-
-            foreach ($samples as $sample) {
-                fputcsv($file, $sample);
-            }
-
-            fclose($file);
-        }, 200, $headers);
+        return $this->csvTransfer->streamCsv('medicines-import-template.csv', $headers, $samples);
     }
 
     /**
@@ -166,35 +161,28 @@ class MedicineImportExportService
      */
     public function import(UploadedFile $file, string $duplicateStrategy = 'skip'): array
     {
-        $extension = strtolower($file->getClientOriginalExtension());
-        $isJson = in_array($extension, ['json'], true);
-
-        $parsedRows = $isJson
-            ? $this->parseJson($file)
-            : $this->parseCsv($file);
-
-        if (count($parsedRows) > self::MAX_IMPORT_ROWS) {
-            throw ValidationException::withMessages([
-                'file' => 'The file exceeds the maximum limit of '.self::MAX_IMPORT_ROWS.' records per import.',
-            ]);
-        }
+        $parsedRows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            self::HEADER_ALIASES,
+            ['name', 'potency'],
+            ['medicines', 'data']
+        );
 
         $created = 0;
         $updated = 0;
         $skipped = 0;
         $errors = [];
 
-        // Preload existing medicines mapped by unique signature: mb_strtolower(name)|mb_strtolower(potency)
         /** @var Collection<string, Medicine> $existingCatalog */
         $existingCatalog = Medicine::query()
             ->get()
-            ->keyBy(fn (Medicine $m): string => $this->makeKey($m->name, $m->potency));
+            ->keyBy(fn (Medicine $m): string => $this->csvTransfer->compositeKey($m->name, $m->potency));
 
         $hasRadarColumns = Medicine::hasRadarColumns();
 
         DB::transaction(function () use ($parsedRows, $duplicateStrategy, &$created, &$updated, &$skipped, &$errors, $existingCatalog, $hasRadarColumns): void {
             foreach ($parsedRows as $index => $row) {
-                $lineNumber = $index + 2; // +1 for header, +1 for 1-based index
+                $lineNumber = $index + 2;
 
                 $name = trim((string) ($row['name'] ?? ''));
                 $potency = trim((string) ($row['potency'] ?? ''));
@@ -206,23 +194,21 @@ class MedicineImportExportService
                 }
 
                 $form = $this->normalizeForm((string) ($row['form'] ?? 'drops'));
-                $defaultInstruction = isset($row['default_instruction']) && trim((string) $row['default_instruction']) !== ''
-                    ? trim((string) $row['default_instruction'])
-                    : null;
-                $abbreviation = $this->nullableTrimmed($row['abbreviation'] ?? null);
-                $commonName = $this->nullableTrimmed($row['common_name'] ?? null);
-                $kingdom = $this->nullableTrimmed($row['kingdom'] ?? null);
-                $family = $this->nullableTrimmed($row['family'] ?? null);
-                $miasm = $this->nullableTrimmed($row['miasm'] ?? null);
-                $thermalState = $this->nullableTrimmed($row['thermal_state'] ?? null);
-                $keynotes = $this->nullableTrimmed($row['keynotes'] ?? null);
-                $relationships = $this->nullableTrimmed($row['relationships'] ?? null);
-                $isActive = $this->normalizeBoolean($row['is_active'] ?? true);
+                $defaultInstruction = $this->csvTransfer->nullableTrimmed($row['default_instruction'] ?? null);
+                $abbreviation = $this->csvTransfer->nullableTrimmed($row['abbreviation'] ?? null);
+                $commonName = $this->csvTransfer->nullableTrimmed($row['common_name'] ?? null);
+                $kingdom = $this->csvTransfer->nullableTrimmed($row['kingdom'] ?? null);
+                $family = $this->csvTransfer->nullableTrimmed($row['family'] ?? null);
+                $miasm = $this->csvTransfer->nullableTrimmed($row['miasm'] ?? null);
+                $thermalState = $this->csvTransfer->nullableTrimmed($row['thermal_state'] ?? null);
+                $keynotes = $this->csvTransfer->nullableTrimmed($row['keynotes'] ?? null);
+                $relationships = $this->csvTransfer->nullableTrimmed($row['relationships'] ?? null);
+                $isActive = $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true);
                 $stockQty = isset($row['stock_qty']) && is_numeric($row['stock_qty'])
                     ? max(0, (int) $row['stock_qty'])
                     : null;
 
-                $key = $this->makeKey($name, $potency);
+                $key = $this->csvTransfer->compositeKey($name, $potency);
 
                 if ($existingCatalog->has($key)) {
                     $existing = $existingCatalog->get($key);
@@ -260,11 +246,8 @@ class MedicineImportExportService
 
                         continue;
                     }
-
-                    // duplicateStrategy === 'append'
                 }
 
-                // Create new record
                 $createPayload = [
                     'name' => $name,
                     'potency' => $potency,
@@ -286,7 +269,6 @@ class MedicineImportExportService
                 }
 
                 $medicine = Medicine::create($createPayload);
-
                 $existingCatalog->put($key, $medicine);
                 $created++;
             }
@@ -301,196 +283,6 @@ class MedicineImportExportService
         ];
     }
 
-    /**
-     * Parse uploaded CSV file with BOM and header normalization.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function parseCsv(UploadedFile $file): array
-    {
-        $content = file_get_contents($file->getRealPath());
-        if ($content === false) {
-            throw ValidationException::withMessages([
-                'file' => 'Could not read the uploaded CSV file.',
-            ]);
-        }
-
-        // Strip UTF-8 BOM if present
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
-
-        $stream = fopen('php://temp', 'r+');
-        if ($stream === false) {
-            throw new \RuntimeException('Failed to allocate temporary memory stream for CSV parsing.');
-        }
-
-        fwrite($stream, $content);
-        rewind($stream);
-
-        // Detect delimiter (comma, semicolon, tab)
-        $firstLine = fgets($stream);
-        rewind($stream);
-
-        $delimiter = ',';
-        if ($firstLine !== false) {
-            $semicolonCount = substr_count($firstLine, ';');
-            $commaCount = substr_count($firstLine, ',');
-            $tabCount = substr_count($firstLine, "\t");
-
-            if ($semicolonCount > $commaCount && $semicolonCount > $tabCount) {
-                $delimiter = ';';
-            } elseif ($tabCount > $commaCount && $tabCount > $semicolonCount) {
-                $delimiter = "\t";
-            }
-        }
-
-        $rawHeader = fgetcsv($stream, 0, $delimiter);
-        if (! is_array($rawHeader) || empty($rawHeader)) {
-            fclose($stream);
-            throw ValidationException::withMessages([
-                'file' => 'The uploaded CSV file is empty or missing headers.',
-            ]);
-        }
-
-        $normalizedHeaderMap = $this->normalizeHeaders($rawHeader);
-
-        if (! isset($normalizedHeaderMap['name']) || ! isset($normalizedHeaderMap['potency'])) {
-            fclose($stream);
-            throw ValidationException::withMessages([
-                'file' => 'CSV file must include columns for Remedy Name ("name") and Potency ("potency").',
-            ]);
-        }
-
-        $rows = [];
-        while (($csvRow = fgetcsv($stream, 0, $delimiter)) !== false) {
-            if ($csvRow === [null] || (count($csvRow) === 1 && trim((string) $csvRow[0]) === '')) {
-                continue;
-            }
-
-            $mappedRow = [];
-            foreach ($normalizedHeaderMap as $key => $colIndex) {
-                $mappedRow[$key] = isset($csvRow[$colIndex]) ? trim((string) $csvRow[$colIndex]) : '';
-            }
-
-            if (! empty($mappedRow['name']) || ! empty($mappedRow['potency'])) {
-                $rows[] = $mappedRow;
-            }
-        }
-
-        fclose($stream);
-
-        return $rows;
-    }
-
-    /**
-     * Parse uploaded JSON file.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function parseJson(UploadedFile $file): array
-    {
-        $content = file_get_contents($file->getRealPath());
-        if ($content === false) {
-            throw ValidationException::withMessages([
-                'file' => 'Could not read the uploaded JSON file.',
-            ]);
-        }
-
-        $decoded = json_decode($content, true);
-        if (! is_array($decoded)) {
-            throw ValidationException::withMessages([
-                'file' => 'The uploaded file is not a valid JSON array.',
-            ]);
-        }
-
-        // If wrapped in a top-level key like {"medicines": [...]} or {"data": [...]}
-        if (isset($decoded['medicines']) && is_array($decoded['medicines'])) {
-            $decoded = $decoded['medicines'];
-        } elseif (isset($decoded['data']) && is_array($decoded['data'])) {
-            $decoded = $decoded['data'];
-        }
-
-        $rows = [];
-        foreach ($decoded as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
-            $rows[] = [
-                'name' => $item['name'] ?? $item['remedy_name'] ?? $item['remedy'] ?? '',
-                'abbreviation' => $item['abbreviation'] ?? $item['abbr'] ?? null,
-                'common_name' => $item['common_name'] ?? null,
-                'kingdom' => $item['kingdom'] ?? null,
-                'family' => $item['family'] ?? null,
-                'miasm' => $item['miasm'] ?? null,
-                'thermal_state' => $item['thermal_state'] ?? null,
-                'potency' => $item['potency'] ?? $item['power'] ?? '',
-                'form' => $item['form'] ?? $item['formulation'] ?? 'drops',
-                'default_instruction' => $item['default_instruction'] ?? $item['instruction'] ?? null,
-                'keynotes' => $item['keynotes'] ?? null,
-                'relationships' => $item['relationships'] ?? null,
-                'is_active' => $item['is_active'] ?? $item['status'] ?? true,
-                'stock_qty' => $item['stock_qty'] ?? $item['quantity'] ?? null,
-            ];
-        }
-
-        return $rows;
-    }
-
-    /**
-     * Normalize header row into standard internal keys.
-     *
-     * @param  array<int, string|null>  $header
-     * @return array<string, int>
-     */
-    private function normalizeHeaders(array $header): array
-    {
-        $map = [];
-
-        foreach ($header as $index => $column) {
-            if ($column === null) {
-                continue;
-            }
-
-            $clean = strtolower(trim((string) $column));
-            $clean = str_replace(['_', '-', ' '], '', $clean);
-
-            if (in_array($clean, ['name', 'remedyname', 'remedy', 'medicinename', 'medicine'], true)) {
-                $map['name'] = $index;
-            } elseif (in_array($clean, ['abbreviation', 'abbr', 'radarabbr', 'shortname'], true)) {
-                $map['abbreviation'] = $index;
-            } elseif (in_array($clean, ['commonname', 'synonym', 'englishname'], true)) {
-                $map['common_name'] = $index;
-            } elseif (in_array($clean, ['kingdom', 'sourcekingdom'], true)) {
-                $map['kingdom'] = $index;
-            } elseif (in_array($clean, ['family', 'botanicalfamily', 'group'], true)) {
-                $map['family'] = $index;
-            } elseif (in_array($clean, ['miasm', 'miasmatic'], true)) {
-                $map['miasm'] = $index;
-            } elseif (in_array($clean, ['thermalstate', 'thermal', 'temperament'], true)) {
-                $map['thermal_state'] = $index;
-            } elseif (in_array($clean, ['potency', 'power', 'scale'], true)) {
-                $map['potency'] = $index;
-            } elseif (in_array($clean, ['form', 'formulation', 'type'], true)) {
-                $map['form'] = $index;
-            } elseif (in_array($clean, ['defaultinstruction', 'instruction', 'instructions', 'dosage', 'direction'], true)) {
-                $map['default_instruction'] = $index;
-            } elseif (in_array($clean, ['keynotes', 'keynote', 'materiamedica'], true)) {
-                $map['keynotes'] = $index;
-            } elseif (in_array($clean, ['relationships', 'related', 'complementary', 'dd'], true)) {
-                $map['relationships'] = $index;
-            } elseif (in_array($clean, ['isactive', 'active', 'status'], true)) {
-                $map['is_active'] = $index;
-            } elseif (in_array($clean, ['stockqty', 'stock', 'quantity', 'qty'], true)) {
-                $map['stock_qty'] = $index;
-            }
-        }
-
-        return $map;
-    }
-
-    /**
-     * Normalize form input to allowed enum values: 'drops', 'pills', 'liquid'.
-     */
     private function normalizeForm(string $rawForm): string
     {
         $cleaned = mb_strtolower(trim($rawForm));
@@ -504,38 +296,5 @@ class MedicineImportExportService
         }
 
         return 'drops';
-    }
-
-    /**
-     * Normalize boolean active status.
-     */
-    private function normalizeBoolean(mixed $val): bool
-    {
-        if (is_bool($val)) {
-            return $val;
-        }
-
-        $str = strtolower(trim((string) $val));
-
-        return in_array($str, ['1', 'true', 'yes', 'active', 'y'], true);
-    }
-
-    private function nullableTrimmed(mixed $val): ?string
-    {
-        if ($val === null) {
-            return null;
-        }
-
-        $trimmed = trim((string) $val);
-
-        return $trimmed !== '' ? $trimmed : null;
-    }
-
-    /**
-     * Generate lookup key for remedy identification.
-     */
-    private function makeKey(string $name, string $potency): string
-    {
-        return mb_strtolower(trim($name)).'|'.mb_strtolower(trim($potency));
     }
 }

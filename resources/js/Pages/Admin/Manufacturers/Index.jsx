@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
@@ -41,6 +42,7 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
     const [selectedType, setSelectedType] = useState(filters.type || 'all');
     const [selectedStatus, setSelectedStatus] = useState(filters.status || 'all');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -224,15 +226,38 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                     title="Manufacturers & Suppliers (কোম্পানি / প্রস্তুতকারক)"
                     subtitle="Maintain pharmaceutical companies, homeopathic laboratories, and medical representatives for drug catalogs and purchase reorders."
                     actions={
-                        canCreate && (
-                            <Link
-                                href={route('admin.manufacturers.create')}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition shadow-xs"
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.manufacturers.export', {
+                                    search: searchTerm || undefined,
+                                    type: selectedType !== 'all' ? selectedType : undefined,
+                                    status: selectedStatus !== 'all' ? selectedStatus : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs"
                             >
-                                <span>+</span>
-                                <span>Add Manufacturer</span>
-                            </Link>
-                        )
+                                <span>📥</span> Export CSV
+                            </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg border border-primary-300 bg-primary-50 text-primary-700 hover:bg-primary-100 transition shadow-xs"
+                                >
+                                    <span>⬆️</span> Import
+                                </button>
+                            )}
+                            {canCreate && (
+                                <Link
+                                    href={route('admin.manufacturers.create')}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition shadow-xs"
+                                >
+                                    <span>+</span>
+                                    <span>Add Manufacturer</span>
+                                </Link>
+                            )}
+                        </div>
                     }
                 />
 
@@ -447,6 +472,18 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                         onCancel={() => setDeleteTarget(null)}
                     />
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Manufacturers & Suppliers"
+                    subtitle="Bulk import pharmaceutical companies, homeopathic laboratories, and vendor contacts"
+                    templateRoute={route('admin.manufacturers.import_template')}
+                    templateHelpText="Download the sample CSV template containing Name, Short Name, Name (BN), Type, Contact Person, Phone, Email, and Address."
+                    importRoute={route('admin.manufacturers.import')}
+                    matchKeyLabel="Unique Company Name"
+                    allowAppend={false}
+                />
             </div>
         </AuthenticatedLayout>
     );

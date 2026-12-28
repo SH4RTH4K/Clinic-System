@@ -302,7 +302,20 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                     title="Appointment Requests & Intake Triage"
                     subtitle="Manage website inquiries, phone bookings, and walk-in consultation intakes."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.appointment_requests.export', {
+                                    status: statusFilter || undefined,
+                                    search: searchQuery || undefined,
+                                    date_preset: datePreset !== 'all' ? datePreset : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-2xs transition"
+                            >
+                                <span>📥</span>
+                                <span>Export CSV</span>
+                            </a>
                             <Link
                                 href={route('admin.calendar.index')}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold border border-teal-200 shadow-2xs transition"

@@ -345,18 +345,34 @@ export default function Index({
                     title="Symptom &amp; Medicine Repertory Knowledge Graph"
                     subtitle="Define, grade, and clinically govern relationships between homeopathic symptoms and remedies for CDSS recommendations"
                     actions={
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                            <a
+                                href={route('admin.symptom_medicine_map.export', {
+                                    search: search || undefined,
+                                    status: status !== 'all' ? status : undefined,
+                                    priority: priority || undefined,
+                                    category: category || undefined,
+                                    symptom_id: filters.symptom_id || undefined,
+                                    medicine_id: filters.medicine_id || undefined,
+                                    trashed: trashed || undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition"
+                            >
+                                <span>📥</span> Export CSV
+                            </a>
                             <button
                                 type="button"
                                 onClick={() => setShowCsvCard(!showCsvCard)}
-                                className="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-semibold shadow-xs transition inline-flex items-center gap-1.5"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-semibold shadow-xs transition"
                             >
                                 📂 {showCsvCard ? 'Hide Batch CSV' : 'Batch CSV Import'}
                             </button>
                             {canCreate ? (
                                 <Link
                                     href={route('admin.symptom_medicine_map.create')}
-                                    className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition inline-flex items-center gap-1"
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 min-h-[38px] px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-xs transition"
                                 >
                                     + Add Mapping
                                 </Link>
@@ -441,16 +457,26 @@ export default function Index({
                 {/* Collapsible CSV Import Workstation */}
                 {showCsvCard && (
                     <div className="bg-white rounded-xl shadow-xs border border-teal-200 p-5 space-y-4">
-                        <div className="flex items-start justify-between">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <h3 className="text-sm font-bold text-gray-800">Batch Ingestion from CSV</h3>
                                 <p className="text-xs text-gray-500 mt-0.5">
                                     UTF-8 CSV format, up to 5 MB / 1,000 rows. Required columns: <code className="bg-gray-100 px-1 py-0.5 rounded text-gray-800 font-mono">symptom_name, medicine_name</code>; Optional: <code className="bg-gray-100 px-1 py-0.5 rounded text-gray-800 font-mono">priority, note, source_title, source_author, source_edition, source_page, source_url</code>.
                                 </p>
                             </div>
-                            <span className="text-xs bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-1 rounded-full font-medium">
-                                Ingests as Draft
-                            </span>
+                            <div className="flex items-center gap-2">
+                                {canCreate && (
+                                    <a
+                                        href={route('admin.symptom_medicine_map.import_template')}
+                                        className="inline-flex items-center gap-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1 rounded-lg text-xs font-semibold transition"
+                                    >
+                                        <span>📄</span> Template CSV
+                                    </a>
+                                )}
+                                <span className="text-xs bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-1 rounded-full font-medium">
+                                    Ingests as Draft
+                                </span>
+                            </div>
                         </div>
 
                         <form onSubmit={uploadCsv} className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">

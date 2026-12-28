@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Admin\CsvDataTransferService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
@@ -91,7 +92,7 @@ class ActivityLogController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, CsvDataTransferService $csvTransfer): StreamedResponse
     {
         $search = trim((string) $request->input('search', ''));
         $filter = (string) $request->input('filter', 'all');
@@ -104,9 +105,9 @@ class ActivityLogController extends Controller
 
         $filename = 'activity_logs_audit_'.now()->format('Y-m-d_His').'.csv';
 
-        return response()->streamDownload(function () use ($query) {
-            $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+        return $csvTransfer->streamCsv(
+            $filename,
+            [
                 'Log ID',
                 'Timestamp',
                 'Actor Name',
@@ -118,43 +119,40 @@ class ActivityLogController extends Controller
                 'Authorization Outcome',
                 'Patient Reference',
                 'Visit Reference',
-            ]);
+            ],
+            function ($handle, CsvDataTransferService $service) use ($query): void {
+                $query->chunk(500, function ($logs) use ($handle, $service): void {
+                    foreach ($logs as $log) {
+                        $modelName = $log->subject_type ? class_basename($log->subject_type) : '—';
+                        $actorName = $log->causer?->name ?? 'System / Automated';
+                        $outcome = $log->log_name === 'clinical_access'
+                            ? ($log->properties?->get('authorization_outcome') ?? '—')
+                            : '—';
+                        $patientRef = $log->log_name === 'clinical_access'
+                            ? ($log->properties?->get('patient_id') ? '#'.$log->properties->get('patient_id') : '—')
+                            : '—';
+                        $visitRef = $log->log_name === 'clinical_access'
+                            ? ($log->properties?->get('visit_id') ? '#'.$log->properties->get('visit_id') : '—')
+                            : '—';
 
-            $query->chunk(500, function ($logs) use ($handle) {
-                foreach ($logs as $log) {
-                    $modelName = $log->subject_type ? class_basename($log->subject_type) : '—';
-                    $actorName = $log->causer?->name ?? 'System / Automated';
-                    $outcome = $log->log_name === 'clinical_access'
-                        ? ($log->properties?->get('authorization_outcome') ?? '—')
-                        : '—';
-                    $patientRef = $log->log_name === 'clinical_access'
-                        ? ($log->properties?->get('patient_id') ? '#'.$log->properties->get('patient_id') : '—')
-                        : '—';
-                    $visitRef = $log->log_name === 'clinical_access'
-                        ? ($log->properties?->get('visit_id') ? '#'.$log->properties->get('visit_id') : '—')
-                        : '—';
-
-                    fputcsv($handle, [
-                        $log->id,
-                        $log->created_at?->toIso8601String(),
-                        $actorName,
-                        $log->event ?? '—',
-                        $log->description ?? '—',
-                        $log->log_name ?? 'default',
-                        $modelName,
-                        $log->subject_id ?? '—',
-                        $outcome,
-                        $patientRef,
-                        $visitRef,
-                    ]);
-                }
-            });
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv',
-            'Cache-Control' => 'no-store, no-cache',
-        ]);
+                        $service->writeRow($handle, [
+                            $log->id,
+                            $log->created_at?->toIso8601String(),
+                            $actorName,
+                            $log->event ?? '—',
+                            $log->description ?? '—',
+                            $log->log_name ?? 'default',
+                            $modelName,
+                            $log->subject_id ?? '—',
+                            $outcome,
+                            $patientRef,
+                            $visitRef,
+                        ]);
+                    }
+                });
+            },
+            false
+        );
     }
 
     private function buildFilterQuery(

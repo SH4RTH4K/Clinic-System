@@ -1,0 +1,1500 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Admin;
+
+use App\Models\AdviceItem;
+use App\Models\AppointmentRequest;
+use App\Models\Doctor;
+use App\Models\FoodRestriction;
+use App\Models\LabInvestigation;
+use App\Models\Manufacturer;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Models\Patient;
+use App\Models\PatientNotification;
+use App\Models\PatientNumberingProfile;
+use App\Models\Pharmaceutical;
+use App\Models\StockTransaction;
+use App\Models\Symptom;
+use App\Models\SymptomMedicineMap;
+use App\Models\User;
+use App\Services\InventoryService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class CatalogImportExportService
+{
+    public function __construct(
+        private readonly CsvDataTransferService $csvTransfer,
+        private readonly InventoryService $inventoryService,
+    ) {}
+
+    /**
+     * Format standardized flash messages for catalog imports.
+     *
+     * @param  array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}  $result
+     * @return array{success: string, warning: ?string}
+     */
+    public function formatImportSummary(string $label, array $result): array
+    {
+        $success = "{$label} import completed: {$result['created']} added, {$result['updated']} updated, {$result['skipped']} skipped (out of {$result['total_rows']} total rows).";
+        $warning = null;
+
+        if ($result['errors'] !== []) {
+            $slice = implode(' | ', array_slice($result['errors'], 0, 5));
+            if (count($result['errors']) > 5) {
+                $slice .= ' ...and '.(count($result['errors']) - 5).' more.';
+            }
+            $warning = 'Some rows had validation notices: '.$slice;
+        }
+
+        return [
+            'success' => $success,
+            'warning' => $warning,
+        ];
+    }
+
+    // =========================================================================
+    // 1. Symptom-Medicine Repertory Knowledge Graph (Export + Template)
+    // =========================================================================
+
+    public function exportSymptomMaps(Request $request): StreamedResponse
+    {
+        $search = $request->query('search');
+        $status = $request->query('status', 'all');
+        $priority = $request->query('priority');
+        $category = $request->query('category');
+        $symptomId = $request->query('symptom_id');
+        $medicineId = $request->query('medicine_id');
+        $trashed = $request->query('trashed', 'with');
+
+        $query = SymptomMedicineMap::query()->with(['symptom', 'medicine']);
+
+        if ($trashed === 'only') {
+            $query->onlyTrashed();
+        } elseif ($trashed !== 'without') {
+            $query->withTrashed();
+        }
+
+        $query->search($search)
+            ->filterStatus($status)
+            ->filterPriority($priority)
+            ->filterChapter($category)
+            ->filterSymptom($symptomId)
+            ->filterMedicine($medicineId)
+            ->orderBy('priority', 'asc')
+            ->latest('id');
+
+        $rows = $query->get()->map(fn (SymptomMedicineMap $m): array => [
+            $m->symptom?->name_en ?? '',
+            $m->medicine?->name ?? '',
+            $m->priority ?? 1,
+            $m->note ?? '',
+            $m->source_title ?? '',
+            $m->source_author ?? '',
+            $m->source_edition ?? '',
+            $m->source_page ?? '',
+            $m->source_url ?? '',
+            $m->review_status ?? ($m->is_approved ? 'approved' : 'draft'),
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'repertory-mappings-'.now()->format('Y-m-d').'.csv',
+            [
+                'symptom_name',
+                'medicine_name',
+                'priority',
+                'note',
+                'source_title',
+                'source_author',
+                'source_edition',
+                'source_page',
+                'source_url',
+                'review_status',
+            ],
+            $rows
+        );
+    }
+
+    public function templateSymptomMaps(): StreamedResponse
+    {
+        $sampleSymptom = Symptom::where('is_active', true)->value('name_en') ?? 'Vertigo on rising from bed';
+        $sampleMedicine = Medicine::where('is_active', true)->value('name') ?? 'Bryonia Alba';
+
+        return $this->csvTransfer->streamCsv(
+            'repertory-mappings-import-template.csv',
+            [
+                'symptom_name',
+                'medicine_name',
+                'priority',
+                'note',
+                'source_title',
+                'source_author',
+                'source_edition',
+                'source_page',
+                'source_url',
+            ],
+            [
+                [$sampleSymptom, $sampleMedicine, '4', 'Worse from least motion', 'Kent Repertory', 'Dr. J.T. Kent', '6th American Ed.', '101', ''],
+            ]
+        );
+    }
+
+    // =========================================================================
+    // 2. Repertory Symptoms / Rubrics (Export + Template + Import)
+    // =========================================================================
+
+    public function exportSymptoms(Request $request): StreamedResponse
+    {
+        $query = Symptom::query()->withCount('medicines');
+
+        if ($search = $request->input('search')) {
+            $query->search((string) $search);
+        }
+        if ($category = $request->input('category')) {
+            $query->category((string) $category);
+        }
+        if ($status = $request->input('status')) {
+            if ($status === 'active') {
+                $query->where('is_active', true);
+            } elseif ($status === 'inactive') {
+                $query->where('is_active', false);
+            }
+        }
+        if ($mapped = $request->input('mapped')) {
+            if ($mapped === 'mapped') {
+                $query->has('medicines');
+            } elseif ($mapped === 'unmapped') {
+                $query->doesntHave('medicines');
+            }
+        }
+
+        $hasRep = Symptom::hasRepertoryColumns();
+
+        $rows = $query->orderBy('name_en')->get()->map(fn (Symptom $s): array => [
+            $s->code ?? '',
+            $s->name_en,
+            $s->name_bn ?? '',
+            $s->category ?? 'generalities',
+            $hasRep ? ($s->rubric_path ?? '') : '',
+            $hasRep ? ($s->repertory_source ?? '') : '',
+            $s->modalities ?? '',
+            $hasRep ? ($s->cross_references ?? '') : '',
+            $s->is_active ? '1' : '0',
+            $s->medicines_count ?? 0,
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'repertory-symptoms-catalog-'.now()->format('Y-m-d').'.csv',
+            ['Code', 'Name (EN)', 'Name (BN)', 'Chapter', 'Rubric Path', 'Repertory Source', 'Modalities', 'Cross References', 'Is Active', 'Mapped Remedies (Ref)'],
+            $rows
+        );
+    }
+
+    public function templateSymptoms(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'symptoms-import-template.csv',
+            ['Code', 'Name (EN)', 'Name (BN)', 'Chapter', 'Rubric Path', 'Repertory Source', 'Modalities', 'Cross References', 'Is Active'],
+            [
+                ['MIND-99', 'Anxiety of conscience', 'বিবেকের উদ্বেগ ও অস্থিরতা', 'mind', 'MIND > ANXIETY > conscience, of', 'Synthesis 8.1v', '< night, > open air', 'FEAR, RESTLESSNESS', '1'],
+                ['GEN-99', 'Weakness after acute illness', 'তীব্র রোগের পর দুর্বলতা', 'generalities', 'GENERALITIES > WEAKNESS > illness, after', 'Kent Repertory', '< exertion, morning', 'CONVALESCENCE', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importSymptoms(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'code' => ['code', 'rubriccode', 'symcode'],
+                'name_en' => ['nameen', 'name', 'symptom', 'rubric', 'titleen', 'englishname'],
+                'name_bn' => ['namebn', 'bengaliname', 'bangla', 'titlebn'],
+                'category' => ['category', 'chapter', 'repertorychapter'],
+                'rubric_path' => ['rubricpath', 'path', 'hierarchy'],
+                'repertory_source' => ['repertorysource', 'source', 'repertory'],
+                'modalities' => ['modalities', 'modality', 'aggravationamelioration'],
+                'cross_references' => ['crossreferences', 'crossref', 'seealso'],
+                'is_active' => ['isactive', 'active', 'status'],
+            ],
+            ['name_en'],
+            ['symptoms', 'data']
+        );
+
+        $hasRep = Symptom::hasRepertoryColumns();
+        $existingByCode = [];
+        $existingByName = [];
+
+        foreach (Symptom::query()->get() as $symptom) {
+            if (filled($symptom->code)) {
+                $existingByCode[$this->csvTransfer->compositeKey((string) $symptom->code)] = $symptom;
+            }
+            $existingByName[$this->csvTransfer->compositeKey($symptom->name_en)] = $symptom;
+        }
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $hasRep, &$existingByCode, &$existingByName, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $nameEn = trim((string) ($row['name_en'] ?? ''));
+                if ($nameEn === '') {
+                    $errors[] = "Row {$line}: Name (EN) is required.";
+
+                    continue;
+                }
+
+                $code = $this->csvTransfer->nullableTrimmed($row['code'] ?? null);
+                $codeKey = $code !== null ? $this->csvTransfer->compositeKey($code) : null;
+                $nameKey = $this->csvTransfer->compositeKey($nameEn);
+                $existing = ($codeKey !== null ? ($existingByCode[$codeKey] ?? null) : null) ?? ($existingByName[$nameKey] ?? null);
+
+                $payload = [
+                    'code' => $code,
+                    'name_en' => mb_substr($nameEn, 0, 255),
+                    'name_bn' => $this->csvTransfer->nullableTrimmed($row['name_bn'] ?? null),
+                    'category' => $this->csvTransfer->nullableTrimmed($row['category'] ?? null) ?? 'generalities',
+                    'modalities' => $this->csvTransfer->nullableTrimmed($row['modalities'] ?? null),
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true),
+                ];
+
+                if ($hasRep) {
+                    $payload['rubric_path'] = $this->csvTransfer->nullableTrimmed($row['rubric_path'] ?? null);
+                    $payload['repertory_source'] = $this->csvTransfer->nullableTrimmed($row['repertory_source'] ?? null);
+                    $payload['cross_references'] = $this->csvTransfer->nullableTrimmed($row['cross_references'] ?? null);
+                }
+
+                if ($existing !== null) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $existing->update($payload);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $createdRecord = Symptom::create($payload);
+                if ($codeKey !== null) {
+                    $existingByCode[$codeKey] = $createdRecord;
+                }
+                $existingByName[$nameKey] = $createdRecord;
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 3. Pharmaceuticals (Template + Import)
+    // =========================================================================
+
+    public function templatePharmaceuticals(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'pharmaceuticals-import-template.csv',
+            ['Brand Name', 'Generic Name', 'Dosage Form', 'Strength', 'Manufacturer', 'Description', 'Is Active'],
+            [
+                ['Napa Extend', 'Paracetamol', 'Tablet', '665mg', 'Beximco Pharmaceuticals', 'Extended-release analgesic & antipyretic', '1'],
+                ['Seclo', 'Omeprazole', 'Capsule', '20mg', 'Square Pharmaceuticals', 'Proton pump inhibitor for acid-related disorders', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importPharmaceuticals(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'brand_name' => ['brandname', 'brand', 'tradename', 'name'],
+                'generic_name' => ['genericname', 'generic', 'molecule'],
+                'dosage_form' => ['dosageform', 'form', 'type'],
+                'strength' => ['strength', 'concentration', 'dose'],
+                'manufacturer' => ['manufacturer', 'company', 'vendor', 'lab'],
+                'description' => ['description', 'notes', 'indication'],
+                'is_active' => ['isactive', 'active', 'status'],
+            ],
+            ['brand_name', 'generic_name'],
+            ['pharmaceuticals', 'data']
+        );
+
+        $existing = Pharmaceutical::query()->get()->keyBy(
+            fn (Pharmaceutical $p): string => $this->csvTransfer->compositeKey($p->brand_name, $p->strength ?? '', $p->dosage_form ?? '')
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $existing, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $brand = trim((string) ($row['brand_name'] ?? ''));
+                $generic = trim((string) ($row['generic_name'] ?? ''));
+
+                if ($brand === '' || $generic === '') {
+                    $errors[] = "Row {$line}: Brand Name and Generic Name are required.";
+
+                    continue;
+                }
+
+                $dosageForm = $this->csvTransfer->nullableTrimmed($row['dosage_form'] ?? null) ?? 'Tablet';
+                $strength = trim((string) ($row['strength'] ?? '')) ?: 'Standard';
+                $key = $this->csvTransfer->compositeKey($brand, $strength, $dosageForm);
+
+                $payload = [
+                    'brand_name' => mb_substr($brand, 0, 255),
+                    'generic_name' => mb_substr($generic, 0, 255),
+                    'dosage_form' => mb_substr($dosageForm, 0, 50),
+                    'strength' => mb_substr($strength, 0, 100),
+                    'manufacturer' => $this->csvTransfer->nullableTrimmed($row['manufacturer'] ?? null),
+                    'description' => $this->csvTransfer->nullableTrimmed($row['description'] ?? null),
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true),
+                ];
+
+                if ($existing->has($key)) {
+                    $record = $existing->get($key);
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $record->update($payload);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $record = Pharmaceutical::create($payload);
+                $existing->put($key, $record);
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 4. Lab Investigations (Export + Template + Import)
+    // =========================================================================
+
+    public function exportLabInvestigations(Request $request): StreamedResponse
+    {
+        $query = LabInvestigation::query();
+
+        if ($search = $request->input('search')) {
+            $query->search((string) $search);
+        }
+        if ($category = $request->input('category')) {
+            $query->category((string) $category);
+        }
+        if ($specimen = $request->input('specimen')) {
+            $query->specimen((string) $specimen);
+        }
+        if ($status = $request->input('status')) {
+            if ($status === 'active') {
+                $query->where('is_active', true);
+            } elseif ($status === 'inactive') {
+                $query->where('is_active', false);
+            }
+        }
+
+        $rows = $query->orderBy('name')->get()->map(fn (LabInvestigation $t): array => [
+            $t->code ?? '',
+            $t->name,
+            $t->name_bn ?? '',
+            $t->category,
+            $t->specimen_type,
+            number_format((float) ($t->standard_cost ?? 0), 2, '.', ''),
+            $t->turnaround_time ?? '',
+            $t->reference_range ?? '',
+            $t->default_instructions ?? '',
+            $t->is_active ? '1' : '0',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'lab-investigations-catalog-'.now()->format('Y-m-d').'.csv',
+            ['Code', 'Test Name', 'Name (BN)', 'Category', 'Specimen Type', 'Standard Cost (BDT)', 'Turnaround Time', 'Reference Range', 'Default Instructions', 'Is Active'],
+            $rows
+        );
+    }
+
+    public function templateLabInvestigations(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'lab-investigations-import-template.csv',
+            ['Code', 'Test Name', 'Name (BN)', 'Category', 'Specimen Type', 'Standard Cost', 'Turnaround Time', 'Reference Range', 'Default Instructions', 'Is Active'],
+            [
+                ['CBC', 'Complete Blood Count (CBC)', 'কমপ্লিট ব্লাড কাউন্ট (রক্তের পূর্ণ পরীক্ষা)', 'hematology', 'blood', '450.00', '4 hours', 'Hb: 12-16 g/dL', 'No fasting required', '1'],
+                ['FBS', 'Fasting Blood Sugar (FBS)', 'খালি পেটে রক্তের শর্করা', 'biochemistry', 'blood', '200.00', '2 hours', '70-99 mg/dL', 'Minimum 8 hours overnight fasting', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importLabInvestigations(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $allowedCategories = ['hematology', 'biochemistry', 'radiology', 'ultrasound', 'microbiology', 'other'];
+        $allowedSpecimens = ['blood', 'urine', 'stool', 'sputum', 'swab', 'imaging', 'tissue', 'other'];
+
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'code' => ['code', 'testcode', 'shortcode'],
+                'name' => ['name', 'testname', 'investigation', 'investigationtestname'],
+                'name_bn' => ['namebn', 'bengaliname', 'bangla'],
+                'category' => ['category', 'discipline', 'department'],
+                'specimen_type' => ['specimentype', 'specimen', 'sample'],
+                'standard_cost' => ['standardcost', 'standardcostbdt', 'fee', 'price', 'cost'],
+                'turnaround_time' => ['turnaroundtime', 'tat', 'duration'],
+                'reference_range' => ['referencerange', 'normalrange', 'range'],
+                'default_instructions' => ['defaultinstructions', 'instructions', 'preparation'],
+                'is_active' => ['isactive', 'active', 'status'],
+            ],
+            ['name'],
+            ['lab_investigations', 'tests', 'data']
+        );
+
+        $byCode = [];
+        $byName = [];
+        foreach (LabInvestigation::query()->get() as $test) {
+            if (filled($test->code)) {
+                $byCode[$this->csvTransfer->compositeKey((string) $test->code)] = $test;
+            }
+            $byName[$this->csvTransfer->compositeKey($test->name)] = $test;
+        }
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $allowedCategories, $allowedSpecimens, &$byCode, &$byName, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $name = trim((string) ($row['name'] ?? ''));
+                if ($name === '') {
+                    $errors[] = "Row {$line}: Test Name is required.";
+
+                    continue;
+                }
+
+                $code = $this->csvTransfer->nullableTrimmed($row['code'] ?? null);
+                $codeKey = $code !== null ? $this->csvTransfer->compositeKey($code) : null;
+                $nameKey = $this->csvTransfer->compositeKey($name);
+                $existing = ($codeKey !== null ? ($byCode[$codeKey] ?? null) : null) ?? ($byName[$nameKey] ?? null);
+
+                $rawCat = strtolower(trim((string) ($row['category'] ?? 'other')));
+                $category = in_array($rawCat, $allowedCategories, true) ? $rawCat : 'other';
+
+                $rawSpec = strtolower(trim((string) ($row['specimen_type'] ?? 'blood')));
+                $specimen = in_array($rawSpec, $allowedSpecimens, true) ? $rawSpec : 'blood';
+
+                $cost = isset($row['standard_cost']) && is_numeric($row['standard_cost'])
+                    ? max(0.0, (float) $row['standard_cost'])
+                    : 0.0;
+
+                $payload = [
+                    'code' => $code !== null ? mb_substr($code, 0, 50) : null,
+                    'name' => mb_substr($name, 0, 255),
+                    'name_bn' => $this->csvTransfer->nullableTrimmed($row['name_bn'] ?? null),
+                    'category' => $category,
+                    'specimen_type' => $specimen,
+                    'standard_cost' => round($cost, 2),
+                    'turnaround_time' => $this->csvTransfer->nullableTrimmed($row['turnaround_time'] ?? null),
+                    'reference_range' => $this->csvTransfer->nullableTrimmed($row['reference_range'] ?? null),
+                    'default_instructions' => $this->csvTransfer->nullableTrimmed($row['default_instructions'] ?? null),
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true),
+                ];
+
+                if ($existing !== null) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $existing->update($payload);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $record = LabInvestigation::create($payload);
+                if ($codeKey !== null) {
+                    $byCode[$codeKey] = $record;
+                }
+                $byName[$nameKey] = $record;
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 5. Manufacturers (Export + Template + Import)
+    // =========================================================================
+
+    public function exportManufacturers(Request $request): StreamedResponse
+    {
+        $query = Manufacturer::query();
+
+        if ($search = $request->input('search')) {
+            $query->search((string) $search);
+        }
+        if ($request->filled('type') && $request->input('type') !== 'all') {
+            $query->type((string) $request->input('type'));
+        }
+        if ($request->filled('status') && $request->input('status') !== 'all') {
+            $query->where('is_active', $request->input('status') === 'active');
+        }
+
+        $rows = $query->orderBy('name')->get()->map(fn (Manufacturer $m): array => [
+            $m->name,
+            $m->short_name ?? '',
+            $m->name_bn ?? '',
+            $m->type,
+            $m->contact_person ?? '',
+            $m->phone ?? '',
+            $m->email ?? '',
+            $m->address ?? '',
+            $m->website ?? '',
+            $m->notes ?? '',
+            $m->is_active ? '1' : '0',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'manufacturers-suppliers-'.now()->format('Y-m-d').'.csv',
+            ['Name', 'Short Name', 'Name (BN)', 'Type', 'Contact Person', 'Phone', 'Email', 'Address', 'Website', 'Notes', 'Is Active'],
+            $rows
+        );
+    }
+
+    public function templateManufacturers(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'manufacturers-import-template.csv',
+            ['Name', 'Short Name', 'Name (BN)', 'Type', 'Contact Person', 'Phone', 'Email', 'Address', 'Website', 'Notes', 'Is Active'],
+            [
+                ['Dr. Willmar Schwabe India', 'Schwabe', 'ডাঃ উইলমার শোয়াবে', 'homeopathic', 'Territory Sales Officer', '01711000000', 'orders@schwabe.example', 'Sector 62, Noida', 'https://schwabeindia.example', 'German/Indian classical homeo supplier', '1'],
+                ['Square Pharmaceuticals Ltd.', 'Square', 'স্কয়ার ফার্মাসিউটিক্যালস', 'allopathic', 'Medical Representative', '01811000000', 'desk@square.example', 'Mohakhali, Dhaka', 'https://squarepharma.example', 'Leading allopathic formulary vendor', '1'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importManufacturers(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        $allowedTypes = ['allopathic', 'homeopathic', 'dual', 'surgical'];
+
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'name' => ['name', 'companyname', 'manufacturer', 'vendor'],
+                'short_name' => ['shortname', 'abbr', 'code'],
+                'name_bn' => ['namebn', 'bengaliname', 'bangla'],
+                'type' => ['type', 'category'],
+                'contact_person' => ['contactperson', 'mr', 'representative'],
+                'phone' => ['phone', 'mobile', 'hotline', 'contact'],
+                'email' => ['email', 'mail'],
+                'address' => ['address', 'location'],
+                'website' => ['website', 'url'],
+                'notes' => ['notes', 'remarks'],
+                'is_active' => ['isactive', 'active', 'status'],
+            ],
+            ['name'],
+            ['manufacturers', 'data']
+        );
+
+        $existing = Manufacturer::query()->get()->keyBy(
+            fn (Manufacturer $m): string => $this->csvTransfer->compositeKey($m->name)
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $allowedTypes, $existing, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $name = trim((string) ($row['name'] ?? ''));
+                if ($name === '') {
+                    $errors[] = "Row {$line}: Manufacturer Name is required.";
+
+                    continue;
+                }
+
+                $rawType = strtolower(trim((string) ($row['type'] ?? 'allopathic')));
+                $type = in_array($rawType, $allowedTypes, true) ? $rawType : 'allopathic';
+
+                $email = $this->csvTransfer->nullableTrimmed($row['email'] ?? null);
+                if ($email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                    $email = null;
+                }
+
+                $payload = [
+                    'name' => mb_substr($name, 0, 255),
+                    'short_name' => $this->csvTransfer->nullableTrimmed($row['short_name'] ?? null),
+                    'name_bn' => $this->csvTransfer->nullableTrimmed($row['name_bn'] ?? null),
+                    'type' => $type,
+                    'contact_person' => $this->csvTransfer->nullableTrimmed($row['contact_person'] ?? null),
+                    'phone' => $this->csvTransfer->nullableTrimmed($row['phone'] ?? null),
+                    'email' => $email,
+                    'address' => $this->csvTransfer->nullableTrimmed($row['address'] ?? null),
+                    'website' => $this->csvTransfer->nullableTrimmed($row['website'] ?? null),
+                    'notes' => $this->csvTransfer->nullableTrimmed($row['notes'] ?? null),
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true),
+                ];
+
+                $key = $this->csvTransfer->compositeKey($name);
+                if ($existing->has($key)) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $existing->get($key)->update($payload);
+                        $updated++;
+
+                        continue;
+                    }
+                    // manufacturers.name is unique in schema
+                    $errors[] = "Row {$line}: Manufacturer '{$name}' already exists; use Skip or Update instead of Append.";
+                    $skipped++;
+
+                    continue;
+                }
+
+                $record = Manufacturer::create($payload);
+                $existing->put($key, $record);
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 6. Clinical Advice Items & Dietary Restrictions (Export + Template + Import)
+    // =========================================================================
+
+    public function exportAdviceItems(Request $request): StreamedResponse
+    {
+        $query = AdviceItem::query()
+            ->search($request->query('search'))
+            ->category($request->query('category', 'all'));
+
+        $defaultFilter = $request->query('default', 'all');
+        if ($defaultFilter === 'default') {
+            $query->where('is_default', true);
+        } elseif ($defaultFilter === 'optional') {
+            $query->where('is_default', false);
+        }
+
+        $status = $request->query('status', 'all');
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $rows = $query->orderBy('sort_order')->orderBy('id')->get()->map(fn (AdviceItem $item): array => [
+            $item->text_bn,
+            $item->text_en ?? '',
+            $item->category ?? 'general',
+            $item->is_default ? '1' : '0',
+            $item->is_active ? '1' : '0',
+            $item->sort_order ?? 0,
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'clinical-advice-items-'.now()->format('Y-m-d').'.csv',
+            ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
+            $rows
+        );
+    }
+
+    public function templateAdviceItems(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'advice-items-import-template.csv',
+            ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
+            [
+                ['ওষুধ সেবনের আধা ঘন্টা আগে ও পরে কিছু খাবেন না', 'Do not eat or drink anything 30 minutes before or after medicine', 'homeopathic', '1', '1', '10'],
+                ['পর্যাপ্ত বিশ্রাম নিন ও প্রচুর পরিষ্কার পানি পান করুন', 'Take adequate rest and drink plenty of clean water', 'general', '0', '1', '20'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importAdviceItems(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        return $this->importBilingualGuideline(
+            $file,
+            $strategy,
+            AdviceItem::class,
+            ['general', 'homeopathic', 'diet', 'lifestyle', 'hygiene', 'warning'],
+            'general',
+            ['advice_items', 'advice', 'data']
+        );
+    }
+
+    public function exportFoodRestrictions(Request $request): StreamedResponse
+    {
+        $query = FoodRestriction::query()
+            ->search($request->query('search'))
+            ->category($request->query('category', 'all'));
+
+        $defaultFilter = $request->query('default', 'all');
+        if ($defaultFilter === 'default') {
+            $query->where('is_default', true);
+        } elseif ($defaultFilter === 'optional') {
+            $query->where('is_default', false);
+        }
+
+        $status = $request->query('status', 'all');
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $rows = $query->orderBy('sort_order')->orderBy('id')->get()->map(fn (FoodRestriction $item): array => [
+            $item->text_bn,
+            $item->text_en ?? '',
+            $item->category ?? 'general',
+            $item->is_default ? '1' : '0',
+            $item->is_active ? '1' : '0',
+            $item->sort_order ?? 0,
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'food-restrictions-'.now()->format('Y-m-d').'.csv',
+            ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
+            $rows
+        );
+    }
+
+    public function templateFoodRestrictions(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'food-restrictions-import-template.csv',
+            ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
+            [
+                ['কাঁচা পেঁয়াজ, রসুন, কফি ও তীব্র সুগন্ধি পরিহার করুন', 'Avoid raw onion, garlic, coffee, and strong perfumes', 'homeopathic_antidote', '1', '1', '10'],
+                ['অতিরিক্ত তেল-মশলাযুক্ত ও ভাজাপোড়া খাবার বর্জন করুন', 'Avoid overly oily, spicy, and deep-fried foods', 'spicy_oily', '0', '1', '20'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importFoodRestrictions(UploadedFile $file, string $strategy = 'skip'): array
+    {
+        return $this->importBilingualGuideline(
+            $file,
+            $strategy,
+            FoodRestriction::class,
+            ['general', 'homeopathic_antidote', 'sour_cold', 'spicy_oily', 'allergic_histamine', 'chronic_metabolic'],
+            'general',
+            ['food_restrictions', 'restrictions', 'data']
+        );
+    }
+
+    /**
+     * @param  class-string<AdviceItem|FoodRestriction>  $modelClass
+     * @param  list<string>  $allowedCategories
+     * @param  list<string>  $jsonWrappers
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    private function importBilingualGuideline(
+        UploadedFile $file,
+        string $strategy,
+        string $modelClass,
+        array $allowedCategories,
+        string $defaultCategory,
+        array $jsonWrappers
+    ): array {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'text_bn' => ['textbn', 'bengali', 'bangla', 'descriptionbn', 'text'],
+                'text_en' => ['texten', 'english', 'descriptionen'],
+                'category' => ['category', 'group', 'discipline'],
+                'is_default' => ['isdefault', 'default', 'autoselect'],
+                'is_active' => ['isactive', 'active', 'status'],
+                'sort_order' => ['sortorder', 'order', 'sort'],
+            ],
+            ['text_bn'],
+            $jsonWrappers
+        );
+
+        $existing = $modelClass::query()->get()->keyBy(
+            fn ($item): string => $this->csvTransfer->compositeKey((string) $item->text_bn)
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $modelClass, $allowedCategories, $defaultCategory, $existing, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $textBn = trim((string) ($row['text_bn'] ?? ''));
+                if ($textBn === '') {
+                    $errors[] = "Row {$line}: Text (BN) is required.";
+
+                    continue;
+                }
+
+                $rawCat = strtolower(trim((string) ($row['category'] ?? $defaultCategory)));
+                $category = in_array($rawCat, $allowedCategories, true) ? $rawCat : $defaultCategory;
+
+                $payload = [
+                    'text_bn' => mb_substr($textBn, 0, 500),
+                    'text_en' => $this->csvTransfer->nullableTrimmed($row['text_en'] ?? null),
+                    'category' => $category,
+                    'is_default' => $this->csvTransfer->normalizeBoolean($row['is_default'] ?? false, false),
+                    'is_active' => $this->csvTransfer->normalizeBoolean($row['is_active'] ?? true),
+                    'sort_order' => isset($row['sort_order']) && is_numeric($row['sort_order']) ? max(0, (int) $row['sort_order']) : 0,
+                ];
+
+                $key = $this->csvTransfer->compositeKey($textBn);
+                if ($existing->has($key)) {
+                    $record = $existing->get($key);
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $record->update($payload);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $record = $modelClass::create($payload);
+                $existing->put($key, $record);
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 7. Pharmacy Inventory Stock Ledger Export + Batch Stock Import
+    // =========================================================================
+
+    public function exportStockTransactions(Request $request): StreamedResponse
+    {
+        $query = StockTransaction::query()
+            ->with(['batch.medicine', 'batch.pharmaceutical', 'performedBy:id,name'])
+            ->latest();
+
+        if ($type = $request->input('type')) {
+            $query->where('transaction_type', $type);
+        }
+
+        if ($batchId = $request->input('batch_id')) {
+            $query->where('medicine_batch_id', $batchId);
+        }
+
+        $rows = $query->get()->map(fn (StockTransaction $tx): array => [
+            $tx->id,
+            $tx->created_at?->format('Y-m-d H:i:s') ?? '',
+            $tx->batch?->batch_number ?? '—',
+            $tx->batch?->item_type === 'pharmaceutical' ? 'Pharmaceutical' : 'Homeopathic Remedy',
+            $tx->batch?->item_name ?? '—',
+            ucfirst((string) $tx->transaction_type),
+            (float) $tx->quantity,
+            (float) $tx->balance_after,
+            $tx->reference_number ?? '',
+            $tx->performedBy?->name ?? 'System',
+            $tx->notes ?? '',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'pharmacy-stock-ledger-'.now()->format('Y-m-d').'.csv',
+            ['Tx ID', 'Date/Time', 'Batch Number', 'Item Type', 'Item Name', 'Transaction Type', 'Quantity Delta', 'Balance After', 'Reference No.', 'Performed By', 'Notes'],
+            $rows
+        );
+    }
+
+    public function templateInventoryBatches(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'inventory-batches-import-template.csv',
+            ['Item Type', 'Item Name', 'Potency Or Strength', 'Batch Number', 'Expiry Date', 'Purchase Price', 'Selling Price', 'Initial Quantity', 'Unit', 'Reorder Level', 'Supplier Name', 'Purchase Invoice', 'Notes'],
+            [
+                ['remedy', 'Arnica Montana', '30C', 'ARN-30C-2027', '2027-12-31', '120.00', '180.00', '20', 'bottles', '5', 'Schwabe India', 'INV-1001', '30ml sealed vials'],
+                ['pharmaceutical', 'Napa Extend', '665mg', 'NAPA-665-2027', '2027-10-31', '180.00', '240.00', '15', 'boxes', '3', 'Beximco Pharmaceuticals', 'INV-1002', '100 tabs per box'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importInventoryBatches(UploadedFile $file, string $strategy = 'skip', ?User $user = null): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'item_type' => ['itemtype', 'type'],
+                'item_name' => ['itemname', 'name', 'medicinename', 'brandname'],
+                'potency_or_strength' => ['potencyorstrength', 'potency', 'strength'],
+                'batch_number' => ['batchnumber', 'batch', 'batchno'],
+                'expiry_date' => ['expirydate', 'expiry', 'exp'],
+                'purchase_price' => ['purchaseprice', 'cost', 'buyprice'],
+                'selling_price' => ['sellingprice', 'mrp', 'price'],
+                'initial_quantity' => ['initialquantity', 'quantity', 'qty', 'stock', 'currentstock'],
+                'unit' => ['unit', 'packunit'],
+                'reorder_level' => ['reorderlevel', 'minstock', 'reorder'],
+                'supplier_name' => ['suppliername', 'supplier', 'vendor', 'manufacturer'],
+                'purchase_invoice' => ['purchaseinvoice', 'invoice', 'referenceno'],
+                'notes' => ['notes', 'remarks'],
+            ],
+            ['item_name', 'batch_number'],
+            ['batches', 'inventory', 'data']
+        );
+
+        $medicines = Medicine::query()->get();
+        $pharmas = Pharmaceutical::query()->get();
+        $existingBatches = MedicineBatch::query()->get()->keyBy(
+            fn (MedicineBatch $b): string => $this->csvTransfer->compositeKey($b->batch_number)
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $user, $medicines, $pharmas, $existingBatches, &$created, &$updated, &$skipped, &$errors): void {
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $itemName = trim((string) ($row['item_name'] ?? ''));
+                $batchNumber = trim((string) ($row['batch_number'] ?? ''));
+
+                if ($itemName === '' || $batchNumber === '') {
+                    $errors[] = "Row {$line}: Item Name and Batch Number are required.";
+
+                    continue;
+                }
+
+                $rawType = strtolower(trim((string) ($row['item_type'] ?? 'remedy')));
+                $isPharma = str_contains($rawType, 'pharma') || str_contains($rawType, 'allo') || str_contains($rawType, 'conventional');
+                $itemType = $isPharma ? 'pharmaceutical' : 'remedy';
+                $spec = trim((string) ($row['potency_or_strength'] ?? ''));
+
+                $medicineId = null;
+                $pharmaId = null;
+
+                if ($itemType === 'remedy') {
+                    $match = $medicines->first(function (Medicine $m) use ($itemName, $spec): bool {
+                        $sameName = mb_strtolower($m->name) === mb_strtolower($itemName);
+
+                        return $sameName && ($spec === '' || mb_strtolower((string) $m->potency) === mb_strtolower($spec));
+                    });
+                    if (! $match) {
+                        $errors[] = "Row {$line}: Active homeopathic medicine '{$itemName}' not found.";
+
+                        continue;
+                    }
+                    $medicineId = $match->id;
+                } else {
+                    $match = $pharmas->first(function (Pharmaceutical $p) use ($itemName, $spec): bool {
+                        $sameName = mb_strtolower($p->brand_name) === mb_strtolower($itemName);
+
+                        return $sameName && ($spec === '' || mb_strtolower((string) $p->strength) === mb_strtolower($spec));
+                    });
+                    if (! $match) {
+                        $errors[] = "Row {$line}: Active pharmaceutical '{$itemName}' not found.";
+
+                        continue;
+                    }
+                    $pharmaId = $match->id;
+                }
+
+                $expiryRaw = $this->csvTransfer->nullableTrimmed($row['expiry_date'] ?? null);
+                $expiryDate = null;
+                if ($expiryRaw !== null) {
+                    try {
+                        $expiryDate = Carbon::parse($expiryRaw)->toDateString();
+                    } catch (\Throwable) {
+                        $errors[] = "Row {$line}: Invalid expiry date '{$expiryRaw}'.";
+
+                        continue;
+                    }
+                }
+
+                $purchasePrice = is_numeric($row['purchase_price'] ?? null) ? max(0.0, (float) $row['purchase_price']) : 0.0;
+                $sellingPrice = is_numeric($row['selling_price'] ?? null) ? max(0.0, (float) $row['selling_price']) : 0.0;
+                $initialQty = is_numeric($row['initial_quantity'] ?? null) ? max(0.0, (float) $row['initial_quantity']) : 0.0;
+                $reorderLevel = is_numeric($row['reorder_level'] ?? null) ? max(0.0, (float) $row['reorder_level']) : 5.0;
+                $unit = $this->csvTransfer->nullableTrimmed($row['unit'] ?? null) ?? 'units';
+
+                $batchKey = $this->csvTransfer->compositeKey($batchNumber);
+                if ($existingBatches->has($batchKey)) {
+                    $existingBatch = $existingBatches->get($batchKey);
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $existingBatch->update([
+                            'expiry_date' => $expiryDate ?? $existingBatch->expiry_date,
+                            'purchase_price' => $purchasePrice,
+                            'selling_price' => $sellingPrice,
+                            'reorder_level' => $reorderLevel,
+                            'supplier_name' => $this->csvTransfer->nullableTrimmed($row['supplier_name'] ?? null) ?? $existingBatch->supplier_name,
+                            'notes' => $this->csvTransfer->nullableTrimmed($row['notes'] ?? null) ?? $existingBatch->notes,
+                        ]);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                $batch = $this->inventoryService->receiveStock([
+                    'item_type' => $itemType,
+                    'medicine_id' => $medicineId,
+                    'pharmaceutical_id' => $pharmaId,
+                    'batch_number' => mb_substr($batchNumber, 0, 100),
+                    'potency' => $itemType === 'remedy' && $spec !== '' ? $spec : null,
+                    'expiry_date' => $expiryDate,
+                    'purchase_date' => now()->toDateString(),
+                    'purchase_price' => $purchasePrice,
+                    'selling_price' => $sellingPrice,
+                    'initial_quantity' => $initialQty,
+                    'unit' => mb_substr($unit, 0, 50),
+                    'reorder_level' => $reorderLevel,
+                    'supplier_name' => $this->csvTransfer->nullableTrimmed($row['supplier_name'] ?? null),
+                    'purchase_invoice' => $this->csvTransfer->nullableTrimmed($row['purchase_invoice'] ?? null),
+                    'notes' => $this->csvTransfer->nullableTrimmed($row['notes'] ?? null),
+                ], $user);
+
+                $existingBatches->put($batchKey, $batch);
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 8. Legacy Patient CSV Migration Import (Template + Import)
+    // =========================================================================
+
+    public function templatePatients(): StreamedResponse
+    {
+        return $this->csvTransfer->streamCsv(
+            'patients-import-template.csv',
+            ['Name', 'Gender', 'Phone', 'Age Years', 'Date of Birth', 'Guardian Relationship', 'Guardian Name', 'Blood Group', 'Address', 'Old Or Other ID', 'Last Visit Date', 'Legacy Visits Count', 'Referred By'],
+            [
+                ['Md. Karim Uddin', 'male', '01711223344', '42', '1984-05-12', 'Father', 'Abdul Jalil', 'B+', 'Mirpur 10, Dhaka', 'REG-2023-088', '2025-11-10', '3', 'Walk-in'],
+                ['Fatema Begum', 'female', '01819223344', '31', '', 'Husband', 'Rafiqul Islam', 'O+', 'Dhanmondi, Dhaka', 'REG-2024-014', '', '0', 'Dr. Referral'],
+            ]
+        );
+    }
+
+    /**
+     * @return array{total_rows: int, created: int, updated: int, skipped: int, errors: array<int, string>}
+     */
+    public function importPatients(UploadedFile $file, string $strategy = 'skip', ?User $user = null): array
+    {
+        $rows = $this->csvTransfer->parseUploadedFile(
+            $file,
+            [
+                'name' => ['name', 'patientname', 'fullname'],
+                'gender' => ['gender', 'sex'],
+                'phone' => ['phone', 'mobile', 'contact', 'mobileno'],
+                'age_years' => ['ageyears', 'age', 'years'],
+                'dob' => ['dateofbirth', 'dob', 'birthdate'],
+                'guardian_relationship' => ['guardianrelationship', 'relationship', 'relation'],
+                'guardian_name' => ['guardianname', 'guardian', 'co'],
+                'blood_group' => ['bloodgroup', 'blood'],
+                'address' => ['address', 'location'],
+                'old_or_other_id' => ['oldorotherid', 'oldid', 'legacyid', 'otherid'],
+                'manual_last_visit_date' => ['lastvisitdate', 'manuallastvisitdate', 'lastvisit'],
+                'legacy_visits_count' => ['legacyvisitscount', 'visitscount', 'oldvisits'],
+                'referred_by' => ['referredby', 'reference'],
+            ],
+            ['name'],
+            ['patients', 'data']
+        );
+
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+
+        DB::transaction(function () use ($rows, $strategy, $user, &$created, &$updated, &$skipped, &$errors): void {
+            $profile = PatientNumberingProfile::query()
+                ->where('is_active', true)
+                ->orderByDesc('is_default')
+                ->lockForUpdate()
+                ->first();
+
+            $periodKey = $profile?->reset_annually ? now()->format('Y') : 'all';
+            $sequence = $profile
+                ? $profile->sequences()->firstOrCreate(
+                    ['period_key' => $periodKey],
+                    ['next_number' => $profile->starting_number]
+                )
+                : null;
+
+            $fallbackNextNumber = ((int) Patient::withTrashed()->max('patient_no')) + 1;
+
+            $byOldId = [];
+            $byNamePhone = [];
+            foreach (Patient::query()->get(['id', 'name', 'phone', 'old_or_other_id']) as $p) {
+                if (filled($p->old_or_other_id)) {
+                    $byOldId[$this->csvTransfer->compositeKey((string) $p->old_or_other_id)] = $p;
+                }
+                if (filled($p->phone)) {
+                    $byNamePhone[$this->csvTransfer->compositeKey($p->name, (string) $p->phone)] = $p;
+                }
+            }
+
+            foreach ($rows as $index => $row) {
+                $line = $index + 2;
+                $name = trim((string) ($row['name'] ?? ''));
+                if ($name === '') {
+                    $errors[] = "Row {$line}: Patient Name is required.";
+
+                    continue;
+                }
+
+                $rawGender = strtolower(trim((string) ($row['gender'] ?? 'male')));
+                $gender = match ($rawGender) {
+                    'f', 'female', 'woman', 'মহিলা' => 'female',
+                    'o', 'other', 'অন্যান্য' => 'other',
+                    default => 'male',
+                };
+
+                $phone = $this->csvTransfer->nullableTrimmed($row['phone'] ?? null);
+                $oldId = $this->csvTransfer->nullableTrimmed($row['old_or_other_id'] ?? null);
+                $dobRaw = $this->csvTransfer->nullableTrimmed($row['dob'] ?? null);
+                $lastVisitRaw = $this->csvTransfer->nullableTrimmed($row['manual_last_visit_date'] ?? null);
+
+                $dob = null;
+                if ($dobRaw !== null) {
+                    try {
+                        $dob = Carbon::parse($dobRaw)->toDateString();
+                    } catch (\Throwable) {
+                        $dob = null;
+                    }
+                }
+
+                $lastVisit = null;
+                if ($lastVisitRaw !== null) {
+                    try {
+                        $lastVisit = Carbon::parse($lastVisitRaw)->toDateString();
+                    } catch (\Throwable) {
+                        $lastVisit = null;
+                    }
+                }
+
+                $match = null;
+                if ($oldId !== null && isset($byOldId[$this->csvTransfer->compositeKey($oldId)])) {
+                    $match = $byOldId[$this->csvTransfer->compositeKey($oldId)];
+                } elseif ($phone !== null && isset($byNamePhone[$this->csvTransfer->compositeKey($name, $phone)])) {
+                    $match = $byNamePhone[$this->csvTransfer->compositeKey($name, $phone)];
+                }
+
+                $attributes = [
+                    'name' => mb_substr($name, 0, 255),
+                    'gender' => $gender,
+                    'phone' => $phone,
+                    'age_years' => isset($row['age_years']) && is_numeric($row['age_years']) ? max(0, min(150, (int) $row['age_years'])) : null,
+                    'dob' => $dob,
+                    'guardian_relationship' => $this->csvTransfer->nullableTrimmed($row['guardian_relationship'] ?? null),
+                    'guardian_name' => $this->csvTransfer->nullableTrimmed($row['guardian_name'] ?? null),
+                    'blood_group' => $this->csvTransfer->nullableTrimmed($row['blood_group'] ?? null),
+                    'address' => $this->csvTransfer->nullableTrimmed($row['address'] ?? null),
+                    'old_or_other_id' => $oldId,
+                    'manual_last_visit_date' => $lastVisit,
+                    'legacy_visits_count' => isset($row['legacy_visits_count']) && is_numeric($row['legacy_visits_count']) ? max(0, (int) $row['legacy_visits_count']) : 0,
+                    'referred_by' => $this->csvTransfer->nullableTrimmed($row['referred_by'] ?? null),
+                ];
+
+                if ($match !== null) {
+                    if ($strategy === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
+                    if ($strategy === 'update') {
+                        $match->update($attributes);
+                        $updated++;
+
+                        continue;
+                    }
+                }
+
+                if ($profile && $sequence) {
+                    $number = $sequence->next_number;
+                    $sequence->update(['next_number' => $number + 1]);
+                    $series = $profile->seriesFor();
+                    $code = $profile->formatPatientIdentifier($number);
+                    $profileData = [
+                        'patient_no' => $number,
+                        'patient_series' => $series,
+                        'patient_numbering_profile_id' => $profile->id,
+                        'patient_category' => $profile->category,
+                        'patient_code' => $code,
+                    ];
+                } else {
+                    $number = $fallbackNextNumber++;
+                    $profileData = [
+                        'patient_no' => $number,
+                        'patient_series' => 'A',
+                        'patient_code' => "A-{$number}",
+                    ];
+                }
+
+                $createdPatient = Patient::create(array_merge($attributes, $profileData, [
+                    'created_by' => $user?->id,
+                ]));
+
+                if ($oldId !== null) {
+                    $byOldId[$this->csvTransfer->compositeKey($oldId)] = $createdPatient;
+                }
+                if ($phone !== null) {
+                    $byNamePhone[$this->csvTransfer->compositeKey($name, $phone)] = $createdPatient;
+                }
+                $created++;
+            }
+        });
+
+        return [
+            'total_rows' => count($rows),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
+    }
+
+    // =========================================================================
+    // 9. Operational Directories (Appointments, Communications, Doctors Export)
+    // =========================================================================
+
+    public function exportAppointments(Request $request): StreamedResponse
+    {
+        $status = $request->input('status');
+        $search = trim((string) $request->input('search', ''));
+        $datePreset = $request->input('date_preset', 'all');
+
+        $query = AppointmentRequest::query()
+            ->with(['creator:id,name', 'handler:id,name'])
+            ->latest();
+
+        if ($status) {
+            $query->where('status', $status);
+        }
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('message', 'like', "%{$search}%");
+            });
+        }
+
+        $today = Carbon::today()->toDateString();
+        $tomorrow = Carbon::tomorrow()->toDateString();
+        $startOfWeek = Carbon::now()->startOfWeek()->toDateString();
+        $endOfWeek = Carbon::now()->endOfWeek()->toDateString();
+
+        if ($datePreset === 'today') {
+            $query->where(fn ($q) => $q->whereDate('scheduled_date', $today)->orWhere(fn ($sub) => $sub->whereNull('scheduled_date')->whereDate('preferred_date', $today)));
+        } elseif ($datePreset === 'tomorrow') {
+            $query->where(fn ($q) => $q->whereDate('scheduled_date', $tomorrow)->orWhere(fn ($sub) => $sub->whereNull('scheduled_date')->whereDate('preferred_date', $tomorrow)));
+        } elseif ($datePreset === 'this_week') {
+            $query->where(fn ($q) => $q->whereBetween('scheduled_date', [$startOfWeek, $endOfWeek])->orWhere(fn ($sub) => $sub->whereNull('scheduled_date')->whereBetween('preferred_date', [$startOfWeek, $endOfWeek])));
+        } elseif ($datePreset === 'pending') {
+            $query->where('status', 'pending');
+        }
+
+        $rows = $query->get()->map(fn (AppointmentRequest $r): array => [
+            $r->id,
+            $r->name,
+            $r->phone,
+            $r->preferred_date?->format('Y-m-d') ?? '',
+            $r->scheduled_date?->format('Y-m-d') ?? '',
+            $r->scheduled_time ?? '',
+            ucfirst((string) $r->status),
+            $r->message ?? '',
+            $r->handler?->name ?? $r->creator?->name ?? '',
+            $r->created_at?->format('Y-m-d H:i') ?? '',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'appointment-requests-'.now()->format('Y-m-d').'.csv',
+            ['ID', 'Patient Name', 'Phone', 'Preferred Date', 'Scheduled Date', 'Scheduled Time', 'Status', 'Concern / Notes', 'Handled By', 'Requested At'],
+            $rows
+        );
+    }
+
+    public function exportCommunications(Request $request): StreamedResponse
+    {
+        $query = PatientNotification::query()
+            ->with(['patient:id,name,phone,patient_code', 'sender:id,name'])
+            ->latest('id');
+
+        if ($channel = $request->input('channel')) {
+            $query->where('channel', $channel);
+        }
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+        if ($eventType = $request->input('event_type')) {
+            $query->where('event_type', $eventType);
+        }
+        if ($search = $request->input('search')) {
+            $query->where(function ($q) use ($search): void {
+                $q->where('recipient_phone', 'like', "%{$search}%")
+                    ->orWhere('message_body', 'like', "%{$search}%")
+                    ->orWhereHas('patient', function ($pq) use ($search): void {
+                        $pq->where('name', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('patient_code', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $rows = $query->get()->map(fn (PatientNotification $n): array => [
+            $n->id,
+            $n->created_at?->format('Y-m-d H:i') ?? '',
+            strtoupper((string) $n->channel),
+            $n->event_type ?? 'manual',
+            $n->patient?->name ?? 'Direct / Unlinked',
+            $n->patient?->patient_code ?? '',
+            $n->recipient_phone,
+            ucfirst((string) $n->status),
+            $n->sender?->name ?? 'System',
+            $n->message_body ?? '',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'communications-log-'.now()->format('Y-m-d').'.csv',
+            ['ID', 'Timestamp', 'Channel', 'Event Type', 'Patient Name', 'Patient Code', 'Phone', 'Status', 'Sent By', 'Message Body'],
+            $rows
+        );
+    }
+
+    public function exportDoctors(Request $request): StreamedResponse
+    {
+        $search = $request->query('search');
+        $status = $request->query('status', 'all');
+        $account = $request->query('account', 'all');
+
+        $query = Doctor::query()
+            ->with(['user:id,name,username,email'])
+            ->withCount(['visits', 'schedules'])
+            ->search($search)
+            ->account($account);
+
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $rows = $query->orderBy('sort_order')->orderBy('name')->get()->map(fn (Doctor $d): array => [
+            $d->id,
+            $d->name,
+            $d->name_bn ?? '',
+            $d->credentials ?? '',
+            $d->specialty ?? '',
+            $d->registration_number ?? '',
+            $d->phone ?? '',
+            $d->email ?? '',
+            $d->user ? ($d->user->username ?: $d->user->email) : 'Not Linked',
+            $d->visits_count ?? 0,
+            $d->schedules_count ?? 0,
+            $d->is_active ? 'Active' : 'Inactive',
+        ]);
+
+        return $this->csvTransfer->streamCsv(
+            'doctors-roster-'.now()->format('Y-m-d').'.csv',
+            ['ID', 'Name', 'Name (BN)', 'Credentials', 'Specialty', 'Reg. Number', 'Phone', 'Email', 'Linked Account', 'Visits Count', 'Schedules Count', 'Status'],
+            $rows
+        );
+    }
+}

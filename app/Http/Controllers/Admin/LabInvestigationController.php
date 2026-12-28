@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreLabInvestigationRequest;
 use App\Http\Requests\Admin\UpdateLabInvestigationRequest;
 use App\Models\LabInvestigation;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LabInvestigationController extends Controller
 {
@@ -133,5 +136,33 @@ class LabInvestigationController extends Controller
             ]);
 
         return response()->json($results);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportLabInvestigations($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateLabInvestigations();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('lab_investigations.create'), 403);
+
+        $result = $service->importLabInvestigations(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Lab investigations', $result);
+
+        $response = redirect()->route('admin.lab_investigations.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

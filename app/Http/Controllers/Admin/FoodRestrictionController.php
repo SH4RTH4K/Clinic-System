@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ImportCatalogFileRequest;
 use App\Http\Requests\Admin\StoreFoodRestrictionRequest;
 use App\Http\Requests\Admin\UpdateFoodRestrictionRequest;
 use App\Models\FoodRestriction;
+use App\Services\Admin\CatalogImportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FoodRestrictionController extends Controller
 {
@@ -133,5 +136,37 @@ class FoodRestrictionController extends Controller
         $defaultText = $foodRestriction->is_default ? 'set as default for new visits' : 'removed from default presets';
 
         return back()->with('success', "Restriction has been {$defaultText}.");
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->exportFoodRestrictions($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        return $service->templateFoodRestrictions();
+    }
+
+    public function import(ImportCatalogFileRequest $request, CatalogImportExportService $service): RedirectResponse
+    {
+        abort_unless(
+            $request->user()?->can('food_restrictions.create') === true
+            || $request->user()?->can('settings.create') === true,
+            403
+        );
+
+        $result = $service->importFoodRestrictions(
+            $request->file('file'),
+            (string) $request->validated('duplicate_strategy')
+        );
+        $flash = $service->formatImportSummary('Food restrictions', $result);
+
+        $response = redirect()->route('admin.food_restrictions.index')->with('success', $flash['success']);
+        if ($flash['warning'] !== null) {
+            $response->with('warning', $flash['warning']);
+        }
+
+        return $response;
     }
 }

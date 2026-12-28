@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
@@ -24,6 +25,7 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
     const [status, setStatus] = useState(safeFilters.status || 'all');
     const [mapped, setMapped] = useState(safeFilters.mapped || 'all');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -197,14 +199,38 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                     title="Homeopathic Symptoms &amp; Repertory Rubrics (লক্ষণ ও রেপার্টরি রুব্রিক্স)"
                     subtitle="Kent &amp; Synthesis repertory chapter hierarchy, bilingual rubrics, modalities, and cross-references for auto-repertorization"
                     actions={
-                        canCreate && (
-                            <Link
-                                href={route('admin.symptoms.create')}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition shadow-xs"
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a
+                                href={route('admin.symptoms.export', {
+                                    search: search || undefined,
+                                    category: category !== 'all' ? category : undefined,
+                                    status: status !== 'all' ? status : undefined,
+                                    mapped: mapped !== 'all' ? mapped : undefined,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs"
                             >
-                                <span>+ Add Rubric</span>
-                            </Link>
-                        )
+                                <span>📥</span> Export CSV
+                            </a>
+                            {canCreate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(true)}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg border border-primary-300 bg-primary-50 text-primary-700 hover:bg-primary-100 transition shadow-xs"
+                                >
+                                    <span>⬆️</span> Import
+                                </button>
+                            )}
+                            {canCreate && (
+                                <Link
+                                    href={route('admin.symptoms.create')}
+                                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition shadow-xs"
+                                >
+                                    <span>+ Add Rubric</span>
+                                </Link>
+                            )}
+                        </div>
                     }
                 />
 
@@ -462,6 +488,17 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                         onCancel={() => setDeleteTarget(null)}
                     />
                 )}
+
+                <CatalogImportModal
+                    show={showImportModal}
+                    onClose={() => setShowImportModal(false)}
+                    title="Import Repertory Symptoms & Rubrics"
+                    subtitle="Bulk import bilingual Kent / Synthesis rubrics with chapter classification & duplicate control"
+                    templateRoute={route('admin.symptoms.import_template')}
+                    templateHelpText="Download the sample CSV template supporting Code, Name (EN), Name (BN), Chapter, Rubric Path, Repertory Source, Modalities, and Cross References."
+                    importRoute={route('admin.symptoms.import')}
+                    matchKeyLabel="Code or Name (EN)"
+                />
             </div>
         </AuthenticatedLayout>
     );

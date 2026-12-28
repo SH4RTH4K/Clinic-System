@@ -13,11 +13,13 @@ use App\Http\Requests\Admin\UpdateSymptomMedicineMapRequest;
 use App\Models\Medicine;
 use App\Models\Symptom;
 use App\Models\SymptomMedicineMap;
+use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\SymptomMedicineMapCsvImportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SymptomMedicineMapController extends Controller
 {
@@ -358,5 +360,19 @@ class SymptomMedicineMapController extends Controller
         return redirect()->route('admin.symptom_medicine_map.index')
             ->with('success', "Import complete: {$imported} imported, {$skipped} skipped, {$rejected} rejected.")
             ->with('importResults', $outcomes);
+    }
+
+    public function export(Request $request, CatalogImportExportService $service): StreamedResponse
+    {
+        abort_unless($request->user()?->can('symptom_medicine_map.view'), 403);
+
+        return $service->exportSymptomMaps($request);
+    }
+
+    public function downloadTemplate(CatalogImportExportService $service): StreamedResponse
+    {
+        abort_unless(request()->user()?->can('symptom_medicine_map.create'), 403);
+
+        return $service->templateSymptomMaps();
     }
 }

@@ -61,12 +61,26 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                     title="Pharmacy Stock Ledger & Movement History"
                     subtitle="Immutable chronological ledger of all medication purchases, prescription dispensations, inventory adjustments, returns, and write-offs."
                     actions={
-                        <Link
-                            href={safeRoute('admin.inventory.index', undefined, '/admin/inventory')}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg shadow-xs transition"
-                        >
-                            Back to Inventory
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <a
+                                href={safeRoute('admin.inventory.transactions.export', {
+                                    type: selectedType !== 'all' ? selectedType : undefined,
+                                    batch_id: safeFilters?.batch_id || undefined,
+                                }, '/admin/inventory/transactions/export')}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition inline-flex items-center gap-1.5"
+                            >
+                                <span>📥</span>
+                                <span>Export Ledger CSV</span>
+                            </a>
+                            <Link
+                                href={safeRoute('admin.inventory.index', undefined, '/admin/inventory')}
+                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg shadow-xs transition"
+                            >
+                                Back to Inventory
+                            </Link>
+                        </div>
                     }
                 />
 

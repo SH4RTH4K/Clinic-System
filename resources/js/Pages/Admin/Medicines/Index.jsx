@@ -167,6 +167,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
         kingdom: selectedKingdom !== 'all' ? selectedKingdom : undefined,
         thermal_state: selectedThermal !== 'all' ? selectedThermal : undefined,
         status: selectedStatus !== 'all' ? selectedStatus : undefined,
+        stock_status: selectedStock !== 'all' ? selectedStock : undefined,
     });
 
     const columns = [
@@ -336,11 +337,11 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                     title="Homeopathic Medicines Catalog &amp; Materia Medica (হোমিওপ্যাথিক ঔষধ তালিকা)"
                     subtitle="RADAR-aligned classical remedies with abbreviations, kingdoms, thermal states, potencies (CH, LM, X, Q), and batch stock"
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             {canViewInventory && (
                                 <Link
                                     href={route('admin.inventory.index')}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
+                                    className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 min-h-[38px] rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
                                 >
                                     <span>📦</span> Pharmacy Inventory
                                 </Link>
@@ -349,7 +350,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                                 href={exportUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700"
+                                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 min-h-[38px] rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700"
                             >
                                 <span>📥</span> Export CSV
                             </a>
@@ -357,7 +358,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                                 <button
                                     type="button"
                                     onClick={() => setShowImportModal(true)}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-primary-300 bg-primary-50 px-3.5 py-1.5 text-xs font-bold text-primary-700 shadow-2xs transition hover:bg-primary-100"
+                                    className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 min-h-[38px] rounded-lg border border-primary-300 bg-primary-50 px-3.5 py-1.5 text-xs font-bold text-primary-700 shadow-2xs transition hover:bg-primary-100"
                                 >
                                     <span>⬆️</span>
                                     <span>Import (ইমপোর্ট)</span>
@@ -366,7 +367,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             {canCreate && (
                                 <Link
                                     href={route('admin.medicines.create')}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-primary-700"
+                                    className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 min-h-[38px] rounded-lg bg-primary-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-primary-700"
                                 >
                                     <span>➕</span> New Remedy
                                 </Link>
