@@ -708,4 +708,68 @@ class CatalogImportExportCoverageTest extends TestCase
             'status' => 'sent',
         ]);
     }
+
+    public function test_symptom_map_and_inventory_csv_exports_reimport_cleanly(): void
+    {
+        $symptom = Symptom::create(['name_en' => 'Throbbing frontal headache', 'category' => 'head', 'is_active' => true]);
+        $medicine = Medicine::create(['name' => 'Belladonna', 'potency' => '30C', 'form' => 'drops', 'is_active' => true]);
+        SymptomMedicineMap::create([
+            'symptom_id' => $symptom->id,
+            'medicine_id' => $medicine->id,
+            'priority' => 4,
+            'note' => 'Sudden violent onset',
+            'review_status' => 'approved',
+            'is_approved' => true,
+        ]);
+
+        // Export Symptom Map CSV (includes review_status column) -> Upload to Import Preview must succeed cleanly
+        $exportedMapCsv = $this->actingAs($this->superAdmin)
+            ->get(route('admin.symptom_medicine_map.export'))
+            ->streamedContent();
+        $this->assertStringContainsString('review_status', $exportedMapCsv);
+
+        $mapUpload = UploadedFile::fake()->createWithContent('repertory-export.csv', $exportedMapCsv);
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.symptom_medicine_map.import'), ['csv_file' => $mapUpload])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('importPreviewToken');
+
+        // Export Inventory Stocktake Audit CSV (includes (BDT), '—', 'No Expiry') -> Re-import cleanly under update
+        $batch = MedicineBatch::create([
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'AUDIT-ROUNDTRIP-01',
+            'potency' => '30C',
+            'purchase_price' => 95,
+            'selling_price' => 145,
+            'initial_quantity' => 30,
+            'current_quantity' => 30,
+            'reorder_level' => 5,
+            'expiry_date' => null,
+            'supplier_name' => null,
+            'is_active' => true,
+        ]);
+
+        $exportedInventoryCsv = $this->actingAs($this->superAdmin)
+            ->get(route('admin.inventory.export'))
+            ->streamedContent();
+        $this->assertStringContainsString('Purchase Price (BDT)', $exportedInventoryCsv);
+        $this->assertStringContainsString('No Expiry', $exportedInventoryCsv);
+
+        $updatedCsv = str_replace('145.00', '165.00', $exportedInventoryCsv);
+        $invUpload = UploadedFile::fake()->createWithContent('inventory-export.csv', $updatedCsv);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.inventory.import'), [
+                'file' => $invUpload,
+                'duplicate_strategy' => 'update',
+            ])
+            ->assertRedirect(route('admin.inventory.index'))
+            ->assertSessionHas('success')
+            ->assertSessionMissing('warning');
+
+        $this->assertSame('165.00', (string) $batch->fresh()->selling_price);
+        $this->assertSame('95.00', (string) $batch->fresh()->purchase_price);
+        $this->assertNull($batch->fresh()->expiry_date);
+    }
 }
