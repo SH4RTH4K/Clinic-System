@@ -1103,6 +1103,19 @@
 - [x] **Task 71.3**: Verification, Pint, Vite Build & Workflow Sync
   - Expanded `tests/Feature/PatientAttachmentsAndOpdCardTest.php` covering authenticated route URLs, guest/unauthorized/authorized/Super Admin access, legacy `public/storage` fallback, and malformed `photo_webcam_data` rejection; verified Pint, Vite production build (`npm run build`), and passing PHPUnit suites; synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
 
+### Phase 72: Universal Import/Export Parity, Visits Encounter Import & Mobile Card Completion (`[x] COMPLETED`)
+- [x] **Task 72.1**: Visits Import Engine & Clinical Safeguards (`CatalogImportExportService.php`, `VisitController.php`, `routes/admin.php`)
+  - Added `POST admin/visits/import` and `GET admin/visits/import-template` gated strictly by `['auth', 'permission:clinical_records.view', 'permission:visits.create']`.
+  - Implemented dual-mode CSV/JSON visit migration with unambiguous patient matching, `[Imported Rx]` clinical preservation without mutating live `medicine_batches`, and finalized-visit overwrite protection under `update`.
+- [x] **Task 72.2**: Doctors, Appointments, Schedules Imports & Sanitized Exports (`CatalogImportExportService.php`, Controllers, `routes/admin.php`)
+  - Fixed `exportDoctors()` (`$d->govt_reg_no`) and added CSV/JSON import + sample templates for `Doctors`, `AppointmentRequests`, and `DoctorSchedules` (plus `exportDoctorSchedules()`, reordering `doctors.create` static routes before `doctors/{doctor}`).
+  - Added sanitized UTF-8 BOM CSV exports for Daily Cash Register (`billing.cash_register.export`), Waiting Room Queue (`queue.export`), and Staff Users (`users.export`, strictly excluding password hashes/tokens).
+- [x] **Task 72.3**: Multi-Screen UI Parity & Mobile Card Completion (`Visits`, `Doctors`, `AppointmentRequests`, `Schedules`, `Billing`, `CashRegister`, `Queue`, `Users`, `Communications`, `Transactions`)
+  - Wired `CatalogImportModal` + `flex-wrap min-h-[38px]` responsive action strips into `Visits/Index.jsx`, `Doctors/Index.jsx`, `AppointmentRequests/Index.jsx`, and `Calendar/Schedules.jsx`; added `Export CSV` triggers to `Billing/CashRegister.jsx`, `Queue/Index.jsx`, and `Users/Index.jsx`.
+  - Added responsive `block md:hidden` mobile touch cards to `Communications/Index.jsx`, `Inventory/Transactions.jsx`, and `Billing/CashRegister.jsx`.
+- [x] **Task 72.4**: Verification, Pint, Vite Build & Workflow Sync
+  - Expanded `tests/Feature/CatalogImportExportCoverageTest.php` covering Visits clinical RBAC/inventory-lock/finalized-lock, Doctors `govt_reg_no`, Appointments, Schedules, Cash Register, Queue, and sanitized Users export; ran Pint, PHPUnit, and `npm run build`, and synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
+
 
 
 
