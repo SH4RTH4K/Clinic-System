@@ -364,9 +364,9 @@ export default function Create({
                                             </button>
 
                                             <div className="flex items-start gap-3.5">
-                                                {selectedPatientObj.photo_path ? (
+                                                {(selectedPatientObj.photo_url || selectedPatientObj.photo_path) ? (
                                                     <img
-                                                        src={`/admin/patients/${selectedPatientObj.id}/photo`}
+                                                        src={selectedPatientObj.photo_url || `/admin/patients/${selectedPatientObj.id}/photo`}
                                                         alt={selectedPatientObj.name}
                                                         className="w-14 h-14 rounded-2xl object-cover border-2 border-emerald-500 shadow-sm"
                                                     />

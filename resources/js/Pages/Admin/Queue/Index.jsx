@@ -129,10 +129,10 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
     };
 
     const renderPatientAvatar = (token, sizeClass = 'w-9 h-9') => {
-        if (token.patient?.photo_path) {
+        if (token.patient?.photo_url || token.patient?.photo_path) {
             return (
                 <img
-                    src={`/admin/patients/${token.patient.id}/photo`}
+                    src={token.patient.photo_url || `/admin/patients/${token.patient.id}/photo`}
                     alt={token.patient_name}
                     className={`${sizeClass} rounded-full object-cover border border-emerald-400 shadow-sm flex-shrink-0`}
                 />

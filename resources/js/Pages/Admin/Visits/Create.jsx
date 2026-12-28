@@ -1065,8 +1065,8 @@ export default function Create({
                                                                     className="w-full min-h-12 px-4 py-3 cursor-pointer hover:bg-primary-50 focus:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 transition flex items-center justify-between text-left touch-manipulation"
                                                                 >
                                                                     <div className="flex items-center gap-3">
-                                                                        {p.photo_path ? (
-                                                                            <img src={`/admin/patients/${p.id}/photo`} alt={p.name} className="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0" />
+                                                                        {(p.photo_url || p.photo_path) ? (
+                                                                            <img src={p.photo_url || `/admin/patients/${p.id}/photo`} alt={p.name} className="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0" />
                                                                         ) : (
                                                                             <div className="w-9 h-9 rounded-full bg-primary-100 text-primary-800 font-bold text-xs flex items-center justify-center border border-primary-200 flex-shrink-0">
                                                                                 {p.name.charAt(0).toUpperCase()}

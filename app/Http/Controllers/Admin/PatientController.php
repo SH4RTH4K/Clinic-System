@@ -701,24 +701,47 @@ class PatientController extends Controller
     }
 
     /**
-     * Serve patient clinical photo securely.
+     * Serve patient clinical photo securely without requiring a public/storage symlink.
      */
     public function photo(Request $request, Patient $patient)
     {
         $user = $request->user();
-        abort_unless($user instanceof User && ($user->can('patients.view') || $user->can('clinical_records.view')), 403);
+        abort_unless(
+            $user instanceof User
+                && ($user->hasRole('Super Admin') || $user->can('patients.view') || $user->can('clinical_records.view')),
+            403
+        );
         abort_unless(is_string($patient->photo_path) && $patient->photo_path !== '', 404);
 
         $disk = Storage::disk('public');
-        abort_unless($disk->exists($patient->photo_path), 404);
+        if ($disk->exists($patient->photo_path)) {
+            $mimeType = $disk->mimeType($patient->photo_path);
+            abort_unless(in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
 
-        $mimeType = $disk->mimeType($patient->photo_path);
+            return $disk->response($patient->photo_path, basename($patient->photo_path), [
+                'Cache-Control' => 'private, max-age=300',
+                'X-Content-Type-Options' => 'nosniff',
+            ], 'inline');
+        }
+
+        $legacyPath = $this->resolveLegacyPublicPhotoPath($patient->photo_path);
+        abort_unless($legacyPath !== null, 404);
+
+        $mimeType = mime_content_type($legacyPath);
         abort_unless(in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
 
-        return $disk->response($patient->photo_path, basename($patient->photo_path), [
-            'Cache-Control' => 'private, max-age=300',
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
+        return response()->stream(
+            static function () use ($legacyPath): void {
+                readfile($legacyPath);
+            },
+            200,
+            [
+                'Content-Type' => $mimeType,
+                'Content-Disposition' => 'inline; filename="'.basename($legacyPath).'"',
+                'Cache-Control' => 'private, max-age=300',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
+        );
     }
 
     /**
@@ -741,10 +764,18 @@ class PatientController extends Controller
         }
 
         $photoBase64 = null;
-        if ($patient->photo_path && Storage::disk('public')->exists($patient->photo_path)) {
-            $photoContent = Storage::disk('public')->get($patient->photo_path);
-            $mime = Storage::disk('public')->mimeType($patient->photo_path);
-            $photoBase64 = 'data:'.$mime.';base64,'.base64_encode($photoContent);
+        if ($patient->photo_path) {
+            if (Storage::disk('public')->exists($patient->photo_path)) {
+                $photoContent = Storage::disk('public')->get($patient->photo_path);
+                $mime = Storage::disk('public')->mimeType($patient->photo_path);
+                $photoBase64 = 'data:'.$mime.';base64,'.base64_encode($photoContent);
+            } elseif ($legacyPhotoPath = $this->resolveLegacyPublicPhotoPath($patient->photo_path)) {
+                $photoContent = file_get_contents($legacyPhotoPath);
+                $mime = mime_content_type($legacyPhotoPath) ?: 'image/jpeg';
+                if ($photoContent !== false) {
+                    $photoBase64 = 'data:'.$mime.';base64,'.base64_encode($photoContent);
+                }
+            }
         }
 
         $dobFormatted = null;
@@ -803,47 +834,83 @@ class PatientController extends Controller
     private function handlePatientPhoto(Request $request, ?string $currentPhotoPath = null): ?string
     {
         if ($request->boolean('remove_photo')) {
-            if ($currentPhotoPath && Storage::disk('public')->exists($currentPhotoPath)) {
-                Storage::disk('public')->delete($currentPhotoPath);
-            }
+            $this->deleteStoredPatientPhoto($currentPhotoPath);
 
             return null;
         }
 
         if ($request->hasFile('photo')) {
-            if ($currentPhotoPath && Storage::disk('public')->exists($currentPhotoPath)) {
-                Storage::disk('public')->delete($currentPhotoPath);
-            }
+            $this->deleteStoredPatientPhoto($currentPhotoPath);
 
             return $request->file('photo')->store('patients/photos', 'public');
         }
 
         if ($request->filled('photo_webcam_data')) {
-            $data = (string) $request->input('photo_webcam_data');
-            $extension = 'jpg';
+            $raw = trim((string) $request->input('photo_webcam_data'));
 
-            if (preg_match('/^data:image\/(\w+);base64,/', $data, $type)) {
-                $data = substr($data, strpos($data, ',') + 1);
-                $ext = strtolower($type[1]);
-                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                    $extension = ($ext === 'jpeg') ? 'jpg' : $ext;
-                }
+            if (! preg_match('/^data:image\/(jpe?g|png|webp);base64,(.+)$/is', $raw, $matches)) {
+                throw ValidationException::withMessages([
+                    'photo_webcam_data' => 'The captured webcam photo format is invalid. Please snap again or upload a JPG, PNG, or WEBP image.',
+                ]);
             }
 
-            $decoded = base64_decode($data, true);
-            if ($decoded !== false && strlen($decoded) > 0) {
-                if ($currentPhotoPath && Storage::disk('public')->exists($currentPhotoPath)) {
-                    Storage::disk('public')->delete($currentPhotoPath);
-                }
+            $ext = strtolower($matches[1]);
+            $extension = ($ext === 'jpeg') ? 'jpg' : $ext;
+            $encodedBody = preg_replace('/\s+/', '', $matches[2]) ?? '';
+            $decoded = base64_decode($encodedBody, true);
 
-                $fileName = 'patients/photos/patient_'.Str::random(32).'.'.$extension;
-                Storage::disk('public')->put($fileName, $decoded);
-
-                return $fileName;
+            if ($decoded === false || $decoded === '' || @getimagesizefromstring($decoded) === false) {
+                throw ValidationException::withMessages([
+                    'photo_webcam_data' => 'The captured webcam image could not be decoded. Please retake the snapshot or upload a photo file.',
+                ]);
             }
+
+            $this->deleteStoredPatientPhoto($currentPhotoPath);
+
+            $fileName = 'patients/photos/patient_'.Str::random(32).'.'.$extension;
+            Storage::disk('public')->put($fileName, $decoded);
+
+            return $fileName;
         }
 
         return $currentPhotoPath;
+    }
+
+    private function deleteStoredPatientPhoto(?string $path): void
+    {
+        if (! is_string($path) || $path === '') {
+            return;
+        }
+
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+
+        $legacyPath = $this->resolveLegacyPublicPhotoPath($path);
+        if ($legacyPath !== null && is_file($legacyPath)) {
+            @unlink($legacyPath);
+        }
+    }
+
+    private function resolveLegacyPublicPhotoPath(string $path): ?string
+    {
+        if (preg_match('/\Apatients\/photos\/[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|webp)\z/i', $path) !== 1) {
+            return null;
+        }
+
+        $legacyRoot = realpath(public_path('storage/patients/photos'));
+        $legacyPath = realpath(public_path('storage/'.$path));
+
+        if (
+            ! is_string($legacyRoot)
+            || ! is_string($legacyPath)
+            || ! is_file($legacyPath)
+            || ! str_starts_with(strtolower($legacyPath), strtolower(rtrim($legacyRoot, '\\/').DIRECTORY_SEPARATOR))
+        ) {
+            return null;
+        }
+
+        return $legacyPath;
     }
 
     /**

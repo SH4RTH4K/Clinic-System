@@ -108,7 +108,18 @@ class Patient extends Model
             return null;
         }
 
-        return Storage::disk('public')->url($this->photo_path);
+        if (! $this->exists || ! $this->getKey()) {
+            return Storage::disk('public')->url($this->photo_path);
+        }
+
+        $version = array_key_exists('updated_at', $this->attributes) && $this->updated_at
+            ? $this->updated_at->timestamp
+            : 1;
+
+        return route('admin.patients.photo', [
+            'patient' => $this->getKey(),
+            'v' => $version,
+        ], false);
     }
 
     /**
