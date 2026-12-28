@@ -205,13 +205,15 @@ class SystemBackupRestoreService
                 throw new RuntimeException('The database backup was not created by this application.');
             }
         } finally {
+            restore_error_handler();
+
             if (is_resource($stream)) {
                 gzclose($stream);
             }
         }
 
         $statementCount = 0;
-        $allowedStatement = '/\A(?:SET\s+NAMES\s+utf8mb4|SET\s+FOREIGN_KEY_CHECKS\s*=\s*[01]|CREATE\s+TABLE\b|INSERT\s+INTO\b)/i';
+        $allowedStatement = '/\A(?:SET\s+NAMES\s+utf8mb4|SET\s+FOREIGN_KEY_CHECKS\s*=\s*[01]|DROP\s+TABLE\s+IF\s+EXISTS\s+`[A-Za-z0-9_]+`\z|CREATE\s+TABLE\b|INSERT\s+INTO\b)/i';
 
         foreach ($this->databaseStatements($path) as $statement) {
             if (preg_match($allowedStatement, $statement) !== 1) {
@@ -641,6 +643,10 @@ class SystemBackupRestoreService
             }
 
             if (file_exists($targetPath)) {
+                if (in_array(str_replace('\\', '/', $relativePath), ['.htaccess', '.keep'], true)) {
+                    continue;
+                }
+
                 throw new RuntimeException('Media restore stopped because a target file already exists.');
             }
 
