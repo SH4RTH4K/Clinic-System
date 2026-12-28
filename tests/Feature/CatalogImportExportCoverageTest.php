@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\AppointmentRequest;
 use App\Models\Doctor;
+use App\Models\DoctorSchedule;
 use App\Models\Invoice;
 use App\Models\Manufacturer;
 use App\Models\Medicine;
@@ -52,8 +53,9 @@ class CatalogImportExportCoverageTest extends TestCase
             'patients.view', 'patients.create', 'patients.update', 'clinical_records.view',
             'visits.view', 'visits.create', 'visits.export',
             'doctors.view', 'doctors.create', 'appointments.view', 'appointments.create',
-            'calendar.view', 'calendar.manage', 'billing.view', 'queue.view',
-            'communications.view',
+            'calendar.view', 'calendar.manage', 'billing.view', 'billing.create',
+            'queue.view', 'queue.manage',
+            'communications.view', 'communications.send',
             'activity_logs.view', 'activity_logs.export',
         ];
 
@@ -107,9 +109,14 @@ class CatalogImportExportCoverageTest extends TestCase
             'admin.doctor_schedules.import_template',
             'admin.visits.import_template',
             'admin.billing.cash_register.export',
+            'admin.invoices.import_template',
             'admin.queue.export',
+            'admin.queue.import_template',
+            'admin.calendar.export',
+            'admin.calendar.leaves.import_template',
             'admin.users.export',
             'admin.communications.export',
+            'admin.communications.import_template',
         ];
 
         foreach ($getRoutes as $name) {
@@ -129,6 +136,10 @@ class CatalogImportExportCoverageTest extends TestCase
             'admin.doctors.import',
             'admin.appointment_requests.import',
             'admin.doctor_schedules.import',
+            'admin.queue.import',
+            'admin.calendar.leaves.import',
+            'admin.invoices.import',
+            'admin.communications.import',
         ] as $name) {
             $this->post(route($name))->assertRedirect(route('login'));
         }
@@ -560,5 +571,141 @@ class CatalogImportExportCoverageTest extends TestCase
         $usersCsv = $this->actingAs($this->superAdmin)->get(route('admin.users.export'))->streamedContent();
         $this->assertStringContainsString('superadmin-transfer@remediq.test', $usersCsv);
         $this->assertStringNotContainsString($this->superAdmin->password, $usersCsv);
+    }
+
+    public function test_queue_calendar_invoices_and_bulk_sms_imports_respect_safety_guards(): void
+    {
+        $doctor = Doctor::create(['name' => 'Dr. Ops Roster', 'email' => 'opsdoc@remediq.test', 'is_active' => true]);
+        DoctorSchedule::create([
+            'doctor_id' => $doctor->id,
+            'day_of_week' => 1,
+            'start_time' => '09:00',
+            'end_time' => '13:00',
+            'chamber_no' => 'OPD Chamber 3',
+            'slot_duration_minutes' => 15,
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::factory()->create([
+            'name' => 'Camp Registered Patient',
+            'phone' => '01722334455',
+            'patient_code' => 'PAT-7301',
+        ]);
+
+        // 1. Queue Token Import (no SMS flood, assigns sequential tokens)
+        $queueCsv = UploadedFile::fake()->createWithContent('queue.csv', implode("\n", [
+            'Patient Code,Patient Name,Patient Phone,Token Date,Doctor Name,Chamber No,Priority,Notes',
+            'PAT-7301,,01722334455,2026-12-28,Dr. Ops Roster,,normal,Monday camp checkup',
+            ',Walk-in Guest,01822334455,2026-12-28,Dr. Ops Roster,Triage Bay,urgent,Fever urgent',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.queue.import'), ['file' => $queueCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.queue.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('patient_queue_tokens', [
+            'token_code' => 'T-001',
+            'patient_id' => $patient->id,
+            'service_room' => 'OPD Chamber 3',
+            'priority' => 'normal',
+        ]);
+        $this->assertDatabaseHas('patient_queue_tokens', [
+            'token_code' => 'T-002',
+            'patient_name' => 'Walk-in Guest',
+            'service_room' => 'Triage Bay',
+            'priority' => 'urgent',
+        ]);
+        $this->assertSame(0, PatientNotification::count());
+
+        // 2. Calendar Leaves Import (conflict detection + calendar export)
+        $leavesCsv = UploadedFile::fake()->createWithContent('leaves.csv', implode("\n", [
+            'Doctor Name,Doctor Email,Leave Date,Leave End Date,Reason',
+            'Dr. Ops Roster,,2026-12-28,2026-12-29,Annual Conference',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.calendar.leaves.import'), ['file' => $leavesCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.calendar.index'))
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('doctor_leaves', [
+            'doctor_id' => $doctor->id,
+            'reason' => 'Annual Conference',
+        ]);
+
+        $calCsv = $this->actingAs($this->superAdmin)
+            ->get(route('admin.calendar.export', ['month' => '2026-12']))
+            ->streamedContent();
+        $this->assertStringContainsString('Annual Conference', $calCsv);
+        $this->assertStringContainsString('Doctor Leave', $calCsv);
+
+        // 3. Historical Invoices Import (zero inventory deduction + locked settled protection)
+        $medicine = Medicine::create(['name' => 'Arsenicum', 'potency' => '30C', 'form' => 'drops', 'is_active' => true]);
+        $batch = MedicineBatch::create([
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'HIST-BILL-LOCK',
+            'expiry_date' => '2028-12-31',
+            'initial_quantity' => 50,
+            'current_quantity' => 50,
+            'unit' => 'bottles',
+        ]);
+
+        $invCsv = UploadedFile::fake()->createWithContent('invoices.csv', implode("\n", [
+            'Invoice Number,Invoice Date,Patient Code,Item Type,Item Name,Subtotal,Discount,Tax,Paid Amount,Payment Method,Transaction Ref,Notes',
+            'INV-HIST-73,2026-12-20,PAT-7301,consultation,Historical Consultation Fee,850,50,0,500,bkash,TRX73,Opening balance',
+            'INV-PAID-73,2026-12-21,PAT-7301,other,Paid Historical Bill,600,0,0,600,cash,,Settled bill',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.invoices.import'), ['file' => $invCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.invoices.index'))
+            ->assertSessionHas('success');
+
+        $partialInv = Invoice::where('invoice_number', 'INV-HIST-73')->firstOrFail();
+        $this->assertSame('800.00', (string) $partialInv->total_amount);
+        $this->assertSame('500.00', (string) $partialInv->paid_amount);
+        $this->assertSame('300.00', (string) $partialInv->due_amount);
+        $this->assertSame('partially_paid', $partialInv->status);
+        $this->assertSame(50, (int) $batch->fresh()->current_quantity);
+
+        $paidInv = Invoice::where('invoice_number', 'INV-PAID-73')->firstOrFail();
+        $this->assertSame('paid', $paidInv->status);
+
+        $invUpdateCsv = UploadedFile::fake()->createWithContent('invoices-upd.csv', implode("\n", [
+            'Invoice Number,Invoice Date,Patient Code,Item Type,Item Name,Subtotal,Discount,Tax,Paid Amount',
+            'INV-PAID-73,2026-12-21,PAT-7301,other,Tampered Bill,9999,0,0,0',
+            'INV-HIST-73,2026-12-20,PAT-7301,consultation,Adjusted Historical Fee,950,50,0,0',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.invoices.import'), ['file' => $invUpdateCsv, 'duplicate_strategy' => 'update'])
+            ->assertRedirect(route('admin.invoices.index'))
+            ->assertSessionHas('warning');
+
+        $this->assertSame('600.00', (string) $paidInv->fresh()->total_amount);
+        $this->assertSame('900.00', (string) $partialInv->fresh()->total_amount);
+
+        // 4. Bulk SMS Campaign Dispatch Import (validates & logs real dispatches)
+        $smsCsv = UploadedFile::fake()->createWithContent('bulk-sms.csv', implode("\n", [
+            'Phone,Patient Code,Patient Name,Message',
+            '01722334455,PAT-7301,Camp Registered Patient,"Dear {patient_name}, camp hours start at 9 AM."',
+            ',,Missing Phone,Should skip cleanly',
+        ]));
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.communications.import'), ['file' => $smsCsv, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.communications.index'))
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('patient_notifications', [
+            'patient_id' => $patient->id,
+            'event_type' => 'bulk_campaign',
+            'message_body' => 'Dear Camp Registered Patient, camp hours start at 9 AM.',
+            'status' => 'sent',
+        ]);
     }
 }
