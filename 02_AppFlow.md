@@ -831,8 +831,9 @@ Admin index pages use standardized RBAC-gated data transfer workflows based on d
 ```mermaid
 flowchart TD
     AdminIndex[Admin Index Page] --> CheckRole{Domain Policy}
-    CheckRole -- "Catalogs, Patients, Visits, Doctors, Intake & Schedules" --> ActionsBoth[Header: Export CSV + Import + Template]
-    CheckRole -- "Audit, Financial, Queue & User Logs" --> ActionsExport[Header: Export CSV Only - Sanitized]
+    CheckRole -- "Catalogs, Patients, Visits, Doctors, Intake, Schedules, Queue, Leaves & Historical Invoices" --> ActionsBoth[Header: Export CSV + Import + Template]
+    CheckRole -- "Communications Outreach" --> ActionsSms[Header: Export Log CSV + Import Bulk SMS Batch <=500 Real Dispatch]
+    CheckRole -- "Audit, Cash Register, Reports & User Logs" --> ActionsExport[Header: Export CSV Only - Sanitized / Visits Import Shortcut on Reports]
     CheckRole -- "Settings, Roles Matrix & Backups" --> ActionsNone[No CSV Transfer]
 
     ActionsExport --> FilterQuery[Preserve Active Search & UI Filters]

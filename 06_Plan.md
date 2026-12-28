@@ -1116,6 +1116,15 @@
 - [x] **Task 72.4**: Verification, Pint, Vite Build & Workflow Sync
   - Expanded `tests/Feature/CatalogImportExportCoverageTest.php` covering Visits clinical RBAC/inventory-lock/finalized-lock, Doctors `govt_reg_no`, Appointments, Schedules, Cash Register, Queue, and sanitized Users export; ran Pint, PHPUnit, and `npm run build`, and synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
 
+### Phase 73: Sidebar Operations Import/Export Parity (Queue, Calendar, Invoices, Bulk SMS & Reports) (`[x] COMPLETED`)
+- [x] **Task 73.1**: Queue, Calendar, Invoices & Bulk SMS Backend Endpoints (`CatalogImportExportService.php`, Controllers, `routes/admin.php`)
+  - Extracted DRY patient lookup helpers (`buildPatientLookupMaps()`, `resolvePatientFromMaps()`) shared across Visits, Queue, Invoices, and Bulk SMS imports.
+  - Added `queue.import`/`queue.import_template` (`queue.manage`, sequential locked tokens without SMS spam), `calendar.export` & `calendar.leaves.import`/`import_template` (`calendar.manage`, active booking/queue conflict warnings), `invoices.import`/`import_template` (`billing.create`, zero `medicine_batches` deduction & settled `paid`/`cancelled`/`waived` invoice protection), and `communications.import`/`import_template` (`communications.send`, max 500 recipients per batch dispatching live SMS via `CommunicationService` instead of forging audit logs).
+- [x] **Task 73.2**: Shared `CatalogImportModal` & Multi-Screen Header Parity (`CatalogImportModal.jsx`, `Queue/Index.jsx`, `Calendar/Index.jsx`, `Billing/Index.jsx`, `Communications/Index.jsx`, `Reports/Index.jsx`)
+  - Added optional `hideStrategy` to `CatalogImportModal.jsx`, wired `Import` modals into `Queue`, `Calendar` (plus `Export CSV`), `Billing/Invoices`, `Communications` (`Import Bulk SMS`), and an authorized `Import Visits` shortcut in `Reports/Index.jsx` with `flex-wrap min-h-[38px]` mobile button alignment across all 5 views.
+- [x] **Task 73.3**: Verification, Pint, Vite Build & Workflow Sync
+  - Expanded `tests/Feature/CatalogImportExportCoverageTest.php` verifying RBAC 403 gates, sequential zero-SMS queue imports, leave conflict warnings + calendar export, zero-inventory-mutation historical invoice migration + settled invoice lock, and real bulk SMS dispatch; verified Pint, PHPUnit, `npm run build`, and synced canonical docs (`01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, `06_Plan.md`).
+
 
 
 
