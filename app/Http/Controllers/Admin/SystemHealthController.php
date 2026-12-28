@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ClearSystemHealthCachesRequest;
 use App\Http\Requests\Admin\CreateSystemBackupRequest;
 use App\Http\Requests\Admin\DeleteSystemBackupRequest;
+use App\Http\Requests\Admin\ImportCatalogBundleRequest;
 use App\Http\Requests\Admin\ResetSystemDataRequest;
 use App\Http\Requests\Admin\RestoreSystemBackupRequest;
 use App\Http\Requests\Admin\UpdateSystemHealthBackupScheduleRequest;
+use App\Services\Admin\CatalogBundleSyncService;
 use App\Services\DatabaseBackupService;
 use App\Services\DatabaseMigrationService;
 use App\Services\SystemBackupRestoreService;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class SystemHealthController extends Controller
@@ -30,6 +33,7 @@ class SystemHealthController extends Controller
     public function index(
         SystemHealthSnapshotService $healthService,
         DatabaseBackupService $backupService,
+        CatalogBundleSyncService $bundleService,
     ): InertiaResponse {
         try {
             $health = $healthService->snapshot();
@@ -130,12 +134,22 @@ class SystemHealthController extends Controller
             'scheduler_timezone' => $health['scheduler']['timezone'] ?? 'UTC',
         ];
 
+        $catalogSummary = [];
+        if ($isSuperAdmin) {
+            try {
+                $catalogSummary = $bundleService->catalogSummary();
+            } catch (Throwable) {
+                $catalogSummary = [];
+            }
+        }
+
         return Inertia::render('Admin/SystemHealth', [
             'health' => $health,
             'backups' => $backups,
             'backupCapabilities' => $backupCapabilities,
             'restoreTarget' => $restoreTarget,
             'kpis' => $kpis,
+            'catalogSummary' => $catalogSummary,
             'csrfToken' => csrf_token(),
         ]);
     }
@@ -427,6 +441,81 @@ class SystemHealthController extends Controller
         }
 
         return back()->with('success', 'Database migrations and RADAR 10 Homeopathic Catalog (remedies, rubrics & mappings) synced cleanly.');
+    }
+
+    public function catalogBundleExport(Request $request, CatalogBundleSyncService $bundleService): StreamedResponse
+    {
+        abort_unless($request->user()?->hasRole('Super Admin'), 403);
+
+        $bundle = $bundleService->exportBundle([
+            'include_catalogs' => $request->boolean('include_catalogs', true),
+            'include_guidelines' => $request->boolean('include_guidelines', true),
+            'include_inventory' => $request->boolean('include_inventory', false),
+        ]);
+
+        $filename = 'remediq-catalog-bundle-'.now()->format('Y-m-d-His').'.json';
+
+        try {
+            activity('system_health')
+                ->causedBy($request->user())
+                ->event('catalog_bundle.exported')
+                ->withProperties(['counts' => $bundle['counts'] ?? []])
+                ->log('Exported unified Medicines & Repertory Catalog Bundle');
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->streamDownload(function () use ($bundle): void {
+            echo json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }, $filename, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function catalogBundleImport(
+        ImportCatalogBundleRequest $request,
+        CatalogBundleSyncService $bundleService,
+    ): RedirectResponse {
+        abort_unless($request->user()?->hasRole('Super Admin'), 403);
+
+        $result = $bundleService->importBundle(
+            $request->file('bundle_file'),
+            [
+                'duplicate_strategy' => (string) $request->validated('duplicate_strategy'),
+                'include_catalogs' => $request->boolean('include_catalogs', true),
+                'include_guidelines' => $request->boolean('include_guidelines', true),
+                'include_inventory' => $request->boolean('include_inventory', false),
+                'preserve_approved_maps' => $request->boolean('preserve_approved_maps', true),
+            ],
+            $request->user()
+        );
+
+        $summaryText = sprintf(
+            'Catalog bundle sync completed (%s mode): %d added, %d updated, %d skipped across %d incoming items.',
+            $result['strategy'] === 'update' ? 'Update Existing' : 'Skip Existing',
+            $result['created'],
+            $result['updated'],
+            $result['skipped'],
+            $result['total_rows']
+        );
+
+        $response = redirect()
+            ->route('admin.system_health.index')
+            ->with('success', $summaryText)
+            ->with('catalog_bundle_report', $result);
+
+        if ($result['errors'] !== []) {
+            $slice = implode(' | ', array_slice($result['errors'], 0, 5));
+            if ($result['errors_count'] > 5) {
+                $slice .= ' ...and '.($result['errors_count'] - 5).' more.';
+            }
+            $response->with('warning', 'Some catalog bundle items had validation notices: '.$slice);
+        }
+
+        return $response;
     }
 
     public function resetAsNew(

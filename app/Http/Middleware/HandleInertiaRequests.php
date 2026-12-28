@@ -42,6 +42,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
                 'importResults' => fn () => $request->session()->get('importResults'),
                 'download_backup' => fn () => $request->session()->get('download_backup'),
+                'catalog_bundle_report' => fn () => $request->session()->get('catalog_bundle_report'),
             ],
             'auth' => [
                 'user' => $request->user(),

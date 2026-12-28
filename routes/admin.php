@@ -404,6 +404,12 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|system_health.manage'
     Route::post('/system-health/maintenance/sync-database', [SystemHealthController::class, 'syncDatabase'])
         ->middleware(['role:Super Admin', 'throttle:4,1'])
         ->name('system_health.sync_database');
+    Route::get('/system-health/catalog-bundle/export', [SystemHealthController::class, 'catalogBundleExport'])
+        ->middleware(['role:Super Admin', 'throttle:6,1'])
+        ->name('system_health.catalog_bundle.export');
+    Route::post('/system-health/catalog-bundle/import', [SystemHealthController::class, 'catalogBundleImport'])
+        ->middleware(['role:Super Admin', 'throttle:4,1'])
+        ->name('system_health.catalog_bundle.import');
 });
 
 // Repository operations can change deployed application source and are Super Admin only.

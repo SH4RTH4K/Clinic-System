@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CatalogBundleSyncPanel from '@/Components/Admin/CatalogBundleSyncPanel';
 import PageHeader from '@/Components/PageHeader';
 
 function formatBytes(bytes) {
@@ -381,7 +382,7 @@ function ResetAsNewForm({ csrfToken, errors = {} }) {
     );
 }
 
-export default function SystemHealth({ health = {}, backups = [], backupCapabilities = {}, restoreTarget = null, kpis = {}, csrfToken }) {
+export default function SystemHealth({ health = {}, backups = [], backupCapabilities = {}, restoreTarget = null, kpis = {}, catalogSummary = {}, csrfToken }) {
     const { auth, flash, errors = {} } = usePage().props;
     const isSuperAdmin = (auth?.roles ?? []).includes('Super Admin');
     const canManage = isSuperAdmin || (auth?.permissions ?? []).includes('system_health.manage');
@@ -410,7 +411,15 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
     };
 
     // Tab state
-    const [activeTab, setActiveTab] = useState('diagnostics');
+    const [activeTab, setActiveTab] = useState(
+        flash?.catalog_bundle_report || errors?.bundle_file ? 'catalog_sync' : 'diagnostics'
+    );
+
+    useEffect(() => {
+        if (flash?.catalog_bundle_report || errors?.bundle_file) {
+            setActiveTab('catalog_sync');
+        }
+    }, [flash?.catalog_bundle_report, errors?.bundle_file]);
 
     // Backup search, filter & sorting state
     const [backupSearch, setBackupSearch] = useState('');
@@ -605,6 +614,12 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                     </div>
                 )}
 
+                {flash?.warning && (
+                    <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-2xs font-medium">
+                        {flash.warning}
+                    </div>
+                )}
+
                 {health.backup_storage === 'Check permissions' && (
                     <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 shadow-2xs">
                         <div className="flex items-start gap-2">
@@ -676,6 +691,21 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                                 <span>🧹</span>
                                 <span>Maintenance &amp; Reset (মেইনটেন্যান্স ও রিসেট)</span>
                             </button>
+
+                            {isSuperAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('catalog_sync')}
+                                    className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                                        activeTab === 'catalog_sync'
+                                            ? 'bg-primary-600 text-white shadow-2xs font-bold'
+                                            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                                    }`}
+                                >
+                                    <span>📦</span>
+                                    <span>Catalog Sync (লোকাল → লাইভ)</span>
+                                </button>
+                            )}
                         </>
                     )}
                 </section>
@@ -1343,6 +1373,15 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                             </section>
                         )}
                     </div>
+                )}
+
+                {/* TAB 5: ONE-OPERATION CATALOG BUNDLE SYNC */}
+                {activeTab === 'catalog_sync' && isSuperAdmin && (
+                    <CatalogBundleSyncPanel
+                        catalogSummary={catalogSummary}
+                        report={flash?.catalog_bundle_report ?? null}
+                        pageErrors={errors}
+                    />
                 )}
             </div>
         </AuthenticatedLayout>
