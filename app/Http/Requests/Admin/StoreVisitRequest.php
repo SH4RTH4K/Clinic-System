@@ -104,6 +104,8 @@ class StoreVisitRequest extends FormRequest
             'prescription_items.*.duration_days' => 'nullable|integer|min:1|max:365',
             'prescription_items.*.duration_mode' => ['nullable', 'string', Rule::in(['days', 'continue'])],
             'prescription_items.*.duration_label' => 'nullable|string|max:100',
+            'prescription_items.*.is_secret_formula' => 'nullable|boolean',
+            'prescription_items.*.formula_label' => 'nullable|string|max:120',
         ];
     }
 }

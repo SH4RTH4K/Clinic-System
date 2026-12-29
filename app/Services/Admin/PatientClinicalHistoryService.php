@@ -200,6 +200,11 @@ class PatientClinicalHistoryService
             ? $item->prescription_snapshot['directions']
             : [];
         $durationMode = $item->duration_mode ?? ($directions['duration_mode'] ?? ($item->duration_days ? 'days' : null));
+        $isPharma = ($item->item_type ?? ($item->pharmaceutical_id ? 'pharmaceutical' : 'remedy')) === 'pharmaceutical';
+        $isSecretFormula = ! $isPharma && (bool) ($item->is_secret_formula ?? ($item->prescription_snapshot['is_secret_formula'] ?? false));
+        $formulaLabel = $isSecretFormula
+            ? ($item->formula_label ?? ($item->prescription_snapshot['formula_label'] ?? null))
+            : null;
 
         return [
             'id' => $item->id,
@@ -237,6 +242,8 @@ class PatientClinicalHistoryService
                 : ($directions['duration_days'] ?? $item->duration_days),
             'duration_mode' => $durationMode,
             'duration_label' => $item->duration_label ?? ($directions['duration_label'] ?? null),
+            'is_secret_formula' => $isSecretFormula,
+            'formula_label' => $formulaLabel,
         ];
     }
 

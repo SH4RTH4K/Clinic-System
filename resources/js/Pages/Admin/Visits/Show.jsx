@@ -4,6 +4,13 @@ import StatusBadge from '@/Components/StatusBadge';
 import { normalizeMultiGeneralValue, resolveThermalOption } from '@/Components/PhysicalGeneralsCard';
 import usePermission from '@/Components/usePermission';
 import { formatAgeSummary } from '@/Utils/ageHelpers';
+import {
+    formatChiefComplaintText,
+    formatDoseUnitLabel,
+    formatMealRelationLabel,
+    formatTimingLabels,
+    resolveDilutionInstruction,
+} from '@/Utils/clinicalHistoryHelpers';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
@@ -32,7 +39,7 @@ const getPrescriptionDetails = (item, prescriptionConfig = null) => {
             doseQty: directions.dose_qty ?? item.dose_qty,
             doseUnit: directions.dose_unit || item.dose_unit,
             beforeAfter: directions.before_after || item.before_after,
-            instruction: directions.dilution_note ?? item.dilution_note,
+            instruction: resolveDilutionInstruction(directions.dilution_note ?? item.dilution_note, prescriptionConfig || {}),
             duration: directions.duration_days ?? item.duration_days,
             durationDisplay,
             isPharma: true,
@@ -48,7 +55,7 @@ const getPrescriptionDetails = (item, prescriptionConfig = null) => {
         doseQty: directions.dose_qty ?? item.dose_qty,
         doseUnit: directions.dose_unit || item.dose_unit,
         beforeAfter: directions.before_after || item.before_after,
-        instruction: directions.dilution_note ?? item.dilution_note,
+        instruction: resolveDilutionInstruction(directions.dilution_note ?? item.dilution_note, prescriptionConfig || {}),
         duration: directions.duration_days ?? item.duration_days,
         durationDisplay,
         isPharma: false,
@@ -61,6 +68,7 @@ export default function Show({
     canCancelPrescription: isCancellationAuthorized = false,
     practiceType = 'homeopathy',
     prescriptionConfig = null,
+    rxDisplayMap = {},
 }) {
     const can = usePermission();
     const isAllopathyOnly = practiceType === 'general_practice' || practiceType === 'allopathy';
@@ -73,6 +81,7 @@ export default function Show({
     const [showCancellationForm, setShowCancellationForm] = useState(false);
     const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
+    const [printHomeoVisibility, setPrintHomeoVisibility] = useState('auto');
 
     const handleWhatsAppShare = async () => {
         setSharingWhatsApp(true);
@@ -102,6 +111,22 @@ export default function Show({
     const patientSnapshot = visit.patient_snapshot || {};
     const patientName = patientSnapshot.name || visit.patient?.name;
     const patientIdentifier = patientSnapshot.patient_identifier || visit.patient?.patient_identifier || `${visit.patient?.patient_no}${visit.patient?.patient_series || ''}`;
+    const timingOptionMap = new Map(
+        (prescriptionConfig?.timing_options || []).map((opt) => [
+            opt.key,
+            opt.label_bn && opt.label_en && opt.label_bn !== opt.label_en
+                ? `${opt.label_bn} (${opt.label_en})`
+                : (opt.label_bn || opt.label_en || opt.key),
+        ]),
+    );
+    const mealRelationMap = new Map(
+        (prescriptionConfig?.meal_relations || []).map((rel) => [
+            rel.key,
+            rel.label_bn && rel.label_en && rel.label_bn !== rel.label_en && !rel.label_bn.includes(rel.label_en)
+                ? `${rel.label_bn} / ${rel.label_en}`
+                : (rel.label_bn || rel.label_en || rel.key),
+        ]),
+    );
     const timingMap = {
         morning: 'সকাল (Morning)',
         noon: 'দুপুর (Noon)',
@@ -132,27 +157,58 @@ export default function Show({
                             >
                                 Edit Visit
                             </Link> : <button type="button" disabled className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 border border-gray-300 bg-white text-gray-700 rounded-md text-xs font-semibold shadow-xs cursor-not-allowed opacity-50">Edit Visit</button>}
-                            {canPrintPrescription ? (
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <a
-                                        href={route('admin.visits.pdf', visit.id)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="min-h-[44px] sm:min-h-[38px] px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-xs font-semibold shadow-xs transition inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        🖨 Print Official PDF
-                                    </a>
-                                    <a
-                                        href={`${route('admin.visits.pdf', visit.id)}?pre_printed=1`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        title="Print on official pre-printed letterhead pad with blank header"
-                                        className="min-h-[44px] sm:min-h-[38px] px-3 py-2 border border-primary-300 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-md text-xs font-semibold shadow-xs transition inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        📄 Pre-Printed Pad Mode
-                                    </a>
-                                </div>
-                            ) : <button type="button" disabled className="min-h-[44px] sm:min-h-[38px] px-4 py-2 bg-primary-600 text-white rounded-md text-xs font-semibold shadow-xs opacity-50 cursor-not-allowed">Print / Download PDF</button>}
+                            {canPrintPrescription ? (() => {
+                                const hasHomeoItems = (visit.prescription_items || []).some((pi) => {
+                                    const isPharma = (pi.prescription_snapshot?.item_type || pi.item_type) === 'pharmaceutical'
+                                        || Boolean(pi.pharmaceutical_id)
+                                        || Boolean(pi.brand_name);
+                                    return !isPharma;
+                                });
+                                const showPrintVisibilitySelector = practiceType !== 'general_practice' && hasHomeoItems;
+                                const visibilityQuery = showPrintVisibilitySelector && printHomeoVisibility !== 'auto'
+                                    ? `homeo_visibility=${printHomeoVisibility}`
+                                    : '';
+                                const standardPdfUrl = visibilityQuery
+                                    ? `${route('admin.visits.pdf', visit.id)}?${visibilityQuery}`
+                                    : route('admin.visits.pdf', visit.id);
+                                const prePrintedPdfUrl = `${route('admin.visits.pdf', visit.id)}?pre_printed=1${visibilityQuery ? `&${visibilityQuery}` : ''}`;
+
+                                return (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {showPrintVisibilitySelector && (
+                                            <select
+                                                id="visit-show-print-homeo-mode"
+                                                name="print_homeo_visibility"
+                                                aria-label="Homeopathic Medicine Print Visibility"
+                                                value={printHomeoVisibility}
+                                                onChange={(e) => setPrintHomeoVisibility(e.target.value)}
+                                                className="min-h-[44px] sm:min-h-[38px] rounded-md border border-amber-300 bg-amber-50/80 pl-2.5 pr-8 text-xs font-semibold text-amber-950 focus:border-amber-500 focus:ring-amber-500"
+                                            >
+                                                <option value="auto">Print: Auto Policy</option>
+                                                <option value="hide">Print: Hide Homeo Names</option>
+                                                <option value="show">Print: Mention All Remedies</option>
+                                            </select>
+                                        )}
+                                        <a
+                                            href={standardPdfUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-xs font-semibold shadow-xs transition inline-flex items-center justify-center gap-1.5"
+                                        >
+                                            🖨 Print Official PDF
+                                        </a>
+                                        <a
+                                            href={prePrintedPdfUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="Print on official pre-printed letterhead pad with blank header"
+                                            className="min-h-[44px] sm:min-h-[38px] px-3 py-2 border border-primary-300 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-md text-xs font-semibold shadow-xs transition inline-flex items-center justify-center gap-1.5"
+                                        >
+                                            📄 Pre-Printed Pad Mode
+                                        </a>
+                                    </div>
+                                );
+                            })() : <button type="button" disabled className="min-h-[44px] sm:min-h-[38px] px-4 py-2 bg-primary-600 text-white rounded-md text-xs font-semibold shadow-xs opacity-50 cursor-not-allowed">Print / Download PDF</button>}
                             {['finalized', 'amended'].includes(visit.prescription_status) && (
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <button
@@ -273,7 +329,7 @@ export default function Show({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
                                 <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Chief Complaint</h4>
-                                <p className="text-sm text-gray-800 whitespace-pre-wrap">{visit.chief_complaint}</p>
+                                <p className="text-sm text-gray-800 whitespace-pre-wrap">{formatChiefComplaintText(visit.chief_complaint) || visit.chief_complaint}</p>
                             </div>
 
                             <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
@@ -594,19 +650,34 @@ export default function Show({
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                         {visit.prescription_items?.map((pi, idx) => {
-                                            const details = getPrescriptionDetails(pi);
+                                            const details = getPrescriptionDetails(pi, prescriptionConfig);
+                                            const displayInfo = rxDisplayMap?.[pi.id] ?? rxDisplayMap?.[idx];
+                                            const isPatientMasked = !details.isPharma && Boolean(displayInfo?.is_masked);
 
                                             return (
                                             <tr key={pi.id || idx} className="hover:bg-gray-50/50">
                                                 <td className="p-3 font-semibold text-gray-400">{idx + 1}</td>
                                                 <td className="p-3 font-bold text-gray-900">
-                                                    {details.name} {details.potency && <span className="font-normal text-gray-500">({details.potency})</span>} {details.formulation && <span className="font-normal text-gray-500">· {details.formulation}</span>}
+                                                    <div>
+                                                        {details.name} {details.potency && <span className="font-normal text-gray-500">({details.potency})</span>} {details.formulation && <span className="font-normal text-gray-500">· {details.formulation}</span>}
+                                                    </div>
+                                                    {isPatientMasked && (
+                                                        <div className="mt-1 inline-flex items-center gap-1 rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                                            🏷️ Patient Print: {displayInfo?.badge_label || displayInfo?.display_name || pi.formula_label || 'Chamber Code'}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td className="p-3">
-                                                    {details.timing.map(t => timingMap[t] || t).join(', ')}
+                                                    {details.timing.map((t) => timingOptionMap.get(t) || timingMap[t] || t).join(', ')
+                                                        || formatTimingLabels(details.timing, prescriptionConfig || {})}
                                                 </td>
                                                 <td className="p-3">
-                                                    <span className="font-medium">{details.doseQty} {details.doseUnit}</span> ({details.beforeAfter === 'before' ? 'খাওয়ার আগে / Before' : 'খাওয়ার পরে / After'})
+                                                    <span className="font-medium">
+                                                        {details.doseQty} {formatDoseUnitLabel(details.doseUnit, prescriptionConfig || {}, { bilingual: true })}
+                                                    </span>
+                                                    {details.beforeAfter && (
+                                                        <> ({mealRelationMap.get(details.beforeAfter) || formatMealRelationLabel(details.beforeAfter, prescriptionConfig || {})})</>
+                                                    )}
                                                 </td>
                                                 <td className="p-3 text-gray-600">{details.instruction || '—'}</td>
                                                 <td className="p-3">
@@ -629,7 +700,7 @@ export default function Show({
                                 <summary className="cursor-pointer text-sm font-semibold text-gray-700">Previous prescription versions</summary>
                                 <div className="mt-3 space-y-2">
                                     {prescriptionHistory.filter((item) => item.deleted_at).map((item) => {
-                                        const details = getPrescriptionDetails(item);
+                                        const details = getPrescriptionDetails(item, prescriptionConfig);
 
                                         return (
                                             <div key={item.id} className="rounded border border-gray-200 bg-white p-3 text-sm">

@@ -30,11 +30,19 @@ class UpdateVisitRequest extends FormRequest
         /** @var Visit $visit */
         $visit = $this->route('visit');
         $settings = ClinicSetting::first();
-        $timingKeys = $settings
-            ? collect($settings->getPrescriptionConfig()['timing_options'] ?? [])->pluck('key')->filter()->all()
-            : [];
+        $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+        $timingKeys = collect($prescriptionConfig['timing_options'] ?? [])->pluck('key')->filter()->all();
         if (empty($timingKeys)) {
             $timingKeys = ['morning', 'noon', 'afternoon', 'night', 'bedtime'];
+        }
+
+        $amendmentMinLength = max(0, min(500, (int) ($prescriptionConfig['amendment_reason_min_length'] ?? 10)));
+        $amendmentMaxLength = max(max(20, $amendmentMinLength), min(5000, (int) ($prescriptionConfig['amendment_reason_max_length'] ?? 2000)));
+        $amendmentReasonRule = ['prohibited'];
+        if ($visit->status === 'finalized') {
+            $amendmentReasonRule = $amendmentMinLength > 0
+                ? ['required', 'string', "min:{$amendmentMinLength}", "max:{$amendmentMaxLength}"]
+                : ['nullable', 'string', "max:{$amendmentMaxLength}"];
         }
 
         $isSuperAdmin = $this->user()?->is_active === true && $this->user()?->hasRole('Super Admin') === true;
@@ -88,9 +96,7 @@ class UpdateVisitRequest extends FormRequest
             'vitals.notes' => 'nullable|string|max:1000',
             'follow_up_date' => 'nullable|date|after_or_equal:visit_date',
             'status' => ['required', Rule::in([$visit->status])],
-            'amendment_reason' => $visit->status === 'finalized'
-                ? ['required', 'string', 'min:10', 'max:2000']
-                : ['prohibited'],
+            'amendment_reason' => $amendmentReasonRule,
             'symptoms' => 'nullable|array',
             'symptoms.*' => 'integer|exists:symptoms,id',
             'advice_items' => 'nullable|array',
@@ -119,6 +125,8 @@ class UpdateVisitRequest extends FormRequest
             'prescription_items.*.duration_days' => 'nullable|integer|min:1|max:365',
             'prescription_items.*.duration_mode' => 'nullable|string|in:days,continue',
             'prescription_items.*.duration_label' => 'nullable|string|max:100',
+            'prescription_items.*.is_secret_formula' => 'nullable|boolean',
+            'prescription_items.*.formula_label' => 'nullable|string|max:120',
         ];
     }
 }

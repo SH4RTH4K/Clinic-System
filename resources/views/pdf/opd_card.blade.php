@@ -4,23 +4,17 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <title>OPD Card - {{ $patient['patient_identifier'] }}</title>
     <style>
-        @font-face {
-            font-family: 'BanglaFont';
-            font-style: normal;
-            font-weight: normal;
-            src: url({{ storage_path('fonts/NotoSansBengali-Regular.ttf') }}) format('truetype');
-        }
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
         }
         body {
-            font-family: 'BanglaFont', Arial, sans-serif;
+            font-family: 'DejaVu Sans', sans-serif;
             background: #ffffff;
             color: #1f2937;
             font-size: 11px;
-            padding: 10px;
+            padding: 6px;
         }
         .card-container {
             border: 2px solid #0d9488;
@@ -82,7 +76,8 @@
             background-color: #f1f5f9;
             border: 1px dashed #94a3b8;
             border-radius: 4px;
-            line-height: 80px;
+            padding-top: 34px;
+            padding-bottom: 34px;
             text-align: center;
             font-size: 8px;
             color: #64748b;
@@ -160,7 +155,12 @@
             @if(!empty($logoBase64))
                 <img src="{{ $logoBase64 }}" style="max-height: 28px; margin-bottom: 2px;" alt="Logo" /><br>
             @endif
-            <div class="clinic-name">{{ $clinic['name'] }}</div>
+            <div class="clinic-name">
+                {{ $clinic['name'] }}
+                @if(!empty($clinic['name_bn']))
+                    <span style="font-weight: normal; font-size: 12px;">({{ $clinic['name_bn'] }})</span>
+                @endif
+            </div>
             <div class="clinic-meta">
                 @if($clinic['address']){{ $clinic['address'] }} @endif
                 @if($clinic['phone']) | Tel: {{ $clinic['phone'] }}@endif
@@ -174,7 +174,11 @@
                     @if(!empty($photoBase64))
                         <img src="{{ $photoBase64 }}" class="photo-img" alt="Patient Photo" />
                     @else
-                        <div class="photo-placeholder">PHOTO</div>
+                        <table style="width: 70px; height: 80px; border-collapse: collapse; margin: 0 auto;">
+                            <tr>
+                                <td style="width: 70px; height: 80px; background-color: #f1f5f9; border: 1px dashed #94a3b8; text-align: center; vertical-align: middle; font-size: 8px; color: #64748b;">PHOTO</td>
+                            </tr>
+                        </table>
                     @endif
                 </td>
                 <td class="info-cell">

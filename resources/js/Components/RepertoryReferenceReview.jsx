@@ -1,6 +1,8 @@
 import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
 import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import RxFormulaDisclosureControl from '@/Components/RxFormulaDisclosureControl';
 import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
+import { defaultSecretFormulaForConfig } from '@/Utils/prescriptionDisclosure';
 import { useEffect, useMemo, useState } from 'react';
 
 const GRADE_BADGES = {
@@ -95,6 +97,8 @@ export default function RepertoryReferenceReview({
     const [durationDays, setDurationDays] = useState(initialDuration.duration_days ?? '');
     const [durationMode, setDurationMode] = useState(initialDuration.duration_mode);
     const [durationLabel, setDurationLabel] = useState(initialDuration.duration_label || '');
+    const [isSecretFormula, setIsSecretFormula] = useState(defaultSecretFormulaForConfig(config));
+    const [formulaLabel, setFormulaLabel] = useState('');
     const [isVerified, setIsVerified] = useState(false);
     const [showRubricDetails, setShowRubricDetails] = useState(true);
 
@@ -188,6 +192,8 @@ export default function RepertoryReferenceReview({
             duration_days: isContinueSelected ? null : numericDuration,
             duration_mode: isContinueSelected ? 'continue' : 'days',
             duration_label: isContinueSelected ? (durationLabel || config?.continue_label_en || 'Continue') : null,
+            is_secret_formula: Boolean(isSecretFormula),
+            formula_label: isSecretFormula ? String(formulaLabel || '').trim() : '',
         });
     };
 
@@ -539,6 +545,30 @@ export default function RepertoryReferenceReview({
                                 })}
                             </div>
                         )}
+                    </div>
+
+                    {/* Patient-Facing Medicine Name Disclosure Control */}
+                    <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
+                        <span className="block text-xs sm:text-sm font-bold text-slate-800">
+                            Prescription Print Visibility (নাম প্রদর্শন / চেম্বার কোড)
+                        </span>
+                        <RxFormulaDisclosureControl
+                            item={{
+                                item_type: 'remedy',
+                                medicine_id: medicineId,
+                                is_secret_formula: isSecretFormula,
+                                formula_label: formulaLabel,
+                            }}
+                            rxConfig={config}
+                            index={0}
+                            maskedIndex={1}
+                            compact={true}
+                            onChange={(fields) => {
+                                setIsSecretFormula(Boolean(fields.is_secret_formula));
+                                setFormulaLabel(fields.formula_label ?? '');
+                                setIsVerified(false);
+                            }}
+                        />
                     </div>
                 </div>
 

@@ -540,9 +540,9 @@ export default function Index({
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                                             💊 {v.prescribed_items_count || 0} items
                                                         </span>
-                                                        {v.vital?.blood_pressure_systolic && (
+                                                        {v.vital?.bp_systolic && (
                                                             <div className="text-[10px] text-gray-500 mt-1 font-mono">
-                                                                BP: {v.vital.blood_pressure_systolic}/{v.vital.blood_pressure_diastolic}
+                                                                BP: {v.vital.bp_systolic}/{v.vital.bp_diastolic}
                                                             </div>
                                                         )}
                                                     </td>

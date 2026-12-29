@@ -22,7 +22,7 @@ use App\Services\Admin\ClinicalAccessAuditService;
 use App\Services\Admin\CsvDataTransferService;
 use App\Services\Admin\PatientClinicalHistoryService;
 use App\Services\BarcodeService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Pdf\PdfRendererService;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -711,7 +711,7 @@ class PatientController extends Controller
     /**
      * Generate printable OPD / Patient ID Card with barcode.
      */
-    public function opdCard(Request $request, Patient $patient, BarcodeService $barcodeService)
+    public function opdCard(Request $request, Patient $patient, BarcodeService $barcodeService, PdfRendererService $pdfRenderer)
     {
         $user = $request->user();
         abort_unless($user instanceof User && ($user->hasRole('Super Admin') || $user->can('patients.view') || $user->can('clinical_records.view')), 403);
@@ -769,6 +769,7 @@ class PatientController extends Controller
             ],
             'clinic' => [
                 'name' => $settings?->clinic_name_en ?? $settings?->clinic_name_bn ?? config('app.name', 'RemediQ'),
+                'name_bn' => ($settings?->clinic_name_en && $settings?->clinic_name_bn) ? $settings->clinic_name_bn : null,
                 'address' => $settings?->address ?? '',
                 'phone' => $settings?->phone ?? '',
                 'email' => $settings?->email ?? '',
@@ -779,14 +780,18 @@ class PatientController extends Controller
         ];
 
         if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('pdf.opd_card', [
+            return $pdfRenderer->streamView('pdf.opd_card', [
                 ...$cardData,
                 'barcodeBase64' => 'data:image/svg+xml;base64,'.base64_encode($barcodeSvg),
                 'logoBase64' => $logoBase64,
                 'photoBase64' => $photoBase64,
-            ])->setPaper('a6', 'portrait');
-
-            return $pdf->stream('opd-card-'.$patient->patient_identifier.'.pdf');
+            ], 'opd-card-'.$patient->patient_identifier.'.pdf', [
+                'format' => 'A6',
+                'margin_left' => 4,
+                'margin_right' => 4,
+                'margin_top' => 4,
+                'margin_bottom' => 4,
+            ]);
         }
 
         return Inertia::render('Admin/Patients/OpdCard', $cardData);

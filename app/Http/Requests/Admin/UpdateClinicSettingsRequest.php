@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\ClinicSetting;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateClinicSettingsRequest extends FormRequest
 {
@@ -22,7 +24,7 @@ class UpdateClinicSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'clinic_name_en' => ['required', 'string', 'max:255'],
             'clinic_name_bn' => ['nullable', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:255'],
@@ -34,6 +36,9 @@ class UpdateClinicSettingsRequest extends FormRequest
             'default_consultation_fee' => ['nullable', 'numeric', 'min:0'],
             'invoice_footer_note' => ['nullable', 'string', 'max:500'],
             'pre_printed_top_margin_mm' => ['nullable', 'integer', 'min:10', 'max:90'],
+            'amendment_reason_min_length' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'amendment_reason_max_length' => ['nullable', 'integer', 'min:20', 'max:5000'],
+            'print_font_sizes' => ['nullable', 'array'],
             'prescription_header_image' => ['nullable', 'string'],
             'footer_text' => ['nullable', 'string', 'max:255'],
             'about_text' => ['nullable', 'string', 'max:5000'],
@@ -48,5 +53,37 @@ class UpdateClinicSettingsRequest extends FormRequest
             'remove_logo' => ['nullable', 'boolean'],
             'remove_favicon' => ['nullable', 'boolean'],
         ];
+
+        foreach (ClinicSetting::printFontSizeBounds() as $group => $fields) {
+            $rules["print_font_sizes.{$group}"] = ['nullable', 'array'];
+            foreach ($fields as $key => $spec) {
+                $rules["print_font_sizes.{$group}.{$key}"] = [
+                    'nullable',
+                    'numeric',
+                    "min:{$spec['min']}",
+                    "max:{$spec['max']}",
+                ];
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $min = $this->input('amendment_reason_min_length');
+            $max = $this->input('amendment_reason_max_length');
+
+            if (is_numeric($min) && is_numeric($max) && (int) $max < (int) $min) {
+                $validator->errors()->add(
+                    'amendment_reason_max_length',
+                    'Maximum amendment reason length must be greater than or equal to the minimum length.'
+                );
+            }
+        }];
     }
 }

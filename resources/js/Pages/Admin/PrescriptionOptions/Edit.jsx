@@ -3,6 +3,7 @@ import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import PrescriptionConfigModal from '@/Components/PrescriptionConfigModal';
 import usePermission from '@/Components/usePermission';
+import { HOMEO_PRINT_MODES, resolveFormulaDisplayTitle } from '@/Utils/prescriptionDisclosure';
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -93,6 +94,19 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
             ? 'continue'
             : (currentConfig.default_duration_days ?? 7),
     );
+    const [simPrivacyOverride, setSimPrivacyOverride] = useState('auto');
+
+    const simIsPharmaMode = practiceType === 'general_practice' || (practiceType === 'integrative_dual' && simPreviewMode === 'general_practice');
+    const simIsMasked = !simIsPharmaMode && (
+        simPrivacyOverride === 'secret'
+        || (simPrivacyOverride === 'auto' && ['per_item_secret', 'always_hide_homeo'].includes(currentConfig.homeo_print_mode || 'per_item_mention'))
+    );
+    const simFormulaTitles = resolveFormulaDisplayTitle(
+        { dose_unit: simDoseUnit, formula_label: '' },
+        currentConfig,
+        1,
+    );
+    const activeHomeoPolicy = HOMEO_PRINT_MODES.find((m) => m.key === (currentConfig.homeo_print_mode || 'per_item_mention'));
 
     // Keep simulator selections valid if options are edited/removed live
     useEffect(() => {
@@ -239,7 +253,11 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                 : `${stats.default_duration_days || 7} Days`}
                             {' '}&bull; {stats.default_dose_unit_display}
                         </div>
-                        <div className="text-[11px] text-amber-800 mt-0.5">ডিফল্ট পরামর্শ ও মাত্রা</div>
+                        <div className="text-[11px] text-amber-800 mt-0.5">
+                            {practiceType !== 'general_practice' && activeHomeoPolicy
+                                ? activeHomeoPolicy.label
+                                : 'ডিফল্ট পরামর্শ ও মাত্রা'}
+                        </div>
                     </div>
                 </div>
 
@@ -442,16 +460,54 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                     <div className="bg-white rounded-lg border border-teal-200 p-3 shadow-2xs space-y-2">
                         <div className="text-[11px] font-bold text-teal-900 uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
                             <span>📄 Rendered Prescription Line Output (ব্যবস্থাপত্রের দৃশ্যমান লাইন):</span>
-                            <span className="text-[11px] font-normal text-gray-600">Printed on Patient Rx &amp; PDF</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {!simIsPharmaMode ? (
+                                    <div className="inline-flex flex-wrap rounded-md border border-gray-200 bg-gray-50 p-0.5 normal-case gap-1">
+                                        {[
+                                            { key: 'auto', label: 'Auto Policy' },
+                                            { key: 'mention', label: '👁️ Mention' },
+                                            { key: 'secret', label: '🏷️ Chamber Code' },
+                                        ].map((opt) => (
+                                            <button
+                                                key={opt.key}
+                                                type="button"
+                                                onClick={() => setSimPrivacyOverride(opt.key)}
+                                                className={`min-h-[44px] lg:min-h-[28px] px-3 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                                                    simPrivacyOverride === opt.key
+                                                        ? 'bg-amber-700 text-white'
+                                                        : 'text-gray-700 hover:bg-gray-100'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-semibold normal-case">
+                                        💊 Allopathy: Always Disclosed
+                                    </span>
+                                )}
+                                <span className="text-[11px] font-normal text-gray-600">Printed on Patient Rx &amp; PDF</span>
+                            </div>
                         </div>
 
                         {/* Bengali Line */}
                         <div className="bg-emerald-50/70 p-2.5 rounded border border-emerald-200 font-bengali text-sm text-emerald-950 flex items-start gap-2">
                             <span className="font-bold text-emerald-800 select-none">১নং</span>
                             <div className="flex-1 font-medium leading-relaxed break-words">
-                                <span className="font-bold text-emerald-950">{simMedicine}</span>
-                                {' — '}
-                                <span>{simDoseQty} {activeUnitObj.label_bn || activeUnitObj.label_en}</span>
+                                {!(simIsMasked && simFormulaTitles.titleOmitted) && (
+                                    <>
+                                        <span className="font-bold text-emerald-950">
+                                            {simIsMasked
+                                                ? `${simFormulaTitles.displayNameBn || simFormulaTitles.displayName}${currentConfig.hide_secret_formula_potency === false ? ' (200CH)' : ''}`
+                                                : simMedicine}
+                                        </span>
+                                        {' — '}
+                                    </>
+                                )}
+                                <span className={simIsMasked && simFormulaTitles.titleOmitted ? 'font-bold text-emerald-950' : ''}>
+                                    {simDoseQty} {activeUnitObj.label_bn || activeUnitObj.label_en}
+                                </span>
                                 {', '}
                                 <span className="text-teal-900 font-semibold">{activeTimingObj.label_bn || activeTimingObj.label_en}</span>
                                 {' '}
@@ -475,9 +531,19 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                         <div className="bg-gray-50 p-2.5 rounded border border-gray-200 font-mono text-xs text-gray-900 flex items-start gap-2">
                             <span className="font-bold text-teal-800 select-none">Rx 1:</span>
                             <div className="flex-1 break-words">
-                                <span className="font-bold text-gray-900">{simMedicine}</span>
-                                {' — '}
-                                <span>{simDoseQty} {activeUnitObj.label_en}</span>
+                                {!(simIsMasked && simFormulaTitles.titleOmitted) && (
+                                    <>
+                                        <span className="font-bold text-gray-900">
+                                            {simIsMasked
+                                                ? `${simFormulaTitles.displayName}${currentConfig.hide_secret_formula_potency === false ? ' (200CH)' : ''}`
+                                                : simMedicine}
+                                        </span>
+                                        {' — '}
+                                    </>
+                                )}
+                                <span className={simIsMasked && simFormulaTitles.titleOmitted ? 'font-bold text-gray-900' : ''}>
+                                    {simDoseQty} {activeUnitObj.label_en}
+                                </span>
                                 {', '}
                                 <span>{activeTimingObj.label_en}</span>
                                 {' '}
@@ -503,6 +569,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                 <section aria-labelledby="rx-config-heading" className="bg-white rounded-xl shadow-xs border border-gray-200 p-4 sm:p-6">
                     <PrescriptionConfigModal
                         inline={true}
+                        practiceType={practiceType}
                         initialConfig={savedConfig}
                         hasUnsavedChanges={hasUnsavedChanges}
                         onConfigChange={(draft) => setCurrentConfig(draft)}

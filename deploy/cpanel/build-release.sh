@@ -80,7 +80,7 @@ if [[ -f "$repository_root/public/build/manifest.json" ]]; then
         fi
     done
 
-    # Vendor handling: search known live and repo vendor locations
+    # Vendor handling: search known live and repo vendor locations, and refresh via Composer if composer.lock changed
     vendor_source=''
     for candidate in \
         "$repository_root/vendor" \
@@ -93,8 +93,17 @@ if [[ -f "$repository_root/public/build/manifest.json" ]]; then
             break
         fi
     done
+    vendor_lock=''
     if [[ -n "$vendor_source" ]]; then
         cp -a "$vendor_source" "$staged_release/private/"
+        vendor_lock="$(dirname "$vendor_source")/composer.lock"
+    fi
+    if [[ -z "$vendor_source" || -z "$vendor_lock" || ! -f "$vendor_lock" || ! -f "$staged_release/private/composer.lock" ]] || ! cmp -s "$staged_release/private/composer.lock" "$vendor_lock"; then
+        (
+            cd "$staged_release/private"
+            "$php_binary" "$composer_binary" install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --no-scripts
+            "$php_binary" "$composer_binary" check-platform-reqs --no-dev
+        )
     fi
 
     if [[ -d "$repository_root/public/build" ]]; then

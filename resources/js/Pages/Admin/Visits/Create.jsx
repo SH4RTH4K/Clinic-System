@@ -11,12 +11,14 @@ import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
 import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import RxFormulaDisclosureControl from '@/Components/RxFormulaDisclosureControl';
 import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
 import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
 import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
+import { defaultSecretFormulaForConfig, isPharmaceuticalItem, shouldMaskHomeopathicItem } from '@/Utils/prescriptionDisclosure';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
@@ -689,10 +691,12 @@ export default function Create({
                 before_after: reviewedDetails?.before_after ?? 'after',
                 dose_qty: reviewedDetails?.dose_qty ?? defaultDoseQty,
                 dose_unit: reviewedDetails?.dose_unit ?? defaultDoseUnit,
-                dilution_note: reviewedDetails?.dilution_note ?? config?.dilution_instructions?.[0] ?? 'with half a cup of water',
+                dilution_note: reviewedDetails?.dilution_note ?? (Array.isArray(config?.dilution_instructions) ? (config.dilution_instructions[0] ?? '') : 'with half a cup of water'),
                 duration_days: nextDurationDays,
                 duration_mode: nextDurationMode,
                 duration_label: nextDurationLabel,
+                is_secret_formula: reviewedDetails?.is_secret_formula ?? defaultSecretFormulaForConfig(config),
+                formula_label: reviewedDetails?.formula_label ?? '',
             },
         ]);
     };
@@ -720,6 +724,8 @@ export default function Create({
                 duration_days: defaultDuration.duration_days,
                 duration_mode: defaultDuration.duration_mode,
                 duration_label: defaultDuration.duration_label,
+                is_secret_formula: false,
+                formula_label: '',
             },
         ]);
     };
@@ -1552,20 +1558,25 @@ export default function Create({
                                                         onUpdateField={updatePrescriptionRow}
                                                     />
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removePrescriptionRow(idx)}
-                                                        className="text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
-                                                        title="Remove medication"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                        </svg>
-                                                        <span className="hidden sm:inline">Delete</span>
-                                                    </button>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-900">
+                                                            💊 Always Mentioned
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removePrescriptionRow(idx)}
+                                                            className="text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                                                            title="Remove medication"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                            <span className="hidden sm:inline">Delete</span>
+                                                        </button>
+                                                    </div>
                                                 </div>
 
-                                                <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs items-start">
+                                                <div className="p-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 text-xs items-start">
                                                     {/* Column 1: Timing */}
                                                     <div className="space-y-1.5">
                                                         <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
@@ -1704,8 +1715,24 @@ export default function Create({
                                             </button>
                                         </div>
 
+                                        {/* Patient-Facing Formula / Print Disclosure Control */}
+                                        <div className="px-3 sm:px-4 py-2 bg-slate-50/80 border-b border-gray-100">
+                                            <RxFormulaDisclosureControl
+                                                item={item}
+                                                rxConfig={config}
+                                                index={idx}
+                                                maskedIndex={
+                                                    data.prescription_items
+                                                        .slice(0, idx + 1)
+                                                        .filter((row) => !isPharmaceuticalItem(row) && shouldMaskHomeopathicItem(row, config))
+                                                        .length || 1
+                                                }
+                                                onChange={(fields) => updatePrescriptionRowFields(idx, fields)}
+                                            />
+                                        </div>
+
                                         {/* Medicine Row Clinical Parameters */}
-                                        <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs items-start">
+                                        <div className="p-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 text-xs items-start">
                                             {/* Column 1: Timing (Interactive Pill Buttons) */}
                                             <div className="space-y-1.5">
                                                 <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
@@ -2100,6 +2127,7 @@ export default function Create({
                 isOpen={isConfigModalOpen}
                 onClose={() => setIsConfigModalOpen(false)}
                 initialConfig={config}
+                practiceType={practiceType}
                 onConfigSaved={(newCfg) => setConfig(newCfg)}
             />
             {pendingRepertorySuggestion && (

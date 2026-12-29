@@ -38,6 +38,118 @@ export function formatMealRelationLabel(beforeAfter, config = {}) {
     return String(beforeAfter).replaceAll('_', ' ');
 }
 
+export function formatDoseUnitLabel(doseUnit, config = {}, { preferBn = false, bilingual = false } = {}) {
+    if (!doseUnit) {
+        return '';
+    }
+
+    const match = (config?.dose_units || []).find((unit) => unit.key === doseUnit);
+    if (!match) {
+        return String(doseUnit);
+    }
+
+    if (bilingual && match.label_en && match.label_bn && match.label_bn !== match.label_en) {
+        return `${match.label_en} (${match.label_bn})`;
+    }
+
+    if (preferBn) {
+        return match.label_bn || match.label_en || String(doseUnit);
+    }
+
+    return match.label_en || match.label_bn || String(doseUnit);
+}
+
+function normalizeDilutionKey(value) {
+    return String(value ?? '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/[.,;:\u0964\s]+$/u, '')
+        .toLowerCase();
+}
+
+function stripDilutionParenthetical(value) {
+    return normalizeDilutionKey(String(value ?? '').replace(/\([^)]*\)/g, ' '));
+}
+
+export function resolveDilutionInstruction(rawInstruction, config = {}) {
+    const trimmed = String(rawInstruction ?? '').trim();
+    if (!trimmed) {
+        return '';
+    }
+
+    const candidates = (Array.isArray(config?.dilution_instructions) ? config.dilution_instructions : [])
+        .filter((inst) => typeof inst === 'string' && inst.trim() !== '')
+        .map((inst) => inst.trim());
+
+    if (candidates.length === 0) {
+        return trimmed;
+    }
+
+    const normRaw = normalizeDilutionKey(trimmed);
+    const exactMatch = candidates.find((cand) => normalizeDilutionKey(cand) === normRaw);
+    if (exactMatch) {
+        return exactMatch;
+    }
+
+    const aliases = config?.dilution_instruction_aliases && typeof config.dilution_instruction_aliases === 'object'
+        ? config.dilution_instruction_aliases
+        : {};
+    const validByNorm = new Map(candidates.map((cand) => [normalizeDilutionKey(cand), cand]));
+    const normalizedAliases = new Map();
+    Object.entries(aliases).forEach(([k, v]) => {
+        const nk = normalizeDilutionKey(k);
+        if (nk && typeof v === 'string' && v.trim() !== '') {
+            normalizedAliases.set(nk, v.trim());
+        }
+    });
+
+    const resolveAliasTarget = (startKey) => {
+        let target = normalizedAliases.get(startKey);
+        const visited = new Set([startKey]);
+        for (let hop = 0; hop < 8 && target; hop += 1) {
+            const nt = normalizeDilutionKey(target);
+            if (validByNorm.has(nt)) {
+                return validByNorm.get(nt);
+            }
+            if (!normalizedAliases.has(nt) || visited.has(nt)) {
+                break;
+            }
+            visited.add(nt);
+            target = normalizedAliases.get(nt);
+        }
+        return null;
+    };
+
+    const directAlias = resolveAliasTarget(normRaw);
+    if (directAlias) {
+        return directAlias;
+    }
+
+    const rawBase = stripDilutionParenthetical(trimmed);
+    if (rawBase) {
+        const baseAlias = resolveAliasTarget(rawBase);
+        if (baseAlias) {
+            return baseAlias;
+        }
+
+        const baseMatches = candidates.filter((cand) => stripDilutionParenthetical(cand) === rawBase);
+        if (baseMatches.length === 1) {
+            return baseMatches[0];
+        }
+        if (baseMatches.length > 1 && !trimmed.includes('(')) {
+            const prefixMatches = baseMatches.filter((cand) => {
+                const normCand = normalizeDilutionKey(cand);
+                return normCand.startsWith(`${normRaw} (`) || normCand.startsWith(normRaw);
+            });
+            if (prefixMatches.length === 1) {
+                return prefixMatches[0];
+            }
+        }
+    }
+
+    return trimmed;
+}
+
 export function filterRepeatableItemsByPracticeType(items = [], practiceType = 'homeopathy') {
     if (!Array.isArray(items) || items.length === 0) {
         return [];
@@ -65,6 +177,7 @@ export function mapPrescriptionItemsForDraft(items = [], { practiceType = 'homeo
         const isPharma = item.item_type === 'pharmaceutical' || (!item.medicine_id && Boolean(item.pharmaceutical_id || item.brand_name));
         const continueMode = isContinueDuration(item);
         const continueLabels = getContinueDurationLabels(config, item);
+        const isSecretFormula = !isPharma && Boolean(item.is_secret_formula ?? item.prescription_snapshot?.is_secret_formula);
 
         return {
             item_type: isPharma ? 'pharmaceutical' : 'remedy',
@@ -83,6 +196,8 @@ export function mapPrescriptionItemsForDraft(items = [], { practiceType = 'homeo
             duration_days: continueMode ? null : (item.duration_days || (isPharma ? 5 : 7)),
             duration_mode: continueMode ? 'continue' : 'days',
             duration_label: continueMode ? continueLabels.en : null,
+            is_secret_formula: isSecretFormula,
+            formula_label: isSecretFormula ? (item.formula_label ?? item.prescription_snapshot?.formula_label ?? '') : '',
         };
     });
 }
@@ -130,4 +245,21 @@ export function isItemRepeatable(visit, practiceType = 'homeopathy') {
     }
 
     return filterRepeatableItemsByPracticeType(visit.prescription_items || [], practiceType).length > 0;
+}
+
+export function formatChiefComplaintText(value) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+
+    const normalized = value.replace(/\r\n?/g, '\n').trim();
+    if (!normalized) {
+        return '';
+    }
+
+    return normalized
+        .replace(/(?:^|\n+)\s*\[(?:Chief Complaints|বর্তমান প্রধান লক্ষণ)[^\]]*\]:\s*$/u, '')
+        .replace(/^\[(?:Chief Complaints|বর্তমান প্রধান লক্ষণ)[^\]]*\]:\s*$/u, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 }

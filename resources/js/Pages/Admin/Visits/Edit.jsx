@@ -11,12 +11,14 @@ import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
 import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import RxFormulaDisclosureControl from '@/Components/RxFormulaDisclosureControl';
 import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
 import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
 import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
+import { defaultSecretFormulaForConfig, isPharmaceuticalItem, shouldMaskHomeopathicItem } from '@/Utils/prescriptionDisclosure';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
@@ -114,7 +116,15 @@ export default function Edit({
         amendment_reason: '',
         symptoms: visit.symptoms ? visit.symptoms.map((s) => s.id) : [],
         lab_investigations: visit.lab_investigations || [],
-        prescription_items: visit.prescription_items || [],
+        prescription_items: (visit.prescription_items || []).map((pi) => {
+            const isPharma = isPharmaceuticalItem(pi);
+            const isSecret = !isPharma && Boolean(pi.is_secret_formula ?? pi.prescription_snapshot?.is_secret_formula);
+            return {
+                ...pi,
+                is_secret_formula: isSecret,
+                formula_label: isSecret ? (pi.formula_label ?? pi.prescription_snapshot?.formula_label ?? '') : '',
+            };
+        }),
         advice_items: visit.advice_items ? visit.advice_items.map((a) => a.id) : [],
         food_restrictions: visit.food_restrictions ? visit.food_restrictions.map((f) => f.id) : [],
     });
@@ -397,10 +407,12 @@ export default function Edit({
                 before_after: reviewedDetails?.before_after ?? 'after',
                 dose_qty: reviewedDetails?.dose_qty ?? defaultDoseQty,
                 dose_unit: reviewedDetails?.dose_unit ?? defaultDoseUnit,
-                dilution_note: reviewedDetails?.dilution_note ?? config?.dilution_instructions?.[0] ?? 'with half a cup of water',
+                dilution_note: reviewedDetails?.dilution_note ?? (Array.isArray(config?.dilution_instructions) ? (config.dilution_instructions[0] ?? '') : 'with half a cup of water'),
                 duration_days: nextDurationDays,
                 duration_mode: nextDurationMode,
                 duration_label: nextDurationLabel,
+                is_secret_formula: reviewedDetails?.is_secret_formula ?? defaultSecretFormulaForConfig(config),
+                formula_label: reviewedDetails?.formula_label ?? '',
             },
         ]);
     };
@@ -428,6 +440,8 @@ export default function Edit({
                 duration_days: defaultDuration.duration_days,
                 duration_mode: defaultDuration.duration_mode,
                 duration_label: defaultDuration.duration_label,
+                is_secret_formula: false,
+                formula_label: '',
             },
         ]);
     };
@@ -1208,20 +1222,25 @@ export default function Edit({
                                                         onUpdateField={updatePrescriptionRow}
                                                     />
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removePrescriptionRow(idx)}
-                                                        className="text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
-                                                        title="Remove medication"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                        </svg>
-                                                        <span className="hidden sm:inline">Delete</span>
-                                                    </button>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-900">
+                                                            💊 Always Mentioned
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removePrescriptionRow(idx)}
+                                                            className="text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                                                            title="Remove medication"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                            <span className="hidden sm:inline">Delete</span>
+                                                        </button>
+                                                    </div>
                                                 </div>
 
-                                                <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs items-start">
+                                                <div className="p-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 text-xs items-start">
                                                     {/* Column 1: Timing */}
                                                     <div className="space-y-1.5">
                                                         <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
@@ -1360,8 +1379,24 @@ export default function Edit({
                                             </button>
                                         </div>
 
+                                        {/* Patient-Facing Formula / Print Disclosure Control */}
+                                        <div className="px-3 sm:px-4 py-2 bg-slate-50/80 border-b border-gray-100">
+                                            <RxFormulaDisclosureControl
+                                                item={item}
+                                                rxConfig={config}
+                                                index={idx}
+                                                maskedIndex={
+                                                    data.prescription_items
+                                                        .slice(0, idx + 1)
+                                                        .filter((row) => !isPharmaceuticalItem(row) && shouldMaskHomeopathicItem(row, config))
+                                                        .length || 1
+                                                }
+                                                onChange={(fields) => updatePrescriptionRowFields(idx, fields)}
+                                            />
+                                        </div>
+
                                         {/* Medicine Row Clinical Parameters */}
-                                        <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs items-start">
+                                        <div className="p-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 text-xs items-start">
                                             {/* Column 1: Timing */}
                                             <div className="space-y-1.5">
                                                 <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
@@ -1727,24 +1762,52 @@ export default function Edit({
                             )}
                         </div>
 
-                        {visit.status === 'finalized' && (
-                            <div className="space-y-2">
-                                <label htmlFor="amendment_reason" className="block text-xs font-bold uppercase tracking-wider text-gray-500">
-                                    Amendment reason
-                                </label>
-                                <textarea
-                                    id="amendment_reason"
-                                    value={data.amendment_reason}
-                                    onChange={(event) => setData('amendment_reason', event.target.value)}
-                                    rows={3}
-                                    maxLength={2000}
-                                    required
-                                    className="w-full rounded-lg border border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
-                                    placeholder="Explain why this finalized clinical record needs correction."
-                                />
-                                {errors.amendment_reason && <p className="text-xs text-red-600">{errors.amendment_reason}</p>}
-                            </div>
-                        )}
+                        {visit.status === 'finalized' && (() => {
+                            const amendMinLength = Math.max(0, Number(config?.amendment_reason_min_length ?? 10));
+                            const amendMaxLength = Math.max(Math.max(20, amendMinLength), Number(config?.amendment_reason_max_length ?? 2000));
+                            const reasonText = String(data.amendment_reason || '');
+                            const reasonLength = reasonText.trim().length;
+                            const meetsMin = amendMinLength === 0 || reasonLength >= amendMinLength;
+
+                            return (
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <label htmlFor="amendment_reason" className="block text-xs font-bold uppercase tracking-wider text-gray-600">
+                                            Amendment reason {amendMinLength > 0 ? <span className="text-red-500">*</span> : '(Optional)'}
+                                        </label>
+                                        <span className="text-[11px] font-medium text-gray-500">
+                                            {amendMinLength > 0
+                                                ? `Min ${amendMinLength} · Max ${amendMaxLength} chars`
+                                                : `Optional · Max ${amendMaxLength} chars`}
+                                        </span>
+                                    </div>
+                                    <textarea
+                                        id="amendment_reason"
+                                        value={data.amendment_reason}
+                                        onChange={(event) => setData('amendment_reason', event.target.value)}
+                                        rows={3}
+                                        minLength={amendMinLength > 0 ? amendMinLength : undefined}
+                                        maxLength={amendMaxLength}
+                                        required={amendMinLength > 0}
+                                        className="w-full rounded-lg border border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
+                                        placeholder={amendMinLength > 0
+                                            ? `Explain why this finalized clinical record needs correction (minimum ${amendMinLength} characters).`
+                                            : 'Optional note explaining why this finalized clinical record was updated.'}
+                                    />
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                        <span className={meetsMin ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                                            {amendMinLength > 0
+                                                ? `${reasonLength} / ${amendMinLength} min characters`
+                                                : `${reasonLength} characters entered`}
+                                        </span>
+                                        <span className="text-gray-500 font-mono">
+                                            {reasonText.length} / {amendMaxLength} max
+                                        </span>
+                                    </div>
+                                    {errors.amendment_reason && <p className="text-xs text-red-600 font-semibold">{errors.amendment_reason}</p>}
+                                </div>
+                            );
+                        })()}
 
                         {/* Submit Actions */}
                         <div className="flex items-center gap-3 self-end lg:self-center">
@@ -1776,6 +1839,7 @@ export default function Edit({
                 isOpen={isConfigModalOpen}
                 onClose={() => setIsConfigModalOpen(false)}
                 initialConfig={config}
+                practiceType={practiceType}
                 onConfigSaved={(newCfg) => setConfig(newCfg)}
             />
             {pendingRepertorySuggestion && (

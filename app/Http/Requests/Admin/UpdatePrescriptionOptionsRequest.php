@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\ClinicSetting;
+use App\Services\PrescriptionDisclosureService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -63,6 +64,8 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
             'meal_relations.*.label_bn' => ['nullable', 'string', 'max:100'],
             'dilution_instructions' => ['nullable', 'array'],
             'dilution_instructions.*' => ['required', 'string', 'max:255', 'distinct:strict'],
+            'dilution_instruction_aliases' => ['nullable', 'array'],
+            'dilution_instruction_aliases.*' => ['required', 'string', 'max:255'],
             'duration_presets' => ['nullable', 'array'],
             'duration_presets.*' => ['required', 'integer', 'min:1', 'max:365', 'distinct:strict'],
             'default_duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
@@ -72,6 +75,14 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
             'continue_label_bn' => ['nullable', 'string', 'max:60'],
             'default_dose_qty' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
             'default_dose_unit' => $defaultDoseUnitRules,
+            'homeo_print_mode' => ['nullable', 'string', Rule::in(PrescriptionDisclosureService::validModes())],
+            'secret_display_style' => ['nullable', 'string', Rule::in(PrescriptionDisclosureService::validDisplayStyles())],
+            'secret_formula_label_en' => ['nullable', 'string', 'max:80'],
+            'secret_formula_label_bn' => ['nullable', 'string', 'max:80'],
+            'hide_secret_formula_potency' => ['nullable', 'boolean'],
+            'amendment_reason_min_length' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'amendment_reason_max_length' => ['nullable', 'integer', 'min:20', 'max:5000'],
+            'print_font_sizes' => ['nullable', 'array'],
         ];
     }
 
@@ -90,6 +101,15 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
                 $validator->errors()->add(
                     'default_duration_mode',
                     'Enable the Continue / Ongoing duration option before setting it as the clinic baseline default.'
+                );
+            }
+
+            $min = $this->input('amendment_reason_min_length');
+            $max = $this->input('amendment_reason_max_length');
+            if (is_numeric($min) && is_numeric($max) && (int) $max < (int) $min) {
+                $validator->errors()->add(
+                    'amendment_reason_max_length',
+                    'Maximum amendment reason length must be greater than or equal to the minimum length.'
                 );
             }
         }];

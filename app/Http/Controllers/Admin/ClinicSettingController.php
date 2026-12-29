@@ -37,6 +37,8 @@ class ClinicSettingController extends Controller
             default => '🌿 Classical Homeopathy',
         };
 
+        $rxConfig = $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig();
+
         $kpis = [
             'practice_type' => $practiceType,
             'practice_label' => $practiceLabel,
@@ -47,13 +49,19 @@ class ClinicSettingController extends Controller
             'schedule_mode' => $scheduleMode,
             'active_days_count' => $activeDaysCount,
             'bkash_number' => $settings?->bkash_number ?? null,
-            'pre_printed_top_margin_mm' => ($settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig())['pre_printed_top_margin_mm'] ?? 38,
+            'pre_printed_top_margin_mm' => $rxConfig['pre_printed_top_margin_mm'] ?? 38,
+            'amendment_reason_min_length' => $rxConfig['amendment_reason_min_length'] ?? 10,
+            'amendment_reason_max_length' => $rxConfig['amendment_reason_max_length'] ?? 2000,
         ];
 
         return Inertia::render('Admin/Settings/Edit', [
             'settings' => $settings,
             'kpis' => $kpis,
             'prePrintedTopMarginMm' => $kpis['pre_printed_top_margin_mm'],
+            'amendmentReasonMinLength' => $kpis['amendment_reason_min_length'],
+            'amendmentReasonMaxLength' => $kpis['amendment_reason_max_length'],
+            'printFontSizes' => $rxConfig['print_font_sizes'] ?? ClinicSetting::defaultPrintFontSizes(),
+            'printFontBounds' => ClinicSetting::printFontSizeBounds(),
             'logoUrl' => $settings?->logo_path ? route('clinic.logo') : null,
             'faviconUrl' => $settings?->favicon_path ? route('clinic.favicon') : null,
         ]);
@@ -184,12 +192,41 @@ class ClinicSettingController extends Controller
         }
         unset($validated['favicon'], $validated['remove_favicon']);
 
-        if (array_key_exists('pre_printed_top_margin_mm', $validated) && $validated['pre_printed_top_margin_mm'] !== null) {
+        $hasPrePrintedMargin = array_key_exists('pre_printed_top_margin_mm', $validated) && $validated['pre_printed_top_margin_mm'] !== null;
+        $hasAmendmentMin = array_key_exists('amendment_reason_min_length', $validated) && $validated['amendment_reason_min_length'] !== null;
+        $hasAmendmentMax = array_key_exists('amendment_reason_max_length', $validated) && $validated['amendment_reason_max_length'] !== null;
+        $hasPrintFontSizes = array_key_exists('print_font_sizes', $validated) && is_array($validated['print_font_sizes']);
+
+        if ($hasPrePrintedMargin || $hasAmendmentMin || $hasAmendmentMax || $hasPrintFontSizes) {
             $prescriptionConfig = $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig();
-            $prescriptionConfig['pre_printed_top_margin_mm'] = max(10, min(90, (int) $validated['pre_printed_top_margin_mm']));
+
+            if ($hasPrePrintedMargin) {
+                $prescriptionConfig['pre_printed_top_margin_mm'] = max(10, min(90, (int) $validated['pre_printed_top_margin_mm']));
+            }
+            if ($hasAmendmentMin) {
+                $prescriptionConfig['amendment_reason_min_length'] = max(0, min(500, (int) $validated['amendment_reason_min_length']));
+            }
+            if ($hasAmendmentMax) {
+                $minBound = max(20, (int) ($prescriptionConfig['amendment_reason_min_length'] ?? 10));
+                $prescriptionConfig['amendment_reason_max_length'] = max($minBound, min(5000, (int) $validated['amendment_reason_max_length']));
+            } elseif ($hasAmendmentMin && ($prescriptionConfig['amendment_reason_max_length'] ?? 2000) < $prescriptionConfig['amendment_reason_min_length']) {
+                $prescriptionConfig['amendment_reason_max_length'] = max(20, $prescriptionConfig['amendment_reason_min_length']);
+            }
+            if ($hasPrintFontSizes) {
+                $prescriptionConfig['print_font_sizes'] = ClinicSetting::normalizePrintFontSizes(
+                    $validated['print_font_sizes'],
+                    $prescriptionConfig['print_font_sizes'] ?? null,
+                );
+            }
+
             $validated['prescription_config'] = $prescriptionConfig;
         }
-        unset($validated['pre_printed_top_margin_mm']);
+        unset(
+            $validated['pre_printed_top_margin_mm'],
+            $validated['amendment_reason_min_length'],
+            $validated['amendment_reason_max_length'],
+            $validated['print_font_sizes'],
+        );
 
         if ($settings) {
             $settings->update($validated);

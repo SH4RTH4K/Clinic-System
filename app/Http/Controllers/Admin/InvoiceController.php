@@ -390,11 +390,14 @@ class InvoiceController extends Controller
             'createdBy:id,name',
         ]);
 
+        $settings = ClinicSetting::first();
+
         return [
             'invoice' => $invoice,
             'clinic' => $this->buildClinicPrintMeta(
                 $mode === 'thermal_pos' ? 'Get well soon!' : 'Thank you for choosing us for your healthcare.'
             ),
+            'printFonts' => $settings ? $settings->getPrintFontSizes() : ClinicSetting::defaultPrintFontSizes(),
             'cashierName' => $invoice->createdBy?->name ?: 'Staff',
             'mode' => $mode,
         ];

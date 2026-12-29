@@ -17,6 +17,7 @@ class PrescriptionItem extends Model
     protected $casts = [
         'timing' => 'array',
         'prescription_snapshot' => 'array',
+        'is_secret_formula' => 'boolean',
     ];
 
     public function getActivitylogOptions(): LogOptions

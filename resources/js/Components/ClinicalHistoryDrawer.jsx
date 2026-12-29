@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import {
     buildVitalMetricsList,
     filterRepeatableItemsByPracticeType,
+    formatDoseUnitLabel,
     formatMealRelationLabel,
     formatTimingLabels,
     isItemRepeatable,
+    resolveDilutionInstruction,
 } from '@/Utils/clinicalHistoryHelpers';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
@@ -271,10 +273,12 @@ export default function ClinicalHistoryDrawer({
                                                                             : (pi.medicine_name || pi.medicine?.name || 'Medicine')}
                                                                     </strong>
                                                                     {!isPharma && potency ? ` (${potency})` : ''}
+                                                                    {!isPharma && Boolean(pi.is_secret_formula) ? ` [🏷️ Printed as: ${pi.formula_label || 'Chamber Code'}]` : ''}
                                                                     {isPharma && (pi.strength || pi.dosage_form) ? ` (${[pi.strength, pi.dosage_form].filter(Boolean).join(' · ')})` : ''}
-                                                                    {pi.dose_qty ? ` — ${pi.dose_qty} ${pi.dose_unit || ''}` : ''}
+                                                                    {pi.dose_qty ? ` — ${pi.dose_qty} ${formatDoseUnitLabel(pi.dose_unit || '', config)}` : ''}
                                                                     {timingLabel ? ` · ${timingLabel}` : ''}
                                                                     {mealLabel ? ` · ${mealLabel}` : ''}
+                                                                    {pi.dilution_note ? ` · ${resolveDilutionInstruction(pi.dilution_note, config)}` : ''}
                                                                     {durationText ? ` · ${durationText}` : ''}
                                                                 </li>
                                                             );

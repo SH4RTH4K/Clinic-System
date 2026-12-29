@@ -121,14 +121,27 @@ class BillingService
         ];
 
         // 2. Prescribed Medications
+        $settings = ClinicSetting::first();
+        $rxConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+        $disclosureService = app(PrescriptionDisclosureService::class);
         $prescriptionItems = $visit->prescriptionItems()->with(['medicine', 'pharmaceutical'])->get();
-        foreach ($prescriptionItems as $pItem) {
+        $rxDisplayMap = $disclosureService->buildItemDisplayMap(
+            $prescriptionItems,
+            $rxConfig,
+            PrescriptionDisclosureService::OVERRIDE_AUTO,
+            false,
+        );
+
+        foreach ($prescriptionItems as $index => $pItem) {
             $batch = null;
             $unitPrice = 0.00;
             $name = '';
+            $displayInfo = $rxDisplayMap[$pItem->id ?? $index] ?? null;
 
             if ($pItem->item_type === 'remedy' && $pItem->medicine_id) {
-                $name = ($pItem->medicine?->name ?? 'Remedy').' '.($pItem->potency ?? '');
+                $name = ($displayInfo && ! empty($displayInfo['is_masked']))
+                    ? (string) $displayInfo['billing_name']
+                    : (($pItem->medicine?->name ?? 'Remedy').' '.($pItem->potency ?? ''));
                 $batch = MedicineBatch::query()
                     ->where('item_type', 'remedy')
                     ->where('medicine_id', $pItem->medicine_id)
@@ -148,7 +161,9 @@ class BillingService
                     ->first();
                 $unitPrice = $batch ? (float) $batch->selling_price : 50.00;
             } else {
-                $name = $pItem->brand_name ?: ($pItem->generic_name ?: 'Prescribed Medication');
+                $name = (! $disclosureService->isPharmaceutical($pItem) && $displayInfo && ! empty($displayInfo['is_masked']))
+                    ? (string) $displayInfo['billing_name']
+                    : ($pItem->brand_name ?: ($pItem->generic_name ?: 'Prescribed Medication'));
             }
 
             $items[] = [

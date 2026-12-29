@@ -253,4 +253,29 @@ class Visit extends Model
 
         return '';
     }
+
+    /**
+     * Normalize multiline chief-complaint text and strip dangling empty prompt headers.
+     */
+    public static function formatChiefComplaintText(?string $value, bool $preserveNonEmptyFallback = false): string
+    {
+        if (! is_string($value)) {
+            return '';
+        }
+
+        $normalized = str_replace(["\r\n", "\r"], "\n", trim($value));
+        if ($normalized === '') {
+            return '';
+        }
+
+        $cleaned = preg_replace('/(?:\n+|\A)\s*\[(?:Chief Complaints|বর্তমান প্রধান লক্ষণ)[^\]]*\]:\s*\z/u', '', $normalized);
+        $cleaned = trim((string) ($cleaned ?? $normalized));
+        $cleaned = preg_replace("/\n{3,}/", "\n\n", $cleaned) ?? $cleaned;
+
+        if ($cleaned === '' && $preserveNonEmptyFallback) {
+            return $normalized;
+        }
+
+        return $cleaned;
+    }
 }

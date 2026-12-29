@@ -36,7 +36,8 @@ use App\Services\Admin\PatientClinicalHistoryService;
 use App\Services\Admin\VisitAuthorizationService;
 use App\Services\CommunicationService;
 use App\Services\InventoryService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Pdf\PdfRendererService;
+use App\Services\PrescriptionDisclosureService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -53,6 +54,7 @@ class VisitController extends Controller
         private VisitAuthorizationService $visitAuthorization,
         private ClinicalAccessAuditService $clinicalAccessAudit,
         private PatientClinicalHistoryService $clinicalHistoryService,
+        private PrescriptionDisclosureService $prescriptionDisclosure,
     ) {}
 
     public function index(Request $request)
@@ -64,7 +66,7 @@ class VisitController extends Controller
             ->with([
                 'patient:id,patient_no,patient_series,patient_code,old_or_other_id,name,gender,age_years,age_months,age_days,dob,phone,photo_path',
                 'doctor:id,name,credentials',
-                'vital:id,visit_id,bp_systolic,bp_diastolic,pulse,weight,bmi',
+                'vital:id,visit_id,bp_systolic,bp_diastolic,pulse_rate,weight_kg,bmi',
                 'invoice',
             ])
             ->withCount(['prescriptionItems', 'labInvestigations'])
@@ -362,7 +364,7 @@ class VisitController extends Controller
                 'age_at_visit' => $validated['age_at_visit'] ?? null,
                 'age_months' => $validated['age_months'] ?? null,
                 'age_days' => $validated['age_days'] ?? null,
-                'chief_complaint' => $validated['chief_complaint'],
+                'chief_complaint' => Visit::formatChiefComplaintText($validated['chief_complaint'], true),
                 'bp_symptoms_notes' => $validated['bp_symptoms_notes'] ?? null,
                 'diagnosis_notes' => $validated['diagnosis_notes'] ?? null,
                 'provisional_diagnosis' => $validated['provisional_diagnosis'] ?? null,
@@ -408,7 +410,7 @@ class VisitController extends Controller
                     'age_at_visit' => $validated['age_at_visit'] ?? null,
                     'age_months' => $validated['age_months'] ?? null,
                     'age_days' => $validated['age_days'] ?? null,
-                    'chief_complaint' => $validated['chief_complaint'],
+                    'chief_complaint' => Visit::formatChiefComplaintText($validated['chief_complaint'], true),
                     'bp_symptoms_notes' => $validated['bp_symptoms_notes'] ?? null,
                     'diagnosis_notes' => $validated['diagnosis_notes'] ?? null,
                     'provisional_diagnosis' => $validated['provisional_diagnosis'] ?? null,
@@ -544,6 +546,12 @@ class VisitController extends Controller
 
         $settings = ClinicSetting::first();
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+        $rxDisplayMap = $this->prescriptionDisclosure->buildItemDisplayMap(
+            $visit->prescriptionItems,
+            $prescriptionConfig,
+            PrescriptionDisclosureService::OVERRIDE_AUTO,
+            true,
+        );
 
         return Inertia::render('Admin/Visits/Show', [
             'visit' => $visit,
@@ -551,6 +559,7 @@ class VisitController extends Controller
             'canCancelPrescription' => $this->visitAuthorization->canCancelPrescription($request->user(), $visit),
             'practiceType' => $settings?->practice_type ?? 'homeopathy',
             'prescriptionConfig' => $prescriptionConfig,
+            'rxDisplayMap' => $rxDisplayMap,
         ]);
     }
 
@@ -696,7 +705,7 @@ class VisitController extends Controller
                 VisitAmendment::create([
                     'visit_id' => $visit->id,
                     'amended_by' => $user->id,
-                    'reason' => $amendmentReason,
+                    'reason' => trim((string) ($amendmentReason ?? '')),
                     'changed_fields' => $changedFields,
                 ]);
             }
@@ -773,7 +782,7 @@ class VisitController extends Controller
             'age_at_visit' => $validated['age_at_visit'] ?? null,
             'age_months' => $validated['age_months'] ?? null,
             'age_days' => $validated['age_days'] ?? null,
-            'chief_complaint' => $validated['chief_complaint'],
+            'chief_complaint' => Visit::formatChiefComplaintText($validated['chief_complaint'], true),
             'bp_symptoms_notes' => $validated['bp_symptoms_notes'] ?? null,
             'diagnosis_notes' => $validated['diagnosis_notes'] ?? null,
             'provisional_diagnosis' => $validated['provisional_diagnosis'] ?? null,
@@ -897,6 +906,7 @@ class VisitController extends Controller
         $settings = ClinicSetting::first();
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
         $hasDurationColumns = Schema::hasColumns('prescription_items', ['duration_mode', 'duration_label']);
+        $hasDisclosureColumns = Schema::hasColumns('prescription_items', ['is_secret_formula', 'formula_label']);
 
         foreach ($validated['prescription_items'] as $index => $item) {
             $isPharma = ($item['item_type'] ?? '') === 'pharmaceutical' || ! empty($item['pharmaceutical_id']) || ! empty($item['brand_name']);
@@ -908,6 +918,13 @@ class VisitController extends Controller
             $strength = $item['strength'] ?? $pharma?->strength;
             $dosageForm = $item['dosage_form'] ?? $pharma?->dosage_form;
             $duration = $this->normalizeItemDuration($item, $prescriptionConfig);
+            $disclosure = $this->prescriptionDisclosure->normalizeDisclosureAttributes([
+                ...$item,
+                'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
+            ], $prescriptionConfig);
+
+            $defaultDilution = $isPharma ? '' : trim((string) ($prescriptionConfig['dilution_instructions'][0] ?? ''));
+            $resolvedDilution = $item['dilution_note'] ?? $defaultDilution;
 
             $createPayload = [
                 'visit_id' => $visit->id,
@@ -924,7 +941,7 @@ class VisitController extends Controller
                 'before_after' => $item['before_after'],
                 'dose_qty' => $item['dose_qty'],
                 'dose_unit' => $item['dose_unit'],
-                'dilution_note' => $item['dilution_note'] ?? 'with half a cup of water',
+                'dilution_note' => $resolvedDilution,
                 'duration_days' => $duration['duration_days'],
                 'prescription_snapshot' => $this->buildPrescriptionSnapshot($medicine, [
                     ...$item,
@@ -933,17 +950,24 @@ class VisitController extends Controller
                     'generic_name' => $genericName,
                     'strength' => $strength,
                     'dosage_form' => $dosageForm,
-                    'dilution_note' => $item['dilution_note'] ?? 'with half a cup of water',
+                    'dilution_note' => $resolvedDilution,
                     'duration_days' => $duration['duration_days'],
                     'duration_mode' => $duration['duration_mode'],
                     'duration_label' => $duration['duration_label'],
                     'duration_label_bn' => $duration['duration_label_bn'],
+                    'is_secret_formula' => $disclosure['is_secret_formula'],
+                    'formula_label' => $disclosure['formula_label'],
                 ], $authorizerSnapshot, $pharma),
             ];
 
             if ($hasDurationColumns) {
                 $createPayload['duration_mode'] = $duration['duration_mode'];
                 $createPayload['duration_label'] = $duration['duration_label'];
+            }
+
+            if ($hasDisclosureColumns) {
+                $createPayload['is_secret_formula'] = $disclosure['is_secret_formula'];
+                $createPayload['formula_label'] = $disclosure['formula_label'];
             }
 
             PrescriptionItem::create($createPayload);
@@ -969,6 +993,8 @@ class VisitController extends Controller
             'potency' => $medicine?->potency,
             'formulation' => $medicine?->form,
             'catalog_instruction' => $medicine?->default_instruction,
+            'is_secret_formula' => ! $isPharma && (bool) ($directions['is_secret_formula'] ?? false),
+            'formula_label' => ! $isPharma && ! empty($directions['is_secret_formula']) ? ($directions['formula_label'] ?? null) : null,
             'pharmaceutical_id' => $pharma?->id ?? ($directions['pharmaceutical_id'] ?? null),
             'brand_name' => $directions['brand_name'] ?? $pharma?->brand_name,
             'generic_name' => $directions['generic_name'] ?? $pharma?->generic_name,
@@ -1041,13 +1067,20 @@ class VisitController extends Controller
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
 
         $visit->prescriptionItems()->with(['medicine', 'pharmaceutical'])->get()->each(function (PrescriptionItem $item) use ($visit, $prescriptionConfig): void {
-            $existingDirections = is_array($item->prescription_snapshot['directions'] ?? null)
-                ? $item->prescription_snapshot['directions']
+            $existingSnapshot = is_array($item->prescription_snapshot) ? $item->prescription_snapshot : [];
+            $existingDirections = is_array($existingSnapshot['directions'] ?? null)
+                ? $existingSnapshot['directions']
                 : [];
             $duration = $this->normalizeItemDuration([
                 'duration_days' => $item->duration_days ?? ($existingDirections['duration_days'] ?? null),
                 'duration_mode' => $item->duration_mode ?? ($existingDirections['duration_mode'] ?? null),
                 'duration_label' => $item->duration_label ?? ($existingDirections['duration_label'] ?? null),
+            ], $prescriptionConfig);
+            $isPharma = $this->prescriptionDisclosure->isPharmaceutical($item);
+            $disclosure = $this->prescriptionDisclosure->normalizeDisclosureAttributes([
+                'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
+                'is_secret_formula' => $item->is_secret_formula ?? ($existingSnapshot['is_secret_formula'] ?? false),
+                'formula_label' => $item->formula_label ?? ($existingSnapshot['formula_label'] ?? null),
             ], $prescriptionConfig);
 
             $item->update([
@@ -1066,6 +1099,8 @@ class VisitController extends Controller
                     'duration_mode' => $duration['duration_mode'],
                     'duration_label' => $duration['duration_label'],
                     'duration_label_bn' => $duration['duration_label_bn'] ?? ($existingDirections['duration_label_bn'] ?? null),
+                    'is_secret_formula' => $disclosure['is_secret_formula'],
+                    'formula_label' => $disclosure['formula_label'],
                 ], $visit->prescription_authorizer_snapshot ?? $visit->prescriber_snapshot, $item->pharmaceutical),
             ]);
         });
@@ -1146,7 +1181,11 @@ class VisitController extends Controller
         return [
             'doctor_id' => $doctor->id,
             'doctor_name' => $doctor->name,
+            'doctor_name_bn' => $doctor->name_bn,
             'credentials' => $doctor->credentials,
+            'credentials_bn' => $doctor->credentials_bn,
+            'specialty' => $doctor->specialty,
+            'specialty_bn' => $doctor->specialty_bn,
             'registration_number' => $doctor->govt_reg_no,
             'authorized_by_user_id' => $user->id,
             'authorized_by_name' => $user->name,
@@ -1167,6 +1206,7 @@ class VisitController extends Controller
             'old_or_other_id' => $patient->old_or_other_id,
             'name' => $patient->name,
             'gender' => $patient->gender,
+            'blood_group' => $patient->blood_group,
             'phone' => $patient->phone,
         ];
     }
@@ -1230,6 +1270,10 @@ class VisitController extends Controller
                     || ! empty($row['pharmaceutical_id'])
                     || ! empty($row['brand_name']);
                 $duration = $this->normalizeItemDuration($row, $prescriptionConfig);
+                $disclosure = $this->prescriptionDisclosure->normalizeDisclosureAttributes([
+                    ...$row,
+                    'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
+                ], $prescriptionConfig);
 
                 return [
                     'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
@@ -1243,16 +1287,19 @@ class VisitController extends Controller
                     'before_after' => $row['before_after'] ?? '',
                     'dose_qty' => (string) ($row['dose_qty'] ?? ''),
                     'dose_unit' => $row['dose_unit'] ?? '',
-                    'dilution_note' => $row['dilution_note'] ?? 'with half a cup of water',
+                    'dilution_note' => $row['dilution_note'] ?? ($isPharma ? '' : trim((string) ($prescriptionConfig['dilution_instructions'][0] ?? ''))),
                     'duration_days' => $duration['duration_days'],
                     'duration_mode' => $duration['duration_mode'],
                     'duration_label' => $duration['duration_label'],
+                    'is_secret_formula' => $disclosure['is_secret_formula'],
+                    'formula_label' => $disclosure['formula_label'],
                 ];
             };
 
             $before = $visit->prescriptionItems()->orderBy('sort_order')->get()->map(function (PrescriptionItem $item) use ($normalizeItem): array {
-                $existingDirections = is_array($item->prescription_snapshot['directions'] ?? null)
-                    ? $item->prescription_snapshot['directions']
+                $existingSnapshot = is_array($item->prescription_snapshot) ? $item->prescription_snapshot : [];
+                $existingDirections = is_array($existingSnapshot['directions'] ?? null)
+                    ? $existingSnapshot['directions']
                     : [];
 
                 return $normalizeItem([
@@ -1271,6 +1318,8 @@ class VisitController extends Controller
                     'duration_days' => $item->duration_days,
                     'duration_mode' => $item->duration_mode ?? ($existingDirections['duration_mode'] ?? null),
                     'duration_label' => $item->duration_label ?? ($existingDirections['duration_label'] ?? null),
+                    'is_secret_formula' => $item->is_secret_formula ?? ($existingSnapshot['is_secret_formula'] ?? false),
+                    'formula_label' => $item->formula_label ?? ($existingSnapshot['formula_label'] ?? null),
                 ]);
             })->values()->all();
 
@@ -1376,7 +1425,7 @@ class VisitController extends Controller
         })->values());
     }
 
-    public function pdf(Visit $visit)
+    public function pdf(Visit $visit, PdfRendererService $pdfRenderer)
     {
         $user = request()->user();
 
@@ -1430,24 +1479,42 @@ class VisitController extends Controller
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
 
         $isPrePrinted = request()->boolean('pre_printed');
+        $prePrintedTopMm = max(10, min(90, (int) ($prescriptionConfig['pre_printed_top_margin_mm'] ?? 38)));
+        $homeoVisibility = $this->prescriptionDisclosure->normalizeOverride(
+            request()->query('homeo_visibility'),
+            true,
+        );
+        $rxDisplayMap = $this->prescriptionDisclosure->buildItemDisplayMap(
+            $prescriptionItems,
+            $prescriptionConfig,
+            $homeoVisibility,
+            true,
+        );
 
         $logoBase64 = ClinicSetting::publicImageDataUri($settings?->logo_path);
         $signatureBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->signature_path);
         $sealBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->seal_path);
 
-        $pdf = Pdf::loadView('pdf.prescription', [
+        $response = $pdfRenderer->streamView('pdf.prescription', [
             'visit' => $visit,
             'vital' => $visit->vital,
             'settings' => $settings,
             'practiceType' => $practiceType,
             'prescriptionConfig' => $prescriptionConfig,
             'isPrePrinted' => $isPrePrinted,
+            'rxDisplayMap' => $rxDisplayMap,
+            'homeoVisibility' => $homeoVisibility,
             'logoBase64' => $logoBase64,
             'signatureBase64' => $signatureBase64,
             'sealBase64' => $sealBase64,
+        ], 'prescription-'.$visit->id.'.pdf', [
+            'format' => 'A4',
+            'margin_left' => 11,
+            'margin_right' => 11,
+            'margin_top' => $isPrePrinted ? $prePrintedTopMm : 9,
+            'margin_bottom' => 10,
         ]);
 
-        $response = $pdf->stream('prescription-'.$visit->id.'.pdf');
         $this->clinicalAccessAudit->prescriptionPdfExported(request(), $user, $visit);
 
         return $response;

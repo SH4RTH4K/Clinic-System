@@ -75,7 +75,7 @@ class ReportController extends Controller
                 ->with([
                     'patient:id,name,phone,patient_no,patient_series,patient_code,old_or_other_id,gender,dob,age_years,photo_path',
                     'doctor:id,name,name_bn,specialty',
-                    'vital:id,visit_id,blood_pressure_systolic,blood_pressure_diastolic,pulse_rate,temperature',
+                    'vital:id,visit_id,bp_systolic,bp_diastolic,pulse_rate,temperature_f',
                 ])
                 ->withCount('prescriptionItems as prescribed_items_count')
                 ->orderBy('visit_date', 'desc')

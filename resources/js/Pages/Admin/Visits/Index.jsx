@@ -239,16 +239,21 @@ export default function Index({
                                 {complaint}
                             </div>
                         )}
-                        {v.vital && (v.vital.bp_systolic || v.vital.weight) && (
+                        {v.vital && (v.vital.bp_systolic || v.vital.weight_kg || v.vital.pulse_rate) && (
                             <div className="text-[10px] text-gray-500 flex items-center gap-1.5 flex-wrap">
                                 {v.vital.bp_systolic && (
                                     <span className="bg-gray-100 px-1 py-0.2 rounded font-mono">
                                         BP: {v.vital.bp_systolic}/{v.vital.bp_diastolic}
                                     </span>
                                 )}
-                                {v.vital.weight && (
+                                {v.vital.pulse_rate && (
                                     <span className="bg-gray-100 px-1 py-0.2 rounded font-mono">
-                                        Wt: {v.vital.weight} kg
+                                        P: {v.vital.pulse_rate}
+                                    </span>
+                                )}
+                                {v.vital.weight_kg && (
+                                    <span className="bg-gray-100 px-1 py-0.2 rounded font-mono">
+                                        Wt: {v.vital.weight_kg} kg
                                     </span>
                                 )}
                             </div>
@@ -295,7 +300,7 @@ export default function Index({
                 if (!inv) {
                     return canBilling ? (
                         <Link
-                            href={route('admin.billing.invoices.create', { visit_id: v.id, patient_id: v.patient_id })}
+                            href={route('admin.invoices.create', { visit_id: v.id, patient_id: v.patient_id })}
                             className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded hover:bg-amber-100 transition"
                             title="Generate invoice for this visit"
                         >
@@ -312,7 +317,7 @@ export default function Index({
                 return (
                     <div className="space-y-0.5">
                         <Link
-                            href={route('admin.billing.invoices.show', inv.id)}
+                            href={route('admin.invoices.show', inv.id)}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border hover:underline ${
                                 isPaid
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -875,7 +880,7 @@ export default function Index({
                                             <div>
                                                 {inv ? (
                                                     <Link
-                                                        href={route('admin.billing.invoices.show', inv.id)}
+                                                        href={route('admin.invoices.show', inv.id)}
                                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border ${
                                                             inv.status === 'paid'
                                                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -887,7 +892,7 @@ export default function Index({
                                                     </Link>
                                                 ) : canBilling ? (
                                                     <Link
-                                                        href={route('admin.billing.invoices.create', { visit_id: v.id, patient_id: v.patient_id })}
+                                                        href={route('admin.invoices.create', { visit_id: v.id, patient_id: v.patient_id })}
                                                         className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded"
                                                     >
                                                         + Bill

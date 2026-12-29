@@ -1,7 +1,14 @@
 export function getContinueDurationLabels(config = null, item = null) {
     const directions = item?.prescription_snapshot?.directions || {};
-    const en = item?.duration_label || directions?.duration_label || config?.continue_label_en || 'Continue';
-    const bn = item?.duration_label_bn || directions?.duration_label_bn || config?.continue_label_bn || 'চলবে';
+    const hasConfigEn = Boolean(config && Object.prototype.hasOwnProperty.call(config, 'continue_label_en') && String(config.continue_label_en || '').trim() !== '');
+    const hasConfigBn = Boolean(config && Object.prototype.hasOwnProperty.call(config, 'continue_label_bn'));
+
+    const en = hasConfigEn
+        ? String(config.continue_label_en).trim()
+        : (item?.duration_label || directions?.duration_label || 'Continue');
+    const bn = hasConfigBn
+        ? String(config.continue_label_bn ?? '').trim()
+        : (item?.duration_label_bn || directions?.duration_label_bn || 'চলবে');
 
     return {
         en: String(en).trim() || 'Continue',

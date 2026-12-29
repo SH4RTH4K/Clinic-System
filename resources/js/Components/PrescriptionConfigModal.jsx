@@ -3,6 +3,13 @@ import ConfirmDialog from '@/Components/ConfirmDialog';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import usePermission from '@/Components/usePermission';
+import {
+    HOMEO_PRINT_MODES,
+    SECRET_DISPLAY_STYLES,
+    normalizeLegacyDisclosureLabelBn,
+    normalizeLegacyDisclosureLabelEn,
+} from '@/Utils/prescriptionDisclosure';
+import { Link } from '@inertiajs/react';
 import { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 
@@ -14,6 +21,7 @@ export default function PrescriptionConfigModal({
     onConfigChange = () => {},
     hasUnsavedChanges = false,
     inline = false,
+    practiceType = 'homeopathy',
 }) {
     const can = usePermission();
     const canCreate = can('prescription_options.create');
@@ -21,6 +29,7 @@ export default function PrescriptionConfigModal({
     const canDelete = can('prescription_options.delete');
     const canSave = canCreate || canUpdate || canDelete;
     const canRenameKey = canCreate && canDelete;
+    const canEditClinicSettings = can('clinic_settings.view') || can('clinic_settings.update');
 
     const defaultConfig = {
         timing_options: [
@@ -69,6 +78,14 @@ export default function PrescriptionConfigModal({
         continue_label_bn: 'চলবে',
         default_dose_qty: 5,
         default_dose_unit: 'drops',
+        homeo_print_mode: 'per_item_mention',
+        secret_display_style: 'smart_form',
+        secret_formula_label_en: 'Homoeo Rx',
+        secret_formula_label_bn: '',
+        hide_secret_formula_potency: true,
+        amendment_reason_min_length: 10,
+        amendment_reason_max_length: 2000,
+        dilution_instruction_aliases: {},
     };
 
     const normalizeIncomingConfig = (incoming) => {
@@ -89,6 +106,26 @@ export default function PrescriptionConfigModal({
             continue_label_bn: incoming?.continue_label_bn ?? defaultConfig.continue_label_bn,
             default_dose_qty: incoming?.default_dose_qty ?? defaultConfig.default_dose_qty,
             default_dose_unit: incoming?.default_dose_unit || defaultConfig.default_dose_unit,
+            homeo_print_mode: HOMEO_PRINT_MODES.some((m) => m.key === incoming?.homeo_print_mode)
+                ? incoming.homeo_print_mode
+                : defaultConfig.homeo_print_mode,
+            secret_display_style: SECRET_DISPLAY_STYLES.some((s) => s.key === incoming?.secret_display_style)
+                ? incoming.secret_display_style
+                : defaultConfig.secret_display_style,
+            secret_formula_label_en: normalizeLegacyDisclosureLabelEn(incoming?.secret_formula_label_en),
+            secret_formula_label_bn: normalizeLegacyDisclosureLabelBn(incoming?.secret_formula_label_bn),
+            hide_secret_formula_potency: incoming?.hide_secret_formula_potency !== undefined
+                ? Boolean(incoming.hide_secret_formula_potency)
+                : defaultConfig.hide_secret_formula_potency,
+            amendment_reason_min_length: incoming?.amendment_reason_min_length !== undefined && incoming?.amendment_reason_min_length !== null
+                ? Number(incoming.amendment_reason_min_length)
+                : defaultConfig.amendment_reason_min_length,
+            amendment_reason_max_length: incoming?.amendment_reason_max_length !== undefined && incoming?.amendment_reason_max_length !== null
+                ? Number(incoming.amendment_reason_max_length)
+                : defaultConfig.amendment_reason_max_length,
+            dilution_instruction_aliases: incoming?.dilution_instruction_aliases && typeof incoming.dilution_instruction_aliases === 'object'
+                ? incoming.dilution_instruction_aliases
+                : {},
         };
     };
 
@@ -582,13 +619,30 @@ export default function PrescriptionConfigModal({
     const saveEditingInstruction = () => {
         if (!canUpdate) return;
         if (editingInstructionIndex === null) return;
-        if (!editingInstructionText.trim()) {
+        const nextText = editingInstructionText.trim();
+        if (!nextText) {
             setErrorMsg('Instruction text cannot be empty.');
             return;
         }
+        const prevText = String(config.dilution_instructions[editingInstructionIndex] ?? '').trim();
         const updated = [...config.dilution_instructions];
-        updated[editingInstructionIndex] = editingInstructionText.trim();
-        updateConfigState((prev) => ({ ...prev, dilution_instructions: updated }));
+        updated[editingInstructionIndex] = nextText;
+        updateConfigState((prev) => {
+            const nextAliases = { ...(prev.dilution_instruction_aliases || {}) };
+            if (prevText && prevText !== nextText) {
+                Object.keys(nextAliases).forEach((aliasKey) => {
+                    if (nextAliases[aliasKey] === prevText) {
+                        nextAliases[aliasKey] = nextText;
+                    }
+                });
+                nextAliases[prevText.toLowerCase()] = nextText;
+            }
+            return {
+                ...prev,
+                dilution_instructions: updated,
+                dilution_instruction_aliases: nextAliases,
+            };
+        });
         setEditingInstructionIndex(null);
         setErrorMsg('');
     };
@@ -717,6 +771,20 @@ export default function PrescriptionConfigModal({
             return;
         }
 
+        const amendMin = Number(config.amendment_reason_min_length ?? 10);
+        if (!Number.isInteger(amendMin) || amendMin < 0 || amendMin > 500) {
+            setErrorMsg('Amendment reason minimum length must be a whole number between 0 and 500 characters.');
+            setActiveTab('duration');
+            return;
+        }
+
+        const amendMax = Number(config.amendment_reason_max_length ?? 2000);
+        if (!Number.isInteger(amendMax) || amendMax < 20 || amendMax > 5000 || amendMax < amendMin) {
+            setErrorMsg('Amendment reason maximum length must be between 20 and 5000 characters and at least the minimum length.');
+            setActiveTab('duration');
+            return;
+        }
+
         const payload = {
             ...config,
             default_duration_days: hasValidDurDays ? rawDurDays : 7,
@@ -724,6 +792,20 @@ export default function PrescriptionConfigModal({
             allow_continue_duration: Boolean(config.allow_continue_duration),
             continue_label_en: continueLabelEn || 'Continue',
             continue_label_bn: (config.continue_label_bn || '').trim() || 'চলবে',
+            homeo_print_mode: HOMEO_PRINT_MODES.some((m) => m.key === config.homeo_print_mode)
+                ? config.homeo_print_mode
+                : 'per_item_mention',
+            secret_display_style: SECRET_DISPLAY_STYLES.some((s) => s.key === config.secret_display_style)
+                ? config.secret_display_style
+                : 'smart_form',
+            secret_formula_label_en: normalizeLegacyDisclosureLabelEn(config.secret_formula_label_en),
+            secret_formula_label_bn: normalizeLegacyDisclosureLabelBn(config.secret_formula_label_bn),
+            hide_secret_formula_potency: Boolean(
+                config.hide_secret_formula_potency !== undefined ? config.hide_secret_formula_potency : true,
+            ),
+            amendment_reason_min_length: amendMin,
+            amendment_reason_max_length: amendMax,
+            dilution_instruction_aliases: config.dilution_instruction_aliases || {},
         };
 
         const doseQty = Number(config.default_dose_qty);
@@ -2159,6 +2241,233 @@ export default function PrescriptionConfigModal({
                         </div>
                         </div>
                     </div>
+
+                    {practiceType !== 'general_practice' && (
+                        <div className="border-t border-gray-200 pt-4 space-y-3">
+                            <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3.5 space-y-3.5">
+                                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                                    <div>
+                                        <h4 className="text-xs font-bold text-amber-950">
+                                            Homeopathic Remedy Print &amp; Chamber Coding Policy (হোমিও ঔষধ প্রদর্শন নীতি)
+                                        </h4>
+                                        <p className="text-[11px] text-amber-900 mt-0.5">
+                                            Control whether Homeopathic remedy names print openly or use clean chamber coding.
+                                            {' '}<strong>Allopathic medicines ALWAYS remain visible on every prescription.</strong>
+                                        </p>
+                                    </div>
+                                    <span className="inline-flex items-center self-start lg:self-auto px-2.5 py-1 rounded-md bg-white border border-amber-300 text-[11px] font-semibold text-amber-900 shrink-0">
+                                        💊 Allopathy: Always Disclosed
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                                    {HOMEO_PRINT_MODES.map((mode) => {
+                                        const isActive = (config.homeo_print_mode || 'per_item_mention') === mode.key;
+                                        return (
+                                            <button
+                                                key={mode.key}
+                                                type="button"
+                                                disabled={!canUpdate}
+                                                onClick={() => updateConfigState({ ...config, homeo_print_mode: mode.key })}
+                                                className={`min-h-[44px] p-2.5 rounded-lg border text-left transition cursor-pointer disabled:opacity-50 ${
+                                                    isActive
+                                                        ? 'bg-white border-amber-600 ring-1 ring-amber-500 shadow-2xs'
+                                                        : 'bg-white/75 border-gray-300 hover:bg-white'
+                                                }`}
+                                            >
+                                                <div className="text-xs font-bold text-gray-900 flex items-center justify-between gap-2">
+                                                    <span>{mode.label}</span>
+                                                    {isActive && (
+                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold shrink-0">
+                                                            Active
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="text-[11px] font-bengali text-teal-900 mt-0.5">
+                                                    {mode.labelBn}
+                                                </div>
+                                                <div className="text-[11px] text-gray-600 mt-1 leading-snug">
+                                                    {mode.description}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="border-t border-amber-200/80 pt-3 space-y-2">
+                                    <span className="block text-xs font-bold text-gray-900">
+                                        Patient-Facing Representation Style (নাম গোপন রাখলে প্রেসক্রিপশনে যেভাবে দেখাবে)
+                                    </span>
+                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+                                        {SECRET_DISPLAY_STYLES.map((styleOpt) => {
+                                            const isSelected = (config.secret_display_style || 'smart_form') === styleOpt.key;
+                                            return (
+                                                <button
+                                                    key={styleOpt.key}
+                                                    type="button"
+                                                    disabled={!canUpdate}
+                                                    onClick={() => updateConfigState({ ...config, secret_display_style: styleOpt.key })}
+                                                    className={`min-h-[44px] p-2.5 rounded-lg border text-left transition cursor-pointer disabled:opacity-50 ${
+                                                        isSelected
+                                                            ? 'bg-teal-50/80 border-teal-600 ring-1 ring-teal-500 shadow-2xs'
+                                                            : 'bg-white/80 border-gray-300 hover:bg-white'
+                                                    }`}
+                                                >
+                                                    <div className="text-xs font-bold text-gray-900">{styleOpt.label}</div>
+                                                    <div className="text-[11px] font-bengali text-teal-900 mt-0.5">{styleOpt.labelBn}</div>
+                                                    <div className="text-[11px] font-mono text-gray-700 bg-gray-100/90 px-1.5 py-0.5 rounded mt-1">
+                                                        {styleOpt.example}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-600 mt-1 leading-snug">{styleOpt.description}</div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                                    <div>
+                                        <label htmlFor="secret-formula-label-en" className="block text-xs font-semibold text-gray-800 mb-1">
+                                            Chamber Code Prefix (English — Used by Prefix Style)
+                                        </label>
+                                        <input
+                                            id="secret-formula-label-en"
+                                            name="secret_formula_label_en"
+                                            type="text"
+                                            maxLength={80}
+                                            value={config.secret_formula_label_en ?? 'Homoeo Rx'}
+                                            disabled={!canUpdate}
+                                            onChange={(e) => updateConfigState({ ...config, secret_formula_label_en: e.target.value })}
+                                            placeholder="e.g. Homoeo Rx, Medicine, Rx"
+                                            className="w-full min-h-[44px] lg:min-h-[34px] py-2 lg:py-1.5 rounded text-xs border-gray-300 bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="secret-formula-label-bn" className="block text-xs font-semibold text-gray-800 mb-1">
+                                            Optional Bengali Label (ঐচ্ছিক বাংলা — খালি রাখলে শুধু স্মার্ট নাম দেখাবে)
+                                        </label>
+                                        <input
+                                            id="secret-formula-label-bn"
+                                            name="secret_formula_label_bn"
+                                            type="text"
+                                            maxLength={80}
+                                            value={config.secret_formula_label_bn ?? ''}
+                                            disabled={!canUpdate}
+                                            onChange={(e) => updateConfigState({ ...config, secret_formula_label_bn: e.target.value })}
+                                            placeholder="Optional e.g. হোমিও ঔষধ (leave empty to avoid extra text)"
+                                            className="w-full min-h-[44px] lg:min-h-[34px] py-2 lg:py-1.5 rounded text-xs border-gray-300 bg-white font-bengali"
+                                        />
+                                    </div>
+                                </div>
+
+                                <label htmlFor="hide-secret-formula-potency" className="flex items-start gap-2.5 cursor-pointer select-none pt-1">
+                                    <input
+                                        id="hide-secret-formula-potency"
+                                        name="hide_secret_formula_potency"
+                                        type="checkbox"
+                                        checked={config.hide_secret_formula_potency !== undefined ? Boolean(config.hide_secret_formula_potency) : true}
+                                        disabled={!canUpdate}
+                                        onChange={(e) => updateConfigState({ ...config, hide_secret_formula_potency: e.target.checked })}
+                                        className="mt-0.5 rounded border-gray-300 text-amber-700 focus:ring-amber-500"
+                                    />
+                                    <div>
+                                        <span className="block text-xs font-semibold text-gray-900">
+                                            Also Hide Potency (30C, 200C, 1M) Under Chamber Coding (পাওয়ার/পটেন্সি গোপন রাখুন)
+                                        </span>
+                                        <span className="block text-[11px] text-gray-600">
+                                            Shows clean dose code and clear timing/dilution instructions without exposing potency ratios.
+                                        </span>
+                                    </div>
+                                </label>
+
+                                <p className="text-[11px] text-amber-900 bg-white/80 border border-amber-200 rounded-md px-2.5 py-2 leading-relaxed">
+                                    <strong>Note for Existing PDFs:</strong> Selecting <strong>Chamber-Wide Coded Rx</strong> or <strong>Always Disclose All</strong> applies immediately to every existing and new PDF.
+                                    Under <strong>Per-Item</strong> modes, existing visits keep their saved per-item checkbox and any custom chamber code (e.g. <em>Bottle #1</em>).
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Finalized Visit Amendment Reason Length Rules */}
+                    <div className="border-t border-gray-200 pt-4 space-y-3">
+                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
+                            <div>
+                                <h4 className="text-xs font-bold text-slate-900">
+                                    Finalized Visit Amendment Reason Text Length (সংশোধনের কারণ অক্ষর সীমা)
+                                </h4>
+                                <p className="text-[11px] text-slate-600 mt-0.5">
+                                    Configure how many characters doctors must enter when amending a finalized visit (set min to 0 to make it optional).
+                                </p>
+                            </div>
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                <div>
+                                    <label htmlFor="rx-amendment-min-length" className="block text-xs font-semibold text-gray-800 mb-1">
+                                        Minimum Characters (0–500)
+                                    </label>
+                                    <input
+                                        id="rx-amendment-min-length"
+                                        name="amendment_reason_min_length"
+                                        type="number"
+                                        min="0"
+                                        max="500"
+                                        disabled={!canUpdate}
+                                        value={config.amendment_reason_min_length ?? 10}
+                                        onChange={(e) => {
+                                            const raw = e.target.value;
+                                            updateConfigState({
+                                                ...config,
+                                                amendment_reason_min_length: raw === '' ? '' : parseInt(raw, 10),
+                                            });
+                                        }}
+                                        className="w-full min-h-[44px] lg:min-h-[34px] py-2 lg:py-1.5 rounded text-xs border-gray-300 text-center font-mono bg-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="rx-amendment-max-length" className="block text-xs font-semibold text-gray-800 mb-1">
+                                        Maximum Characters (20–5000)
+                                    </label>
+                                    <input
+                                        id="rx-amendment-max-length"
+                                        name="amendment_reason_max_length"
+                                        type="number"
+                                        min="20"
+                                        max="5000"
+                                        disabled={!canUpdate}
+                                        value={config.amendment_reason_max_length ?? 2000}
+                                        onChange={(e) => {
+                                            const raw = e.target.value;
+                                            updateConfigState({
+                                                ...config,
+                                                amendment_reason_max_length: raw === '' ? '' : parseInt(raw, 10),
+                                            });
+                                        }}
+                                        className="w-full min-h-[44px] lg:min-h-[34px] py-2 lg:py-1.5 rounded text-xs border-gray-300 text-center font-mono bg-white"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {canEditClinicSettings && typeof route === 'function' && route().has && route().has('admin.settings.edit') && (
+                        <div className="border-t border-gray-200 pt-4">
+                            <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div>
+                                    <h4 className="text-xs font-bold text-indigo-950">
+                                        🖋️ Section-Wise Print Font Sizes (প্রেসক্রিপশন ও বিল ফন্ট সাইজ)
+                                    </h4>
+                                    <p className="text-[11px] text-indigo-900 mt-0.5">
+                                        Customize per-section font sizes (Header, Patient/Vitals, Left Notes, Rx Medicine, Directions, Advice/Footer, and A4/80mm Bills).
+                                    </p>
+                                </div>
+                                <Link
+                                    href={route('admin.settings.edit', { section: 'print_fonts' })}
+                                    className="min-h-[44px] lg:min-h-[34px] px-3.5 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold shadow-2xs transition inline-flex items-center justify-center shrink-0"
+                                >
+                                    Customize Print Font Sizes →
+                                </Link>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 

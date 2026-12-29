@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\ImportPrescriptionOptionsRequest;
 use App\Http\Requests\Admin\UpdatePrescriptionOptionsRequest;
 use App\Models\ClinicSetting;
 use App\Services\Admin\CsvDataTransferService;
+use App\Services\PrescriptionDisclosureService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -35,6 +36,11 @@ class PrescriptionOptionController extends Controller
             'continue_label_en' => $config['continue_label_en'] ?? 'Continue',
             'continue_label_bn' => $config['continue_label_bn'] ?? 'চলবে',
             'default_dose_unit' => $config['default_dose_unit'] ?? 'drops',
+            'homeo_print_mode' => $config['homeo_print_mode'] ?? 'per_item_mention',
+            'secret_display_style' => $config['secret_display_style'] ?? 'smart_form',
+            'hide_secret_formula_potency' => (bool) ($config['hide_secret_formula_potency'] ?? true),
+            'amendment_reason_min_length' => (int) ($config['amendment_reason_min_length'] ?? 10),
+            'amendment_reason_max_length' => (int) ($config['amendment_reason_max_length'] ?? 2000),
         ];
 
         return Inertia::render('Admin/PrescriptionOptions/Edit', [
@@ -58,7 +64,33 @@ class PrescriptionOptionController extends Controller
         if (array_key_exists('continue_label_en', $validatedInput) && blank($validatedInput['continue_label_en'])) {
             $validatedInput['continue_label_en'] = 'Continue';
         }
+        if (array_key_exists('secret_formula_label_en', $validatedInput) && blank($validatedInput['secret_formula_label_en'])) {
+            $validatedInput['secret_formula_label_en'] = 'Homoeo Rx';
+        }
+        if (array_key_exists('secret_formula_label_bn', $validatedInput)) {
+            $validatedInput['secret_formula_label_bn'] = trim((string) ($validatedInput['secret_formula_label_bn'] ?? ''));
+        }
+        if (array_key_exists('amendment_reason_min_length', $validatedInput) && $validatedInput['amendment_reason_min_length'] === null) {
+            $validatedInput['amendment_reason_min_length'] = $existingConfig['amendment_reason_min_length'] ?? 10;
+        }
+        if (array_key_exists('amendment_reason_max_length', $validatedInput) && $validatedInput['amendment_reason_max_length'] === null) {
+            $validatedInput['amendment_reason_max_length'] = $existingConfig['amendment_reason_max_length'] ?? 2000;
+        }
+        $submittedAliases = is_array($validatedInput['dilution_instruction_aliases'] ?? null)
+            ? $validatedInput['dilution_instruction_aliases']
+            : [];
+        unset($validatedInput['dilution_instruction_aliases'], $validatedInput['print_font_sizes']);
+
         $validated = array_replace($existingConfig, $validatedInput);
+        $validated['dilution_instruction_aliases'] = ClinicSetting::mergeDilutionAliases(
+            $existingConfig['dilution_instruction_aliases'] ?? [],
+            $existingConfig['dilution_instructions'] ?? [],
+            $validated['dilution_instructions'] ?? [],
+            $submittedAliases,
+        );
+        $validated['print_font_sizes'] = ClinicSetting::normalizePrintFontSizes(
+            $existingConfig['print_font_sizes'] ?? null,
+        );
         $requiredPermissions = $this->permissionsForChanges($existingConfig, $validated);
 
         foreach ($requiredPermissions as $permission) {
@@ -124,6 +156,12 @@ class PrescriptionOptionController extends Controller
         $rows[] = ['baseline_default', 'continue_label', (string) ($config['continue_label_en'] ?? 'Continue'), (string) ($config['continue_label_bn'] ?? 'চলবে')];
         $rows[] = ['baseline_default', 'default_dose_qty', (string) ($config['default_dose_qty'] ?? 5), ''];
         $rows[] = ['baseline_default', 'default_dose_unit', (string) ($config['default_dose_unit'] ?? 'drops'), ''];
+        $rows[] = ['baseline_default', 'homeo_print_mode', (string) ($config['homeo_print_mode'] ?? 'per_item_mention'), ''];
+        $rows[] = ['baseline_default', 'secret_display_style', (string) ($config['secret_display_style'] ?? 'smart_form'), ''];
+        $rows[] = ['baseline_default', 'secret_formula_label', (string) ($config['secret_formula_label_en'] ?? 'Homoeo Rx'), (string) ($config['secret_formula_label_bn'] ?? '')];
+        $rows[] = ['baseline_default', 'hide_secret_formula_potency', ! empty($config['hide_secret_formula_potency']) ? '1' : '0', ''];
+        $rows[] = ['baseline_default', 'amendment_reason_min_length', (string) ($config['amendment_reason_min_length'] ?? 10), ''];
+        $rows[] = ['baseline_default', 'amendment_reason_max_length', (string) ($config['amendment_reason_max_length'] ?? 2000), ''];
 
         return $csv->streamNumberedCsv(
             'prescription-options-'.now()->format('Y-m-d').'.csv',
@@ -194,6 +232,15 @@ class PrescriptionOptionController extends Controller
         }
 
         $settings = $this->resolveClinicSetting($settings);
+        $mergedConfig['dilution_instruction_aliases'] = ClinicSetting::mergeDilutionAliases(
+            $existingConfig['dilution_instruction_aliases'] ?? [],
+            $existingConfig['dilution_instructions'] ?? [],
+            $mergedConfig['dilution_instructions'] ?? [],
+            [],
+        );
+        $mergedConfig['print_font_sizes'] = ClinicSetting::normalizePrintFontSizes(
+            $existingConfig['print_font_sizes'] ?? null,
+        );
         $settings->update(['prescription_config' => $mergedConfig]);
 
         return back()->with(
@@ -231,7 +278,14 @@ class PrescriptionOptionController extends Controller
             || array_key_exists('continue_label_en', $decoded)
             || array_key_exists('continue_label_bn', $decoded)
             || array_key_exists('default_dose_qty', $decoded)
-            || array_key_exists('default_dose_unit', $decoded);
+            || array_key_exists('default_dose_unit', $decoded)
+            || array_key_exists('homeo_print_mode', $decoded)
+            || array_key_exists('secret_display_style', $decoded)
+            || array_key_exists('secret_formula_label_en', $decoded)
+            || array_key_exists('secret_formula_label_bn', $decoded)
+            || array_key_exists('hide_secret_formula_potency', $decoded)
+            || array_key_exists('amendment_reason_min_length', $decoded)
+            || array_key_exists('amendment_reason_max_length', $decoded);
     }
 
     /**
@@ -366,7 +420,7 @@ class PrescriptionOptionController extends Controller
         $merged['duration_presets'] = $existingDurations;
 
         if ($strategy === 'update') {
-            foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit'] as $defaultField) {
+            foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit', 'homeo_print_mode', 'secret_display_style', 'secret_formula_label_en', 'secret_formula_label_bn', 'hide_secret_formula_potency', 'amendment_reason_min_length', 'amendment_reason_max_length'] as $defaultField) {
                 if (array_key_exists($defaultField, $incomingConfig) && $incomingConfig[$defaultField] !== null) {
                     if (($merged[$defaultField] ?? null) !== $incomingConfig[$defaultField]) {
                         $merged[$defaultField] = $incomingConfig[$defaultField];
@@ -544,6 +598,39 @@ class PrescriptionOptionController extends Controller
             } elseif ($defaultKey === 'default_dose_unit' && $defaultVal !== '') {
                 $merged['default_dose_unit'] = $this->normalizePresetKey($defaultVal);
                 $updated++;
+            } elseif ($defaultKey === 'homeo_print_mode' && in_array(strtolower($defaultVal), PrescriptionDisclosureService::validModes(), true)) {
+                $merged['homeo_print_mode'] = strtolower($defaultVal);
+                $updated++;
+            } elseif ($defaultKey === 'secret_display_style' && in_array(strtolower($defaultVal), PrescriptionDisclosureService::validDisplayStyles(), true)) {
+                $merged['secret_display_style'] = strtolower($defaultVal);
+                $updated++;
+            } elseif ($defaultKey === 'secret_formula_label') {
+                if ($defaultVal !== '') {
+                    $merged['secret_formula_label_en'] = $defaultVal;
+                }
+                $bnVal = trim((string) ($row['label_bn'] ?? ''));
+                if ($bnVal !== '') {
+                    $merged['secret_formula_label_bn'] = $bnVal;
+                }
+                $updated++;
+            } elseif ($defaultKey === 'hide_secret_formula_potency') {
+                $merged['hide_secret_formula_potency'] = in_array(strtolower($defaultVal), ['1', 'true', 'yes', 'on'], true);
+                $updated++;
+            } elseif ($defaultKey === 'amendment_reason_min_length' && is_numeric($defaultVal)) {
+                $val = (int) $defaultVal;
+                if ($val >= 0 && $val <= 500) {
+                    $merged['amendment_reason_min_length'] = $val;
+                    if (($merged['amendment_reason_max_length'] ?? 2000) < $val) {
+                        $merged['amendment_reason_max_length'] = max(20, $val);
+                    }
+                    $updated++;
+                }
+            } elseif ($defaultKey === 'amendment_reason_max_length' && is_numeric($defaultVal)) {
+                $val = (int) $defaultVal;
+                if ($val >= 20 && $val <= 5000 && $val >= (int) ($merged['amendment_reason_min_length'] ?? 10)) {
+                    $merged['amendment_reason_max_length'] = $val;
+                    $updated++;
+                }
             }
         }
 
@@ -605,7 +692,7 @@ class PrescriptionOptionController extends Controller
             }
         }
 
-        foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit'] as $field) {
+        foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit', 'homeo_print_mode', 'secret_display_style', 'secret_formula_label_en', 'secret_formula_label_bn', 'hide_secret_formula_potency', 'amendment_reason_min_length', 'amendment_reason_max_length'] as $field) {
             if (Arr::get($existingConfig, $field) !== Arr::get($updatedConfig, $field)) {
                 $requiredPermissions[] = 'prescription_options.update';
             }

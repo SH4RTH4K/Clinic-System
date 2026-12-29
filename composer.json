@@ -12,6 +12,7 @@
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
+        "mpdf/mpdf": "^8.3",
         "spatie/laravel-activitylog": "^4.12.3",
         "spatie/laravel-permission": "^8.3",
         "tightenco/ziggy": "^2.0"

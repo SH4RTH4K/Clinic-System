@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import {
     buildVitalMetricsList,
     filterRepeatableItemsByPracticeType,
+    formatDoseUnitLabel,
     formatMealRelationLabel,
     formatTimingLabels,
     isItemRepeatable,
+    resolveDilutionInstruction,
 } from '@/Utils/clinicalHistoryHelpers';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
@@ -438,6 +440,11 @@ export default function PreviousTreatmentHistoryPanel({
                                                                 {potency}
                                                             </span>
                                                         )}
+                                                        {!isPharma && Boolean(pi.is_secret_formula) && (
+                                                            <span className="bg-amber-50 text-amber-900 border border-amber-200 font-semibold px-1.5 py-0.5 rounded text-[10px]">
+                                                                🏷️ Printed as: {pi.formula_label || 'Chamber Code'}
+                                                            </span>
+                                                        )}
                                                         {isPharma && (pi.strength || pi.dosage_form) && (
                                                             <span className="text-gray-600 font-medium">
                                                                 {[pi.strength, pi.dosage_form].filter(Boolean).join(' · ')}
@@ -454,7 +461,7 @@ export default function PreviousTreatmentHistoryPanel({
                                                     <div className="text-[11px] text-gray-700 flex flex-wrap gap-x-2 gap-y-0.5">
                                                         {pi.dose_qty && (
                                                             <span>
-                                                                Dose: <strong>{pi.dose_qty} {pi.dose_unit || ''}</strong>
+                                                                Dose: <strong>{pi.dose_qty} {formatDoseUnitLabel(pi.dose_unit || '', config)}</strong>
                                                             </span>
                                                         )}
                                                         {timingLabel && (
@@ -472,7 +479,7 @@ export default function PreviousTreatmentHistoryPanel({
 
                                                     {pi.dilution_note && (
                                                         <div className="text-[11px] text-gray-500 italic">
-                                                            Note: {pi.dilution_note}
+                                                            Note: {resolveDilutionInstruction(pi.dilution_note, config)}
                                                         </div>
                                                     )}
                                                 </li>

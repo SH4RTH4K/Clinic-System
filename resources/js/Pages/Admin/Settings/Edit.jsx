@@ -1,6 +1,8 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import PrintTypographyStudio from '@/Components/PrintTypographyStudio';
 import usePermission from '@/Components/usePermission';
 import PageHeader from '@/Components/PageHeader';
+import { PRINT_FONT_BOUNDS, normalizePrintFontSizes } from '@/Utils/printFontSizes';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -17,6 +19,7 @@ const HOURS_MODES = [
 const SECTIONS = [
     { id: 'all', label: 'All Settings', icon: '⚙️' },
     { id: 'practice', label: 'Practice Mode', icon: '🩺' },
+    { id: 'print_fonts', label: 'Print Fonts', icon: '🖋️' },
     { id: 'pharmacy', label: 'Stock & Pharmacy', icon: '📦' },
     { id: 'billing', label: 'Billing & bKash', icon: '🧾' },
     { id: 'branding', label: 'Branding & Identity', icon: '🎨' },
@@ -312,7 +315,17 @@ function VisitingHoursBuilder({ schedule, onScheduleChange, canUpdate }) {
     );
 }
 
-export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, logoUrl = null, faviconUrl = null }) {
+export default function Edit({
+    settings,
+    kpis = {},
+    prePrintedTopMarginMm = 38,
+    amendmentReasonMinLength = 10,
+    amendmentReasonMaxLength = 2000,
+    printFontSizes = null,
+    printFontBounds = PRINT_FONT_BOUNDS,
+    logoUrl = null,
+    faviconUrl = null,
+}) {
     const can = usePermission();
     const canUpdate = can('clinic_settings.update');
     const canViewPrescriptionOptions = can('prescription_options.view');
@@ -325,10 +338,22 @@ export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, 
         days: buildInitialDays(savedSchedule),
     };
 
+    const initialSectionParam = typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('section')
+        : null;
+    const validInitialSection = SECTIONS.some((sec) => sec.id === initialSectionParam)
+        ? initialSectionParam
+        : 'all';
+
     const [selectedLogoUrl, setSelectedLogoUrl] = useState(null);
     const [selectedFaviconUrl, setSelectedFaviconUrl] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeSection, setActiveSection] = useState('all');
+    const [activeSection, setActiveSection] = useState(validInitialSection);
+
+    const initialPrintFonts = normalizePrintFontSizes(
+        printFontSizes ?? settings?.prescription_config?.print_font_sizes,
+        printFontBounds,
+    );
 
     const { data, setData, post, processing, errors } = useForm({
         _method: 'put',
@@ -345,6 +370,9 @@ export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, 
         default_consultation_fee: settings?.default_consultation_fee ?? 500,
         invoice_footer_note: settings?.invoice_footer_note || '',
         pre_printed_top_margin_mm: prePrintedTopMarginMm ?? settings?.prescription_config?.pre_printed_top_margin_mm ?? 38,
+        amendment_reason_min_length: amendmentReasonMinLength ?? settings?.prescription_config?.amendment_reason_min_length ?? 10,
+        amendment_reason_max_length: amendmentReasonMaxLength ?? settings?.prescription_config?.amendment_reason_max_length ?? 2000,
+        print_font_sizes: initialPrintFonts,
         footer_text: settings?.footer_text || '',
         developer_name: settings?.developer_name || '',
         developer_link: settings?.developer_link || '',
@@ -374,6 +402,12 @@ export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, 
         setSelectedFaviconUrl(url);
         return () => URL.revokeObjectURL(url);
     }, [data.favicon]);
+
+    useEffect(() => {
+        if (printFontSizes) {
+            setData('print_font_sizes', normalizePrintFontSizes(printFontSizes, printFontBounds));
+        }
+    }, [printFontSizes, printFontBounds]);
 
     const currentLogo = data.remove_logo ? null : (selectedLogoUrl || logoUrl);
     const currentFavicon = data.remove_favicon ? null : (selectedFaviconUrl || faviconUrl);
@@ -598,7 +632,7 @@ export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, 
                         <fieldset disabled={!canUpdate} className="contents">
 
                         {/* SECTION 1: Practice Mode Selection */}
-                        {isSectionVisible('practice', ['homeopathy', 'general practice', 'allopathy', 'integrative', 'dual', 'case-taking', 'repertory', 'diagnosis', 'potency']) && (
+                        {isSectionVisible('practice', ['homeopathy', 'general practice', 'allopathy', 'integrative', 'dual', 'case-taking', 'repertory', 'diagnosis', 'potency', 'amendment', 'reason', 'length', 'character', 'characters']) && (
                             <div className="border-b p-5 sm:p-6 bg-primary-50/20">
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                                     <div>
@@ -706,6 +740,112 @@ export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, 
                                     </label>
                                 </div>
                                 {errors.practice_type && <p className="mt-2 text-xs text-red-600 font-semibold">{errors.practice_type}</p>}
+
+                                <div className="mt-5 rounded-xl border border-gray-200 bg-white p-4 shadow-2xs space-y-3">
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                                        <div>
+                                            <h4 className="text-sm font-semibold text-gray-900">
+                                                Finalized Visit Amendment Reason Length (সংশোধনের কারণ অক্ষর সীমা)
+                                            </h4>
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                Configure required minimum (0 = optional, up to 500) and maximum (20–5000) characters when editing a finalized consultation.
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            {[
+                                                { label: 'Optional (0)', min: 0 },
+                                                { label: 'Short (5)', min: 5 },
+                                                { label: 'Standard (10)', min: 10 },
+                                                { label: 'Detailed (25)', min: 25 },
+                                            ].map((preset) => (
+                                                <button
+                                                    key={preset.min}
+                                                    type="button"
+                                                    disabled={!canUpdate}
+                                                    onClick={() => setData('amendment_reason_min_length', preset.min)}
+                                                    className={`min-h-[38px] lg:min-h-[28px] px-2.5 py-1 rounded-md border text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                                        Number(data.amendment_reason_min_length) === preset.min
+                                                            ? 'bg-primary-700 text-white border-primary-700'
+                                                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                                                    }`}
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                                        <div>
+                                            <label htmlFor="amendment-reason-min-length" className="block text-xs font-semibold text-gray-700 mb-1">
+                                                Minimum Characters Required (সর্বনিম্ন অক্ষর)
+                                            </label>
+                                            <input
+                                                id="amendment-reason-min-length"
+                                                name="amendment_reason_min_length"
+                                                type="number"
+                                                min="0"
+                                                max="500"
+                                                disabled={!canUpdate}
+                                                value={data.amendment_reason_min_length}
+                                                onChange={(e) => setData('amendment_reason_min_length', e.target.value)}
+                                                className="w-full min-h-[44px] lg:min-h-[38px] rounded-md border-gray-300 text-sm font-mono shadow-xs focus:border-primary-500 focus:ring-primary-500"
+                                            />
+                                            <p className="mt-1 text-[11px] text-gray-500">
+                                                {Number(data.amendment_reason_min_length) === 0
+                                                    ? '0 = Amendment reason is optional.'
+                                                    : `Requires at least ${data.amendment_reason_min_length || 0} characters.`}
+                                            </p>
+                                            {errors.amendment_reason_min_length && <p className="mt-1 text-xs text-red-600">{errors.amendment_reason_min_length}</p>}
+                                        </div>
+                                        <div>
+                                            <label htmlFor="amendment-reason-max-length" className="block text-xs font-semibold text-gray-700 mb-1">
+                                                Maximum Characters Allowed (সর্বোচ্চ অক্ষর)
+                                            </label>
+                                            <input
+                                                id="amendment-reason-max-length"
+                                                name="amendment_reason_max_length"
+                                                type="number"
+                                                min="20"
+                                                max="5000"
+                                                disabled={!canUpdate}
+                                                value={data.amendment_reason_max_length}
+                                                onChange={(e) => setData('amendment_reason_max_length', e.target.value)}
+                                                className="w-full min-h-[44px] lg:min-h-[38px] rounded-md border-gray-300 text-sm font-mono shadow-xs focus:border-primary-500 focus:ring-primary-500"
+                                            />
+                                            <p className="mt-1 text-[11px] text-gray-500">
+                                                Allowed range: 20 to 5000 characters (Default: 2000).
+                                            </p>
+                                            {errors.amendment_reason_max_length && <p className="mt-1 text-xs text-red-600">{errors.amendment_reason_max_length}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* SECTION 2: Print Font Sizes & Section Typography Studio */}
+                        {isSectionVisible('print_fonts', ['font', 'size', 'typography', 'print', 'pdf', 'prescription', 'bill', 'invoice', 'pos', '80mm', 'receipt', 'header', 'rx', 'readable']) && (
+                            <div id="print-fonts-section" className="border-b p-5 sm:p-6 bg-indigo-50/20">
+                                <div className="mb-4">
+                                    <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                                        <span>🖋️</span> Print Font Size &amp; Section Typography (প্রেসক্রিপশন ও বিল ফন্ট সাইজ)
+                                    </h3>
+                                    <p className="text-xs text-gray-600 mt-0.5">
+                                        Customize exact font sizes (px) section-by-section for Prescription PDFs, Digital Rx, Standard A4/A5 Invoices, and 80mm POS Receipts.
+                                    </p>
+                                </div>
+
+                                <PrintTypographyStudio
+                                    value={data.print_font_sizes}
+                                    bounds={printFontBounds}
+                                    onChange={(nextPrintFonts) => setData('print_font_sizes', nextPrintFonts)}
+                                    errors={errors}
+                                    canUpdate={canUpdate}
+                                    practiceType={data.practice_type}
+                                    clinicName={data.clinic_name_en || 'RemediQ Clinic'}
+                                    clinicNameBn={data.clinic_name_bn || ''}
+                                    canViewPrescriptionOptions={canViewPrescriptionOptions}
+                                />
                             </div>
                         )}
 
