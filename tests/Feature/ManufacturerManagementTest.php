@@ -290,4 +290,21 @@ class ManufacturerManagementTest extends TestCase
             ]);
         $storeResponse->assertForbidden();
     }
+
+    public function test_manufacturer_search_endpoint_returns_more_than_twenty_five_matches_up_to_fifty(): void
+    {
+        for ($i = 1; $i <= 30; $i++) {
+            Manufacturer::create([
+                'name' => sprintf('Scroll Pharma Labs %02d', $i),
+                'short_name' => sprintf('SPL%02d', $i),
+                'type' => 'allopathic',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->doctor)
+            ->getJson(route('admin.manufacturers.search', ['query' => 'Scroll Pharma']))
+            ->assertOk()
+            ->assertJsonCount(30);
+    }
 }

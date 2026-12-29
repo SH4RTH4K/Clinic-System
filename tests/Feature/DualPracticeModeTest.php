@@ -362,4 +362,26 @@ class DualPracticeModeTest extends TestCase
                 );
         }
     }
+
+    public function test_pharmaceutical_search_returns_more_than_twenty_matches_up_to_fifty(): void
+    {
+        $doctorUser = User::factory()->create(['is_active' => true]);
+        $doctorUser->assignRole('Doctor');
+
+        for ($i = 1; $i <= 30; $i++) {
+            Pharmaceutical::create([
+                'brand_name' => sprintf('ScrollDrug-%02d', $i),
+                'generic_name' => 'Paracetamol',
+                'dosage_form' => 'Tablet',
+                'strength' => '500mg',
+                'manufacturer' => 'Acme',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($doctorUser)
+            ->getJson(route('admin.pharmaceuticals.search', ['query' => 'ScrollDrug']))
+            ->assertOk()
+            ->assertJsonCount(30);
+    }
 }

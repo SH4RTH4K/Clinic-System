@@ -321,4 +321,21 @@ class LabInvestigationManagementTest extends TestCase
             'category' => 'other',
         ]);
     }
+
+    public function test_lab_search_endpoint_returns_more_than_twenty_five_matches_up_to_fifty(): void
+    {
+        for ($i = 1; $i <= 30; $i++) {
+            LabInvestigation::create([
+                'name' => sprintf('Scroll Panel Test %02d', $i),
+                'code' => sprintf('SPT-%02d', $i),
+                'category' => 'biochemistry',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->admin)
+            ->getJson(route('admin.lab_investigations.search', ['query' => 'Scroll Panel']))
+            ->assertOk()
+            ->assertJsonCount(30);
+    }
 }

@@ -243,7 +243,7 @@ class VisitIntegrityTest extends TestCase
             ->assertStatus(422);
     }
 
-    public function test_patient_search_matches_mobile_number_without_returning_phone(): void
+    public function test_patient_search_matches_and_returns_mobile_number(): void
     {
         $patient = Patient::factory()->create([
             'name' => 'Mobile Search Patient',
@@ -256,7 +256,7 @@ class VisitIntegrityTest extends TestCase
 
         $patients = $response->json();
         $this->assertSame($patient->id, $patients[0]['id']);
-        $this->assertArrayNotHasKey('phone', $patients[0]);
+        $this->assertSame('01712345678', $patients[0]['phone']);
     }
 
     // -------------------------------------------------------------------------
@@ -358,5 +358,44 @@ class VisitIntegrityTest extends TestCase
         $this->assertEquals(8, $visit->age_months);
         $this->assertEquals(20, $visit->age_days);
         $this->assertEquals('8 M 20 D', $visit->age_summary);
+    }
+
+    // -------------------------------------------------------------------------
+    // Test 14: Patient search returns up to 50 matches with bounded limit
+    // -------------------------------------------------------------------------
+
+    public function test_patient_search_returns_more_than_ten_matches_up_to_fifty_and_validates_limit(): void
+    {
+        Patient::factory()
+            ->count(52)
+            ->sequence(fn ($sequence): array => [
+                'name' => sprintf('Scroll Match %02d', $sequence->index + 1),
+                'phone' => sprintf('0179900%04d', $sequence->index + 1),
+                'known_allergies' => 'Hidden Allergy',
+                'address' => 'Hidden Address',
+            ])
+            ->create();
+
+        $doctor = $this->userWithRole('Doctor');
+
+        $defaultResponse = $this->actingAs($doctor)
+            ->getJson('/admin/patients/search?q=01799')
+            ->assertStatus(200)
+            ->assertJsonCount(50);
+
+        $first = $defaultResponse->json()[0];
+        $this->assertArrayNotHasKey('known_allergies', $first);
+        $this->assertArrayNotHasKey('address', $first);
+        $this->assertArrayNotHasKey('dob', $first);
+        $this->assertArrayHasKey('phone', $first);
+
+        $this->actingAs($doctor)
+            ->getJson('/admin/patients/search?q=01799&limit=15')
+            ->assertStatus(200)
+            ->assertJsonCount(15);
+
+        $this->actingAs($doctor)
+            ->getJson('/admin/patients/search?q=01799&limit=51')
+            ->assertStatus(422);
     }
 }

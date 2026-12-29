@@ -365,4 +365,33 @@ class InvoiceWorkstationTest extends TestCase
                 'current_quantity' => 40.0,
             ]);
     }
+
+    public function test_search_batches_returns_more_than_twenty_five_matches_up_to_fifty(): void
+    {
+        $med = Medicine::create([
+            'name' => 'Scroll Batch Remedy',
+            'potency' => '200C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        for ($i = 1; $i <= 30; $i++) {
+            MedicineBatch::create([
+                'medicine_id' => $med->id,
+                'item_type' => 'remedy',
+                'batch_number' => sprintf('SCROLL-BATCH-%02d', $i),
+                'current_quantity' => 10 + $i,
+                'initial_quantity' => 50,
+                'reorder_level' => 5,
+                'purchase_price' => 80.00,
+                'selling_price' => 120.00,
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->authorizedCashier)
+            ->getJson(route('admin.invoices.search_batches', ['q' => 'SCROLL-BATCH']))
+            ->assertOk()
+            ->assertJsonCount(30);
+    }
 }
