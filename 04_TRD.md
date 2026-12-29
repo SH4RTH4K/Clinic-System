@@ -166,6 +166,9 @@ Route::post('/system/git-repository/database/migrate', [...])
 - **RBAC Streaming & Legacy Fallback (`PatientController::photo`)**: Enforces `Super Admin`, `patients.view`, or `clinical_records.view`, restricts served MIME types strictly to `image/jpeg`, `image/png`, and `image/webp` with `Cache-Control: private, max-age=300` and `X-Content-Type-Options: nosniff`, and falls back safely via path-traversal-validated `resolveLegacyPublicPhotoPath()` for files already placed in `public/storage/patients/photos/`.
 - **Webcam Base64 & Client Compression Guard (`PatientDataRequest` + `imageUploadHelper.js`)**: Client-side canvas scaling keeps camera/file uploads within `1024px` (`0.86` JPEG) below PHP/cPanel upload caps, while server-side base64 decoding rejects malformed `photo_webcam_data` payloads with explicit `ValidationException` feedback and removes superseded files from both storage locations via `deleteStoredPatientPhoto()`.
 
+### 5.7 Shared Visiting Hours Normalization & Schedule Formatting
+- **`ClinicSetting::normalizeVisitingHoursSchedule()` & `formatVisitingHoursSummary()`**: Centralizes parsing for both legacy day-row arrays and structured `{mode, days}` JSON, guaranteeing all 7 canonical weekday keys (`VISITING_DAYS`: `Saturday..Friday`) even when Inertia `FormData` omits empty `[]` closed days (`ClinicSettingController::update()`), and powers [home.blade.php](file:///e:/Project/Homeopathy-Clinic-System/resources/views/public/home.blade.php), [contact.blade.php](file:///e:/Project/Homeopathy-Clinic-System/resources/views/public/contact.blade.php), `DashboardController::buildClinicStatus()`, and `AppointmentRequestController::create()`.
+
 ---
 
 ## 6. Performance & Scalability Targets

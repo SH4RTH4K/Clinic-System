@@ -1189,6 +1189,14 @@
 - [x] **Task 79.4**: Verification (`CatalogImportExportCoverageTest.php`, Pint, Full PHPUnit, Vite Build, Multi-Screen Browser Audit)
   - Added paginated offset and CSV `SL` round-trip assertions in `CatalogImportExportCoverageTest.php`; verified targeted suites (`54` passed, `1,161` assertions), full PHPUnit suite (`849` passed, `8,068` assertions, `2` pre-existing risky notices), `vendor\bin\pint`, `npm run build`, and multi-screen Desktop/Tablet/Mobile browser verification (`0` app JS errors, `0` DevTools form-field issues, `0px` page overflow, continuous `?page=2` `SL` `16..29`, `44×44px` mobile WhatsApp & `44px` action targets).
 
+### Phase 80: Visiting Hours & Public Contact Schedule Synchronization (`[x] COMPLETED`)
+- [x] **Task 80.1**: Single-Source Schedule Normalizer & Formatter (`ClinicSetting.php`, `ClinicSettingController.php`, `DashboardController.php`, `AppointmentRequestController.php`)
+  - Added `VISITING_DAYS`, `normalizeVisitingHoursSchedule()`, and `formatVisitingHoursSummary()` to `ClinicSetting.php`, guaranteed 7-day key persistence when `FormData` omits empty `[]` closed days in `ClinicSettingController::update()`, reused the normalizer in `DashboardController::buildClinicStatus()`, and added schedule-summary fallback to `AppointmentRequestController::create()`.
+- [x] **Task 80.2**: Public Website `/contact` & `/` Schedule Parity + Settings UI Sync Helper (`contact.blade.php`, `home.blade.php`, `Settings/Edit.jsx`, `AppointmentRequests/Create.jsx`)
+  - Updated `contact.blade.php` to support bilingual EN/BN and render Section 6 `visiting_hours_schedule` (`Saturday..Thursday` hours and `Friday: Closed`) instead of falling back to hardcoded `"Monday - Friday... Sunday: Closed"`, deduplicated `home.blade.php` parsing, added `↻ Sync from Weekly Schedule` on `Settings/Edit.jsx`, and preserved multi-line display in `AppointmentRequests/Create.jsx`.
+- [x] **Task 80.3**: Regression Tests & Multi-Screen Verification (`ClinicSettingsWorkstationTest.php`)
+  - Added tests for `/contact` `Friday: Closed` & Bangla rendering (`শুক্রবার`/`বন্ধ`), omitted `FormData` closed-day normalization, and appointment-intake schedule fallback; ran Pint, feature tests (`42` passed, `631` assertions), `npm run build`, and Desktop/Mobile live checks on `/contact`, `/`, and `/admin/settings`.
+
 
 
 

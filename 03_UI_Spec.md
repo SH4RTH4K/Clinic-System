@@ -259,3 +259,10 @@ Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` vi
   - **Tier 2 (`CLINICAL OPERATIONS`, Billing & Reports)**: `Patients`, `Visits`, `Queue`, `AppointmentRequests`, `Billing/Index`, `Billing/CashRegister`, `Communications`, and `Reports` (Tabs 1 & 2 with `SL`, Tab 3 `#Rank`, plus `overflow-x-auto` `shrink-0 whitespace-nowrap min-h-[44px]` segmented tab navigation).
   - **Tier 3 (`ADMINISTRATION` & Sub-Tables)**: `Doctors`, `Users`, `Roles`, `ActivityLogs`, `Patients/Show` (Vitals & Visits), `Billing/Show` (Payments History), `Billing/Create` (Line Item Builder), `SystemHealth` (Backups), and `GitRepository` (Incoming Commits, Deployment History, Database Migrations).
 - **Mobile, Accessibility & CSV Parity**: Mobile touch cards (`md:hidden`) display inline `#N` badges and `min-h-[44px]` action buttons (`44×44px` WhatsApp links on `Patients`/`Visits` cards), filter toolbars provide unique `id` and `aria-label` attributes (`0` DevTools form-field issues across audited pages), and all 22 directory/operational CSV exports prepend `SL` (`1..N`) while sample import templates omit `SL`.
+
+---
+
+## 13. Public Contact & Clinic Visiting Schedule Presentation (`[x] Implemented`)
+
+- **Public `/contact` (`contact.blade.php`)**: Supports EN/BN localization and renders the structured 7-day (`Saturday..Friday`) visiting schedule table or status badge (`Always Open (24/7)`, `Permanently Closed`, `Temporarily Closed`) directly from `ClinicSetting::normalizedVisitingHoursSchedule()` (showing optional Section 5 note above when entered, and a neutral notice when unpublished rather than hardcoded `"Sunday: Closed"` text).
+- **Clinic Settings (`/admin/settings`, `Edit.jsx`)**: Clarifies `Visiting Hours Note (Optional Summary)` (`#clinic-visiting-hours-text`) and provides a 1-click `↻ Sync from Weekly Schedule` helper deriving grouped English hours from Section 6 (`summarizeScheduleText`).

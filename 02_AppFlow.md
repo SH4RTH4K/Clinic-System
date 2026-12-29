@@ -926,5 +926,19 @@ flowchart TD
     StreamSL --> RoundTrip["Re-upload Exported CSV (SymptomMedicineMapCsvImportService allows 'sl'; Sample Templates Keep No SL)"]
 ```
 
+---
+
+## 18. Clinic Visiting Hours & Public Schedule Sync Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    AdminSettings["Super Admin on /admin/settings (Section 6 Weekly Schedule + Optional Section 5 Note)"] --> SaveSettings["PUT /admin/settings (ClinicSettingController::update)"]
+    SaveSettings --> Normalize["ClinicSetting::normalizeVisitingHoursSchedule(): Retain all 7 Days (Friday: []) Despite FormData Empty Array Omission"]
+    Normalize --> Consumers{Consumers}
+    Consumers -- "Public / & /contact" --> RenderPublic["home.blade.php & contact.blade.php: Localized EN/BN Schedule Table or Status Badge (No Stale Sunday Fallback)"]
+    Consumers -- "Admin Dashboard" --> RenderDash["DashboardController::buildClinicStatus(): Today's Open/Closed Status"]
+    Consumers -- "Staff Appointment Intake" --> RenderIntake["AppointmentRequestController::create(): visiting_hours ?: formatVisitingHoursSummary('en')"]
+```
+
 
 
