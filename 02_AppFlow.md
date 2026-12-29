@@ -95,7 +95,7 @@ flowchart TD
     SelectPat --> LongContext[Display Longitudinal Context: Total Visits, Last Visit Date, Today's Queue Token]
     LongContext --> AutoLinkToken[Auto-Link Today's Token ID to Visit Payload]
     AutoLinkToken --> AutoHist[Auto-Populate Medical History & Allergies in Chief Complaints]
-    AutoHist --> CheckPast[Inspect Clinical History Drawer & Repeat Last Rx if Follow-up]
+    AutoHist --> CheckPast["Auto-Display Inline Previous Treatment History Panel & Drawer (Create / Edit)"]
     CheckPast --> CheckMode{Practice Mode}
     
     %% Homeopathy Path

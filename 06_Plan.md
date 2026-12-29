@@ -1160,6 +1160,14 @@
 - [x] **Task 76.4**: Verification, Pint, Full PHPUnit Suite, Vite Build & Canonical Docs Sync
   - Aligned `PatientPrivacyHardeningTest` & `ProductionSetupSeederTest`, added inactive-doctor amendment, appointment doctor assignment, and calendar doctor filter tests across `VisitFinalizationAuthorizationTest`, `AppointmentRequestWorkflowTest`, and `CalendarWorkstationTest`, verified Pint, full PHPUnit test suite, and `npm run build`, and synchronized `01_PRD.md`–`06_Plan.md`.
 
+### Phase 77: Inline Previous Patient Treatment History & Multi-Screen Ergonomics (`[x] COMPLETED`)
+- [x] **Task 77.1**: Unified Longitudinal History Engine & Draft Autosave Validation (`PatientClinicalHistoryService.php`, `VisitController.php`, `PatientController.php`, `StoreVisitDraftRequest.php`)
+  - Extracted `PatientClinicalHistoryService` across `VisitController::create`, `VisitController::edit`, and `PatientController::clinicalHistory` (with `exclude_visit_id` support for Edit mode), excluding `cancelled` visits from treatment history and `Repeat Last Rx`, loading vitals, potencies, pharmaceuticals, repertory rubrics, lab orders, advice, dietary restrictions, and secure attachment URLs, enforcing `Super Admin` / `clinical_records.view` privacy boundaries, and updating `StoreVisitDraftRequest` to accept all active dual-mode consultation payload keys (`token_id`, `provisional_diagnosis`, `final_diagnosis`, `physical_generals`, `vitals`, `lab_investigations`, dual `prescription_items`, `redirect_to`, `sync_diagnosis_to_medical_history`).
+- [x] **Task 77.2**: Shared Inline History Panel, Accessible Slide-Over Drawer & Multi-Screen UI Fixes (`PreviousTreatmentHistoryPanel.jsx`, `ClinicalHistoryDrawer.jsx`, `clinicalHistoryHelpers.js`, `ClinicalAssessmentSection.jsx`, `Visits/Create.jsx`, `Visits/Edit.jsx`)
+  - Added `PreviousTreatmentHistoryPanel` directly below Step 1 on both `Visits/Create.jsx` and `Visits/Edit.jsx` (auto-expanding latest finalized consultation when prior visits exist and showing migrated legacy history banners when `legacy_visits_count > 0`), added per-visit `Repeat This Rx` / `Re-order Labs` / `Open Full Rx` / `PDF` accelerators honoring active clinic `practiceType`, fixed `restoreDraft()` loading patient clinical history, fixed the 404 attachment view URL to use `admin.attachments.show`, added `Escape` close + `>=44px` close controls in `ClinicalHistoryDrawer`, and enforced `flex-col sm:flex-row` / `flex-wrap` wrapping across Step 1 Patient Cards and Step 2 Medical History callouts on Mobile (`375px`), Tablet (`768px`), and Desktop (`1440px`).
+- [x] **Task 77.3**: Verification, Pint, Full PHPUnit Suite, Vite Build & Multi-Screen Browser Audit
+  - Expanded `VisitConsultationWorkflowTest` and `PatientClinicalAccessTest`, verified Pint, PHPUnit suites, `npm run build`, and live Desktop/Tablet/Mobile layout responsiveness, and synchronized `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
+
 
 
 
