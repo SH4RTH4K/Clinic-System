@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AdviceItem;
 use App\Models\AppointmentRequest;
 use App\Models\Doctor;
 use App\Models\DoctorSchedule;
+use App\Models\FoodRestriction;
 use App\Models\Invoice;
+use App\Models\LabInvestigation;
 use App\Models\Manufacturer;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
@@ -16,12 +19,14 @@ use App\Models\PatientNotification;
 use App\Models\PatientNumberingProfile;
 use App\Models\PatientQueueToken;
 use App\Models\Payment;
+use App\Models\StockTransaction;
 use App\Models\Symptom;
 use App\Models\SymptomMedicineMap;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -771,5 +776,319 @@ class CatalogImportExportCoverageTest extends TestCase
         $this->assertSame('165.00', (string) $batch->fresh()->selling_price);
         $this->assertSame('95.00', (string) $batch->fresh()->purchase_price);
         $this->assertNull($batch->fresh()->expiry_date);
+    }
+
+    public function test_paginated_admin_directories_expose_continuous_from_to_total_offsets(): void
+    {
+        for ($i = 1; $i <= 18; $i++) {
+            Manufacturer::create([
+                'name' => sprintf('Vendor Co %02d', $i),
+                'type' => 'homeopathic',
+                'is_active' => true,
+            ]);
+
+            Symptom::create([
+                'code' => sprintf('SYM-%02d', $i),
+                'name_en' => sprintf('Clinical Rubric %02d', $i),
+                'category' => 'mind',
+                'is_active' => true,
+            ]);
+        }
+
+        for ($i = 1; $i <= 12; $i++) {
+            Patient::create([
+                'patient_no' => $i,
+                'patient_series' => 'A',
+                'patient_code' => sprintf('A-2026-%06d', $i),
+                'name' => sprintf('Patient %02d', $i),
+                'gender' => 'male',
+                'phone' => sprintf('0170000%04d', $i),
+            ]);
+        }
+
+        for ($i = 1; $i <= 27; $i++) {
+            PatientNotification::create([
+                'channel' => 'sms',
+                'recipient_phone' => sprintf('0180000%04d', $i),
+                'event_type' => 'manual',
+                'message_body' => "Notification #{$i}",
+                'status' => 'sent',
+                'sender_id' => $this->superAdmin->id,
+            ]);
+        }
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.manufacturers.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('manufacturers.from', 16)
+                ->where('manufacturers.to', 18)
+                ->where('manufacturers.total', 18)
+                ->has('manufacturers.data', 3)
+            );
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.symptoms.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('symptoms.from', 16)
+                ->where('symptoms.to', 18)
+                ->where('symptoms.total', 18)
+                ->has('symptoms.data', 3)
+            );
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.patients.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('patients.from', 11)
+                ->where('patients.to', 12)
+                ->where('patients.total', 12)
+                ->has('patients.data', 2)
+            );
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.communications.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('notifications.from', 26)
+                ->where('notifications.to', 27)
+                ->where('notifications.total', 27)
+                ->has('notifications.data', 2)
+            );
+    }
+
+    public function test_all_directory_and_operational_csv_exports_include_leading_sl_and_reimport_cleanly(): void
+    {
+        $manufacturer = Manufacturer::create([
+            'name' => 'Apex Homeo Lab',
+            'short_name' => 'Apex',
+            'type' => 'homeopathic',
+            'is_active' => true,
+        ]);
+
+        $medicine = Medicine::create([
+            'name' => 'Sulphur',
+            'potency' => '200C',
+            'form' => 'drops',
+            'is_active' => true,
+        ]);
+
+        $symptom = Symptom::create([
+            'code' => 'SKIN-99',
+            'name_en' => 'Burning itching eruption',
+            'category' => 'skin',
+            'is_active' => true,
+        ]);
+
+        SymptomMedicineMap::create([
+            'symptom_id' => $symptom->id,
+            'medicine_id' => $medicine->id,
+            'priority' => 4,
+            'review_status' => 'approved',
+            'is_approved' => true,
+        ]);
+
+        LabInvestigation::create([
+            'code' => 'CBC',
+            'name' => 'Complete Blood Count',
+            'category' => 'hematology',
+            'specimen_type' => 'blood',
+            'standard_cost' => 350,
+            'is_active' => true,
+        ]);
+
+        AdviceItem::create([
+            'text_bn' => 'সকালে খালি পেটে ওষুধ খাবেন',
+            'text_en' => 'Take on an empty stomach',
+            'category' => 'general',
+            'is_default' => true,
+            'is_active' => true,
+        ]);
+
+        FoodRestriction::create([
+            'text_bn' => 'টক খাবার পরিহার করুন',
+            'text_en' => 'Avoid sour foods',
+            'category' => 'general',
+            'is_default' => true,
+            'is_active' => true,
+        ]);
+
+        $batch = MedicineBatch::create([
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'SUL-LOW-01',
+            'potency' => '200C',
+            'purchase_price' => 80,
+            'selling_price' => 130,
+            'initial_quantity' => 10,
+            'current_quantity' => 2,
+            'reorder_level' => 10,
+            'supplier_name' => $manufacturer->name,
+            'is_active' => true,
+        ]);
+
+        StockTransaction::create([
+            'medicine_batch_id' => $batch->id,
+            'transaction_type' => 'purchase',
+            'quantity' => 10,
+            'balance_after' => 10,
+            'performed_by' => $this->superAdmin->id,
+        ]);
+
+        $doctor = Doctor::create([
+            'name' => 'Dr. Serial Audit',
+            'specialty' => 'Classical Homeopathy',
+            'is_active' => true,
+        ]);
+
+        DoctorSchedule::create([
+            'doctor_id' => $doctor->id,
+            'day_of_week' => 0,
+            'start_time' => '09:00',
+            'end_time' => '13:00',
+            'chamber_no' => 'Chamber 1',
+            'slot_duration_minutes' => 15,
+            'max_patients' => 20,
+            'is_active' => true,
+        ]);
+
+        $patient = Patient::create([
+            'patient_no' => 501,
+            'patient_series' => 'A',
+            'patient_code' => 'A-2026-000501',
+            'name' => 'Karim Uddin',
+            'gender' => 'male',
+            'phone' => '01755551111',
+        ]);
+
+        $visit = Visit::create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Pruritus',
+            'status' => 'finalized',
+            'created_by' => $this->superAdmin->id,
+        ]);
+
+        PatientQueueToken::create([
+            'token_number' => 1,
+            'token_code' => 'Q-001',
+            'token_date' => now()->toDateString(),
+            'patient_id' => $patient->id,
+            'patient_name' => $patient->name,
+            'doctor_id' => $doctor->id,
+            'status' => 'waiting',
+            'priority' => 'normal',
+        ]);
+
+        AppointmentRequest::create([
+            'name' => 'Scheduled Caller',
+            'phone' => '01755552222',
+            'preferred_date' => now()->toDateString(),
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:30',
+            'doctor_id' => $doctor->id,
+            'status' => 'scheduled',
+        ]);
+
+        $invoice = Invoice::create([
+            'invoice_number' => 'INV-SL-01',
+            'patient_id' => $patient->id,
+            'visit_id' => $visit->id,
+            'invoice_date' => now()->toDateString(),
+            'subtotal' => 500,
+            'total_amount' => 500,
+            'paid_amount' => 500,
+            'due_amount' => 0,
+            'status' => 'paid',
+            'created_by' => $this->superAdmin->id,
+        ]);
+
+        Payment::create([
+            'invoice_id' => $invoice->id,
+            'payment_number' => 'PAY-SL-01',
+            'amount' => 500,
+            'payment_method' => 'cash',
+            'payment_date' => now()->toDateString(),
+            'received_by' => $this->superAdmin->id,
+        ]);
+
+        PatientNotification::create([
+            'channel' => 'sms',
+            'patient_id' => $patient->id,
+            'recipient_phone' => '01755551111',
+            'event_type' => 'manual',
+            'message_body' => 'Appointment confirmed.',
+            'status' => 'sent',
+            'sender_id' => $this->superAdmin->id,
+        ]);
+
+        Activity::create([
+            'log_name' => 'default',
+            'description' => 'audit.sl.verified',
+            'event' => 'tested',
+            'causer_type' => User::class,
+            'causer_id' => $this->superAdmin->id,
+        ]);
+
+        $exportRoutes = [
+            route('admin.manufacturers.export'),
+            route('admin.symptoms.export'),
+            route('admin.symptom_medicine_map.export'),
+            route('admin.lab_investigations.export'),
+            route('admin.advice_items.export'),
+            route('admin.food_restrictions.export'),
+            route('admin.inventory.export'),
+            route('admin.inventory.purchase_order_draft'),
+            route('admin.inventory.transactions.export'),
+            route('admin.patients.export'),
+            route('admin.visits.export'),
+            route('admin.queue.export', ['date' => now()->toDateString()]),
+            route('admin.appointment_requests.export'),
+            route('admin.invoices.export'),
+            route('admin.billing.cash_register.export', ['start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]),
+            route('admin.communications.export'),
+            route('admin.reports.export'),
+            route('admin.doctors.export'),
+            route('admin.doctor_schedules.export'),
+            route('admin.calendar.export', ['month' => now()->format('Y-m')]),
+            route('admin.users.export'),
+            route('admin.activity_logs.export'),
+        ];
+
+        foreach ($exportRoutes as $url) {
+            $response = $this->actingAs($this->superAdmin)->get($url);
+            $response->assertOk();
+
+            $cleanCsv = ltrim($response->streamedContent(), "\xEF\xBB\xBF");
+            $lines = array_values(array_filter(preg_split('/\R/', trim($cleanCsv)) ?: []));
+
+            $this->assertGreaterThanOrEqual(2, count($lines), "Expected non-empty CSV for {$url}");
+            $this->assertSame('SL', str_getcsv($lines[0])[0], "Missing leading SL header for {$url}");
+            $this->assertSame('1', str_getcsv($lines[1])[0], "Expected first row SL=1 for {$url}");
+        }
+
+        // Verify blank import templates remain free of display SL column
+        foreach ([
+            route('admin.manufacturers.import_template'),
+            route('admin.symptoms.import_template'),
+            route('admin.symptom_medicine_map.import_template'),
+            route('admin.patients.import_template'),
+        ] as $templateUrl) {
+            $tplContent = ltrim($this->actingAs($this->superAdmin)->get($templateUrl)->streamedContent(), "\xEF\xBB\xBF");
+            $tplLines = array_values(array_filter(preg_split('/\R/', trim($tplContent)) ?: []));
+            $this->assertNotSame('SL', str_getcsv($tplLines[0])[0], "Import template {$templateUrl} should not require SL");
+        }
+
+        // Verify SL-prefixed Manufacturers CSV re-imports seamlessly without duplicating or failing
+        $exportedManufacturers = $this->actingAs($this->superAdmin)->get(route('admin.manufacturers.export'))->streamedContent();
+        $mfgUpload = UploadedFile::fake()->createWithContent('manufacturers-with-sl.csv', $exportedManufacturers);
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.manufacturers.import'), ['file' => $mfgUpload, 'duplicate_strategy' => 'skip'])
+            ->assertRedirect(route('admin.manufacturers.index'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+        $this->assertSame(1, Manufacturer::where('name', 'Apex Homeo Lab')->count());
     }
 }
