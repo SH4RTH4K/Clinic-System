@@ -169,6 +169,10 @@ Route::post('/system/git-repository/database/migrate', [...])
 ### 5.7 Shared Visiting Hours Normalization & Schedule Formatting
 - **`ClinicSetting::normalizeVisitingHoursSchedule()` & `formatVisitingHoursSummary()`**: Centralizes parsing for both legacy day-row arrays and structured `{mode, days}` JSON, guaranteeing all 7 canonical weekday keys (`VISITING_DAYS`: `Saturday..Friday`) even when Inertia `FormData` omits empty `[]` closed days (`ClinicSettingController::update()`), and powers [home.blade.php](file:///e:/Project/Homeopathy-Clinic-System/resources/views/public/home.blade.php), [contact.blade.php](file:///e:/Project/Homeopathy-Clinic-System/resources/views/public/contact.blade.php), `DashboardController::buildClinicStatus()`, and `AppointmentRequestController::create()`.
 
+### 5.8 Prescription Options Validation, RBAC & Export/Import Architecture
+- **`UpdatePrescriptionOptionsRequest` & `ImportPrescriptionOptionsRequest`**: Validates preset keys (`distinct:strict`), durations (`1–365`), dose quantity (`0.1–100`), and `Rule::in` referential integrity ensuring `default_dose_unit` matches configured `dose_units.*.key`, alongside `.csv`/`.txt`/`.json` upload bounds (`2 MB`, `skip` / `update` duplicate strategy).
+- **`PrescriptionOptionController`**: Exposes `practiceType` in `edit()`, enforces granular permission checks (`prescription_options.create|update|delete`) via `permissionsForChanges()` on both `update()` and `import()`, streams UTF-8 BOM CSV (`SL` + `Category, Key, Label En, Label Bn` via `CsvDataTransferService::streamNumberedCsv()`), structured JSON exports, and non-`SL` sample templates (`prescription-options/import-template`), and merges tabular CSV/JSON or structured JSON cleanly into `clinic_settings.prescription_config`.
+
 ---
 
 ## 6. Performance & Scalability Targets

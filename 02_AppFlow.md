@@ -940,5 +940,25 @@ flowchart TD
     Consumers -- "Staff Appointment Intake" --> RenderIntake["AppointmentRequestController::create(): visiting_hours ?: formatVisitingHoursSummary('en')"]
 ```
 
+---
+
+## 19. Prescription Options Workstation, Live Staged Preview & Export/Import Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Admin["Clinician / Super Admin on /admin/prescription-options"] --> ViewProps["PrescriptionOptionController::edit -> Shares config, kpis, practiceType"]
+    ViewProps --> SimPreview["Live Simulator + KPIs (Practice-Mode Adaptive & Live Staged Sync)"]
+
+    Admin --> StageEdit["Add / Edit / Delete Presets (SL #1..#N across Tabs 1-4) or Apply Pack"]
+    StageEdit --> DirtyGuard["Staged State Updates Simulator & KPIs Live + Unsaved Banner + Discard Option"]
+    DirtyGuard --> SaveBtn["Click Save Configuration (Desktop Footer or Mobile Fixed Bottom Bar)"]
+    SaveBtn --> ValidateUpdate["PUT /admin/prescription-options (UpdatePrescriptionOptionsRequest + permissionsForChanges)"]
+
+    Admin --> ExportAction["Click Export CSV (SL + Categories) or Export JSON"]
+    Admin --> ImportModal["Open Import Modal -> Upload CSV/TXT/JSON (Skip or Update)"]
+    ImportModal --> ValidateImport["POST /admin/prescription-options/import (ImportPrescriptionOptionsRequest + permissionsForChanges)"]
+    ValidateUpdate & ValidateImport --> PersistConfig["Persist validated clinic_settings.prescription_config"]
+```
+
 
 

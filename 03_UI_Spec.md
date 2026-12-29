@@ -266,3 +266,11 @@ Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` vi
 
 - **Public `/contact` (`contact.blade.php`)**: Supports EN/BN localization and renders the structured 7-day (`Saturday..Friday`) visiting schedule table or status badge (`Always Open (24/7)`, `Permanently Closed`, `Temporarily Closed`) directly from `ClinicSetting::normalizedVisitingHoursSchedule()` (showing optional Section 5 note above when entered, and a neutral notice when unpublished rather than hardcoded `"Sunday: Closed"` text).
 - **Clinic Settings (`/admin/settings`, `Edit.jsx`)**: Clarifies `Visiting Hours Note (Optional Summary)` (`#clinic-visiting-hours-text`) and provides a 1-click `↻ Sync from Weekly Schedule` helper deriving grouped English hours from Section 6 (`summarizeScheduleText`).
+
+---
+
+## 14. Prescription Options & Clinical Presets Workstation (`[x] Implemented`)
+
+- **Tablet (`768px`) & Mobile (`375px`) Stack Safety**: `PrescriptionOptions/Edit.jsx` (`PageHeader` `stackBelowLg`) and `PrescriptionConfigModal.jsx` switch horizontal multi-column grids and row/card layouts at `lg:` (`>= 1024px`) so `768px` Tablet viewports with the fixed `256px` sidebar never crush titles, selects, inputs, or duration chips.
+- **Accessible Interactive Controls**: Simulator `<select>` controls use `pr-8` (`padding-right: 2rem`) to prevent text/chevron collision; `#default-dose-qty` and `#sim-dose-qty` use `step="0.1"` (`min="0.1" max="100"`) with visible `1–365` / `0.1–100` hints; every Simulator and Tab 1–4 control provides `id`, `name`, `<label htmlFor>`, and `aria-label` (`0` DevTools issues); headings follow `h1 → h2`; primary CTAs use `bg-teal-700` (`>= 4.5:1` contrast); Mobile (`< lg`) includes a fixed bottom Save Bar (`md:hidden`) and `44px+` touch controls across Tabs 1–4 (including `#1..#N` Duration cards and Export/Import buttons).
+- **Live Staged Sync & Practice-Mode Adaptation**: Displays live KPI unit labels (`7 Days • Drops (ফোটা)`), Practice Mode pills (`Classical Homeopathy`, `General Practice`, `Integrative Dual` sample toggle), leading `SL` (`1..N` / `#N`) numbering across Tabs 1–4, cross-tab search hit counters (`[count]`), `Unsaved Changes` banner + `Discard Changes`, and CSV/JSON Export & Import (`CatalogImportModal`).

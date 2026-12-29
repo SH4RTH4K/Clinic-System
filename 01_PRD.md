@@ -241,13 +241,12 @@ The clinic's clinical behavior adapts dynamically based on the configured `pract
 - `[x] Done` **Pre-Printed Stationery Mode**: One-click toggle in prescription print view to hide clinic header and margins when printing on official pre-printed letterheads.
 - `[x] Done` **Doctor Digital Signature & Seal**: Upload transparent PNG signature and clinic registration stamp to automatically append to finalized PDF exports.
 - `[x] Done` **Prescription Options & Clinical Presets Workstation (`/admin/prescription-options`)**:
-  - Executive 5-tile KPI Ribbon tracking Timing Options, Dose Units, Meal Relations, Dilution Templates, and Baseline Defaults.
-  - Live WYSIWYG Clinical Prescription Line Simulator generating real-time bilingual (English & Bengali) prescription sentences combining medicine name, dosage, timing, meal coordination, and succussion rules.
-  - Real-time debounced preset search bar with keyword matching across keys, English labels, and Bengali script with clear button (`✕`) across all 4 configuration tabs.
-  - Pre-loaded with authentic classical homeopathic formulas (e.g. JBHH / Dr. Md. Fazlul Karim: *"১০ ঝাঁকিসহ আধা কাপ পানির সাথে খাবেন"*, *"খাবার আগে শিশি ১০ বার ঝাঁকিয়ে নিবেন"*, *"চিনির বড়িতে করে সেব্য"*) alongside allopathic clinical units (`capsules`, `sachets`, `puffs`, `spoon`, `cream`).
-  - 1-Click Fast-Track Clinical Preset Packs (*🌿 Classical Homeopathy Pack*, *💊 General Practice Pack*, *🔄 Reset Safe Defaults*).
-  - Responsive multi-screen touch architecture: Desktop Data Tables + Mobile High-Density Touch Cards (`block md:hidden`) with 44px+ tap targets.
-  - Default dependency guard preventing deletion of the active `default_dose_unit`.
+  - Executive 5-tile KPI Ribbon tracking Timing Options, Dose Units, Meal Relations, Dilution Templates, and Baseline Defaults (localized display unit label).
+  - Live WYSIWYG Clinical Prescription Line Simulator generating real-time bilingual (English & Bengali) prescription sentences combining medicine name, dosage, timing, meal coordination, and succussion rules — reflecting both saved and staged draft edits live (`onConfigChange`), adaptive to clinic `practice_type` (`homeopathy`, `general_practice`, `integrative_dual` with Remedy/Medicine toggle), and exposing all configured duration chips.
+  - Real-time preset search bar matching keys, English labels, Bengali script, instructions, and durations with clear button (`✕`) and cross-tab `[count]` match badges across all 4 tabs.
+  - Pre-loaded with authentic classical homeopathic formulas alongside allopathic clinical units (`capsules`, `sachets`, `puffs`, `spoon`, `cream`), 1-Click Preset Packs (*🌿 Homeopathy Pack*, *💊 Allopathy Pack*, *🔄 Defaults*), `Unsaved Changes` warning banner + `beforeunload` / `Discard Changes` guard, `SL` (`1..N` / `#N`) numbering across Tabs 1–4, `0.1`-step `Default Dose Quantity` validation (`0.1–100`), `default_dose_unit` referential validation, default dependency guard, and key-rename RBAC notice.
+  - CSV/JSON Export (`prescription-options/export`, UTF-8 BOM CSV with leading `SL` or structured JSON), sample CSV Template (`prescription-options/import-template` without `SL`), and validated CSV/TXT/JSON Import (`prescription-options/import`, `skip`/`update` duplicate strategies) via `CatalogImportModal`.
+  - Accessible Multi-Screen Architecture: `stackBelowLg` PageHeader & `< lg` card/grid layouts preventing Tablet (`768px`) sidebar squeezing, fixed Mobile bottom Save Bar (`md:hidden`) and `44px+` touch controls across Tabs 1–4 (including Duration cards), `pr-8` `<select>` chevron clearance, `0` DevTools `missingIdOrName`/unlabeled issues, `h1→h2` heading hierarchy, and WCAG AA `>= 4.5:1` contrast (`bg-teal-700`).
 
 ---
 

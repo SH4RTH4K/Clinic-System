@@ -1197,6 +1197,16 @@
 - [x] **Task 80.3**: Regression Tests & Multi-Screen Verification (`ClinicSettingsWorkstationTest.php`)
   - Added tests for `/contact` `Friday: Closed` & Bangla rendering (`শুক্রবার`/`বন্ধ`), omitted `FormData` closed-day normalization, and appointment-intake schedule fallback; ran Pint, feature tests (`42` passed, `631` assertions), `npm run build`, and Desktop/Mobile live checks on `/contact`, `/`, and `/admin/settings`.
 
+### Phase 81: Prescription Options Workstation Hardening, Multi-Screen Polish & Export/Import Parity (`[x] COMPLETED`)
+- [x] **Task 81.1**: Backend Referential Integrity, Practice Type & Export/Import (`PrescriptionOptionController.php`, `UpdatePrescriptionOptionsRequest.php`, `ImportPrescriptionOptionsRequest.php`, `routes/admin.php`)
+  - Enforced `default_dose_unit` membership against configured `dose_units.*.key` in `UpdatePrescriptionOptionsRequest`, shared `practiceType` in `PrescriptionOptionController@edit`, and added RBAC-protected CSV/JSON Export (`SL` column), non-`SL` sample CSV Template, and CSV/JSON Import (`skip`/`update` duplicate handling + `permissionsForChanges()` checks).
+- [x] **Task 81.2**: Staged Live Sync, Practice-Mode Simulator, `SL` Numbering & Unsaved Guard (`PrescriptionOptions/Edit.jsx`, `PrescriptionConfigModal.jsx`, `PageHeader.jsx`)
+  - Fixed HTML5 `stepMismatch` on `#default-dose-qty` & `#sim-dose-qty` (`step="0.1"`), lifted staged draft sync so KPI tiles and Simulator preview edits live, added `Unsaved Changes` banner + `beforeunload` + `Discard Changes`, added localized `BASELINE DEFAULTS` KPI label, Practice-Mode adaptive Simulator (`integrative_dual` toggle), cross-tab search match counts, `SL` (`1..N` / `#N`) numbering across Tabs 1–4, key-rename permission guard, and `CatalogImportModal` integration.
+- [x] **Task 81.3**: Tablet `768px`, Mobile `375px` & WCAG Accessibility Overhaul
+  - Added `stackBelowLg` to `PageHeader.jsx`, moved horizontal grids/cards from `sm:` to `lg:` for sidebar-safe Tablet (`768px`) layouts, fixed Simulator `<select>` chevron overlap (`pr-8`), removed duration `.slice(0, 4)`, added sticky bottom Mobile Save Bar (`md:hidden`) and `>= 44px` Mobile touch controls across Tabs 1–4 (including Duration touch cards), added unique `id`/`name`/`htmlFor`/`aria-label` across every control, fixed `h1 → h2` heading order, and raised button/text contrast (`bg-teal-700`, `text-gray-600`).
+- [x] **Task 81.4**: Automated Tests, Pint, Vite Build & Multi-Screen Audit (`PrescriptionOptionsWorkstationTest.php`)
+  - Added tests for `practiceType`, `default_dose_unit` rejection, CSV (`SL`) & JSON export/template contracts, CSV/JSON round-trip re-import (`skip` vs `update`), and RBAC enforcement; ran Pint, feature tests (`42` passed, `195` assertions), `npm run build` (`2.48s`), and verified Desktop (`1440×900`), Tablet (`768×1024`), and Mobile (`375×812`) with `0` app errors, `0` DevTools form issues, `0px` doc overflow, Lighthouse A11y `96–100`, and `100` Agentic Browsing.
+
 
 
 
