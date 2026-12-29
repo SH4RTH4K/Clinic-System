@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
+use Spatie\Permission\Models\Permission;
 use Throwable;
 
 class HandleInertiaRequests extends Middleware
@@ -46,7 +47,24 @@ class HandleInertiaRequests extends Middleware
             ],
             'auth' => [
                 'user' => $request->user(),
-                'permissions' => $request->user() ? $request->user()->getAllPermissions()->pluck('name')->values()->all() : [],
+                'permissions' => function () use ($request): array {
+                    $user = $request->user();
+                    if (! $user) {
+                        return [];
+                    }
+
+                    if ($user->is_active && $user->hasRole('Super Admin')) {
+                        return Permission::query()
+                            ->where('guard_name', 'web')
+                            ->pluck('name')
+                            ->merge($user->getAllPermissions()->pluck('name'))
+                            ->unique()
+                            ->values()
+                            ->all();
+                    }
+
+                    return $user->getAllPermissions()->pluck('name')->values()->all();
+                },
                 'roles' => $request->user() ? $request->user()->getRoleNames()->values()->all() : [],
             ],
             'systemAlerts' => function () use ($request): array {

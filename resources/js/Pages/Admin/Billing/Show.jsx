@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import usePermission from '@/Components/usePermission';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -21,6 +22,9 @@ const PAYMENT_METHODS = [
 ];
 
 export default function Show({ invoice, clinic = {} }) {
+    const can = usePermission();
+    const canUpdate = can('billing.update');
+    const canDelete = can('billing.delete');
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
     const consultationItem = invoice.items?.find((i) => i.item_type === 'consultation');
@@ -82,11 +86,11 @@ export default function Show({ invoice, clinic = {} }) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {Number(invoice.due_amount) > 0 && (
+                        {canUpdate && Number(invoice.due_amount) > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setIsPaymentModalOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 min-h-[40px] text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition"
                             >
                                 <span>💵</span> Collect Payment (পেমেন্ট গ্রহণ)
                             </button>
@@ -94,31 +98,35 @@ export default function Show({ invoice, clinic = {} }) {
                         <Link
                             href={route('admin.invoices.print', invoice.id)}
                             target="_blank"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 min-h-[40px] text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition"
                         >
                             <span>🖨️</span> Print A4/A5
                         </Link>
                         <Link
                             href={route('admin.invoices.pos_receipt', invoice.id)}
                             target="_blank"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 transition"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 min-h-[40px] text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 transition"
                         >
                             <span>🧾</span> 80mm POS Slip
                         </Link>
-                        <Link
-                            href={route('admin.invoices.edit', invoice.id)}
-                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
-                        >
-                            Edit
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={handleDelete}
-                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
-                            title="Delete Invoice"
-                        >
-                            🗑️
-                        </button>
+                        {canUpdate && (
+                            <Link
+                                href={route('admin.invoices.edit', invoice.id)}
+                                className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-3 py-2 min-h-[40px] text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
+                            >
+                                Edit
+                            </Link>
+                        )}
+                        {canDelete && (
+                            <button
+                                type="button"
+                                onClick={handleDelete}
+                                className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white px-3 py-2 min-h-[40px] text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
+                                title="Delete Invoice"
+                            >
+                                🗑️
+                            </button>
+                        )}
                     </div>
                 </div>
             }
@@ -140,13 +148,15 @@ export default function Show({ invoice, clinic = {} }) {
                                 </p>
                             </div>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setIsPaymentModalOpen(true)}
-                            className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition shrink-0"
-                        >
-                            Receive ৳{Number(invoice.due_amount).toFixed(2)} Now
-                        </button>
+                        {canUpdate && (
+                            <button
+                                type="button"
+                                onClick={() => setIsPaymentModalOpen(true)}
+                                className="rounded-lg bg-rose-600 px-4 py-2 min-h-[40px] text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition shrink-0"
+                            >
+                                Receive ৳{Number(invoice.due_amount).toFixed(2)} Now
+                            </button>
+                        )}
                     </div>
                 )}
 

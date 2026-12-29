@@ -6,19 +6,19 @@ import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import { REPERTORY_CHAPTER_CONFIG } from '@/Components/RepertoryChapters';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import usePermission from '@/Components/usePermission';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 
 export default function Index({ symptoms, filters = {}, metrics = {} }) {
-    const { auth = {} } = usePage().props;
-    const permissions = Array.isArray(auth.permissions) ? auth.permissions : [];
+    const can = usePermission();
     const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
     const safeSymptoms = symptoms && typeof symptoms === 'object' ? symptoms : { data: [], links: [] };
     const safeData = Array.isArray(safeSymptoms.data) ? safeSymptoms.data : [];
 
-    const canCreate = permissions.includes('symptoms.create');
-    const canUpdate = permissions.includes('symptoms.update');
-    const canDelete = permissions.includes('symptoms.delete');
+    const canCreate = can('symptoms.create');
+    const canUpdate = can('symptoms.update');
+    const canDelete = can('symptoms.delete');
 
     const [search, setSearch] = useState(safeFilters.search || '');
     const [category, setCategory] = useState(safeFilters.category || 'all');

@@ -5,7 +5,8 @@ import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import MedicineImportModal from './Partials/MedicineImportModal';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import usePermission from '@/Components/usePermission';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 
 const FORM_ICONS = {
@@ -21,17 +22,16 @@ const FORM_LABELS = {
 };
 
 export default function Index({ medicines, filters = {}, availableForms = [], availableKingdoms = [], kpis = {} }) {
-    const { auth = {} } = usePage().props;
-    const permissions = Array.isArray(auth.permissions) ? auth.permissions : [];
+    const can = usePermission();
     const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
     const safeMedicines = medicines && typeof medicines === 'object' ? medicines : { data: [], links: [] };
     const safeData = Array.isArray(safeMedicines.data) ? safeMedicines.data : [];
 
-    const canCreate = permissions.includes('medicines.create');
-    const canUpdate = permissions.includes('medicines.update');
-    const canDelete = permissions.includes('medicines.delete');
-    const canViewInventory = permissions.includes('inventory.view');
-    const canViewMap = permissions.includes('symptom_medicine_map.view');
+    const canCreate = can('medicines.create');
+    const canUpdate = can('medicines.update');
+    const canDelete = can('medicines.delete');
+    const canViewInventory = can('inventory.view');
+    const canViewMap = can('symptom_medicine_map.view');
 
     const [searchTerm, setSearchTerm] = useState(safeFilters.search || '');
     const [selectedScale, setSelectedScale] = useState(safeFilters.scale || 'all');

@@ -44,7 +44,6 @@ class ProductionSetupSeeder extends Seeder
             $superAdmin = Role::create(['name' => 'Super Admin', 'guard_name' => 'web']);
             $superAdmin->givePermissionTo(Permission::query()
                 ->where('guard_name', 'web')
-                ->whereNotIn('name', ['visits.cancel_other', 'symptom_medicine_map.review'])
                 ->get());
 
             $doctor = Role::create(['name' => 'Doctor', 'guard_name' => 'web']);

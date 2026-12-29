@@ -5,7 +5,8 @@ import DataTable from '@/Components/DataTable';
 import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import usePermission from '@/Components/usePermission';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 
 const TYPE_CONFIG = {
@@ -32,11 +33,10 @@ const TYPE_CONFIG = {
 };
 
 export default function Index({ manufacturers, filters = {}, metrics = {} }) {
-    const { auth = {} } = usePage().props;
-    const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('manufacturers.create');
-    const canUpdate = permissions.includes('manufacturers.update');
-    const canDelete = permissions.includes('manufacturers.delete');
+    const can = usePermission();
+    const canCreate = can('manufacturers.create');
+    const canUpdate = can('manufacturers.update');
+    const canDelete = can('manufacturers.delete');
 
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [selectedType, setSelectedType] = useState(filters.type || 'all');

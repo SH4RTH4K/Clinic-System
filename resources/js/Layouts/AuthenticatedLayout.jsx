@@ -157,6 +157,7 @@ export default function AuthenticatedLayout({ header, children }) {
                 return false;
             }
         }
+        if (roles.includes('Super Admin')) return true;
         if (role && !roles.includes(role)) return false;
         if (requiresClinicalChart && !permissions.includes('clinical_records.view')) return false;
         if (requiresPermissions.some((requiredPermission) => !permissions.includes(requiredPermission))) return false;

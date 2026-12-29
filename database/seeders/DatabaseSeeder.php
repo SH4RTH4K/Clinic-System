@@ -62,10 +62,9 @@ class DatabaseSeeder extends Seeder
         $receptionist = Role::firstOrCreate(['name' => 'Receptionist']);
         $accountant = Role::firstOrCreate(['name' => 'Accountant']);
 
-        // Super Admin can access all registered application features.
+        // Super Admin holds all registered application permissions.
         $superAdmin->givePermissionTo(Permission::query()
             ->where('guard_name', 'web')
-            ->whereNotIn('name', ['visits.cancel_other', 'symptom_medicine_map.review'])
             ->get());
 
         // Doctor permissions
