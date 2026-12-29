@@ -194,4 +194,68 @@ class CalendarWorkstationTest extends TestCase
             ],
         ]);
     }
+
+    public function test_calendar_filters_scheduled_appointments_and_csv_export_by_doctor(): void
+    {
+        $superAdmin = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $superAdmin->assignRole('Super Admin');
+
+        $doctorA = Doctor::factory()->create(['name' => 'Dr. Alpha', 'is_active' => true]);
+        $doctorB = Doctor::factory()->create(['name' => 'Dr. Beta', 'is_active' => true]);
+        $today = Carbon::today()->toDateString();
+
+        $apptA = AppointmentRequest::query()->create([
+            'name' => 'Alpha Appt Patient',
+            'phone' => '01700000001',
+            'status' => 'scheduled',
+            'source' => 'phone',
+            'scheduled_date' => $today,
+            'scheduled_time' => '10:00',
+            'doctor_id' => $doctorA->id,
+        ]);
+
+        AppointmentRequest::query()->create([
+            'name' => 'Beta Appt Patient',
+            'phone' => '01700000002',
+            'status' => 'scheduled',
+            'source' => 'phone',
+            'scheduled_date' => $today,
+            'scheduled_time' => '11:00',
+            'doctor_id' => $doctorB->id,
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.calendar.index', [
+                'month' => Carbon::today()->format('Y-m'),
+                'doctor_id' => $doctorA->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('appointments', 1)
+                ->where('appointments.0.id', $apptA->id)
+                ->where('appointments.0.doctor_id', $doctorA->id));
+
+        $this->actingAs($superAdmin)
+            ->getJson(route('admin.calendar.events', [
+                'start' => Carbon::today()->startOfMonth()->toDateString(),
+                'end' => Carbon::today()->endOfMonth()->toDateString(),
+                'doctor_id' => $doctorA->id,
+            ]))
+            ->assertOk()
+            ->assertJsonFragment(['id' => 'appt-'.$apptA->id])
+            ->assertJsonMissing(['title' => 'Appt: Beta Appt Patient · Dr. Beta']);
+
+        $csv = $this->actingAs($superAdmin)
+            ->get(route('admin.calendar.export', [
+                'month' => Carbon::today()->format('Y-m'),
+                'doctor_id' => $doctorA->id,
+                'event_type' => 'appointments',
+            ]))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString('Alpha Appt Patient', $csv);
+        $this->assertStringContainsString('Dr. Alpha', $csv);
+        $this->assertStringNotContainsString('Beta Appt Patient', $csv);
+    }
 }

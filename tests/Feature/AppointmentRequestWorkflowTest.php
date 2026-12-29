@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AppointmentRequest;
 use App\Models\AppointmentRequestEvent;
 use App\Models\ClinicSetting;
+use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\PatientNumberingProfile;
 use App\Models\User;
@@ -570,6 +571,57 @@ class AppointmentRequestWorkflowTest extends TestCase
             'id' => $appointmentRequest->id,
             'converted_patient_id' => null,
         ]);
+    }
+
+    public function test_super_admin_can_assign_and_update_attending_doctor_on_appointment_requests(): void
+    {
+        $docA = Doctor::factory()->create(['name' => 'Dr. Alpha', 'is_active' => true]);
+        $docB = Doctor::factory()->create(['name' => 'Dr. Beta', 'is_active' => true]);
+        $admin = $this->userWithRole('Super Admin');
+        $slotDate = now()->addDays(2)->toDateString();
+
+        $this->actingAs($admin)
+            ->post(route('admin.appointment_requests.store'), [
+                'name' => 'Assigned Patient',
+                'phone' => '01711112222',
+                'preferred_date' => $slotDate,
+                'preferred_time' => '10:30',
+                'source' => 'phone',
+                'doctor_id' => $docA->id,
+                'schedule_immediately' => true,
+                'scheduled_date' => $slotDate,
+                'scheduled_time' => '10:30',
+            ])
+            ->assertRedirect(route('admin.appointment_requests.index'));
+
+        $request = AppointmentRequest::query()->where('name', 'Assigned Patient')->firstOrFail();
+        $this->assertSame($docA->id, $request->doctor_id);
+
+        $this->actingAs($admin)
+            ->get(route('admin.appointment_requests.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('requests.data.0.doctor_id', $docA->id)
+                ->where('requests.data.0.doctor.name', 'Dr. Alpha'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.appointment_requests.edit', $request))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('appointmentRequest.doctor_id', $docA->id)
+                ->has('doctors', 2));
+
+        $this->actingAs($admin)
+            ->put(route('admin.appointment_requests.update', $request), [
+                'status' => 'scheduled',
+                'doctor_id' => $docB->id,
+                'scheduled_date' => $slotDate,
+                'scheduled_time' => '11:00',
+                'reason' => 'Reassigned to Dr. Beta',
+            ])
+            ->assertRedirect(route('admin.appointment_requests.edit', $request));
+
+        $this->assertSame($docB->id, $request->fresh()->doctor_id);
     }
 
     private function grantPermissions(User $user, array $permissionNames): void

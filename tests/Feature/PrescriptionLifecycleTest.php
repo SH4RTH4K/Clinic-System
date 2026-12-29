@@ -368,15 +368,10 @@ class PrescriptionLifecycleTest extends TestCase
         $this->assertDatabaseCount('visit_amendments', 0);
     }
 
-    public function test_cancellation_requires_active_doctor_profile_and_does_not_grant_technical_super_admin_authority(): void
+    public function test_cancellation_requires_active_doctor_profile_for_doctors_while_super_admin_can_cancel(): void
     {
         $originalDoctor = $this->doctorProfile($this->userWithPermissions('Doctor', []));
         $visit = $this->finalizedVisit(null, ['doctor_id' => $originalDoctor->id]);
-        $admin = $this->userWithPermissions('Super Admin', ['clinical_records.view', 'visits.view', 'visits.cancel']);
-
-        $this->actingAs($admin)
-            ->post(route('admin.visits.cancel_prescription', $visit), ['reason' => 'Administrative account attempt.'])
-            ->assertForbidden();
 
         $inactiveDoctorUser = $this->userWithPermissions('Doctor', ['visits.view', 'visits.cancel']);
         $this->doctorProfile($inactiveDoctorUser, false);
@@ -387,6 +382,18 @@ class PrescriptionLifecycleTest extends TestCase
 
         $this->assertSame('finalized', $visit->fresh()->prescription_status);
         $this->assertDatabaseCount('visit_amendments', 0);
+
+        $admin = $this->userWithPermissions('Super Admin', []);
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.cancel_prescription', $visit), ['reason' => 'Super Admin supervisory cancellation.'])
+            ->assertRedirect(route('admin.visits.show', $visit));
+
+        $visit->refresh();
+        $this->assertSame('cancelled', $visit->prescription_status);
+        $this->assertSame($admin->id, $visit->cancelled_by);
+        $this->assertSame($originalDoctor->id, $visit->doctor_id);
+        $this->assertDatabaseCount('visit_amendments', 1);
     }
 
     public function test_cancelled_prescription_cannot_be_cancelled_twice(): void

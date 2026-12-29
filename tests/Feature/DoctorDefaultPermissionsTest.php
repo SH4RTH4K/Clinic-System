@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\Symptom;
@@ -46,21 +47,18 @@ class DoctorDefaultPermissionsTest extends TestCase
         }
 
         $superAdmin = Role::query()->where('name', 'Super Admin')->firstOrFail();
-        foreach ([
-            'visits.view', 'visits.create', 'visits.update', 'visits.delete',
-            'visits.finalize', 'visits.cancel', 'clinical_records.view',
-            'medicines.create', 'medicines.update', 'medicines.delete',
-            'symptoms.create', 'symptoms.update', 'symptoms.delete',
-            'symptom_medicine_map.create', 'symptom_medicine_map.update', 'symptom_medicine_map.delete',
-        ] as $permissionName) {
+        foreach (Permission::query()->where('guard_name', 'web')->pluck('name') as $permissionName) {
             $this->assertTrue($superAdmin->hasPermissionTo($permissionName), "Expected {$permissionName} for the Super Admin role.");
         }
-        foreach (['visits.cancel_other', 'symptom_medicine_map.review'] as $restrictedPermission) {
-            $this->assertFalse($superAdmin->hasPermissionTo($restrictedPermission));
+
+        $superAdminUser = User::query()->where('username', 'superadmin')->firstOrFail();
+        $superAdminUser->update(['is_active' => true, 'must_change_password' => false]);
+        foreach (Permission::query()->where('guard_name', 'web')->pluck('name') as $permissionName) {
+            $this->assertTrue($superAdminUser->can($permissionName), "Expected {$permissionName} capability for active Super Admin.");
         }
     }
 
-    public function test_super_admin_can_open_visit_workflow_but_cannot_finalize_without_own_active_doctor_profile(): void
+    public function test_super_admin_can_open_visit_workflow_and_finalize_with_selected_active_doctor(): void
     {
         $this->withoutVite();
         $this->seedApplicationDefaults();
@@ -78,6 +76,8 @@ class DoctorDefaultPermissionsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('responsibleDoctor', null)
+                ->where('canSelectDoctor', true)
+                ->where('doctors', [])
                 ->where('canFinalize', false));
 
         $visitPayload = [
@@ -88,9 +88,36 @@ class DoctorDefaultPermissionsTest extends TestCase
 
         $this->actingAs($superAdmin)
             ->post(route('admin.visits.finalize'), $visitPayload)
-            ->assertForbidden();
+            ->assertSessionHasErrors('doctor_id');
 
         $this->assertDatabaseCount('visits', 0);
+
+        $activeDoctor = Doctor::query()->create([
+            'name' => 'Dr. Super Admin Prescriber',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.visits.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canSelectDoctor', true)
+                ->where('initialDoctorId', $activeDoctor->id)
+                ->where('canFinalize', true));
+
+        $this->actingAs($superAdmin)
+            ->post(route('admin.visits.finalize'), [
+                ...$visitPayload,
+                'doctor_id' => $activeDoctor->id,
+            ])
+            ->assertRedirect(route('admin.visits.index'));
+
+        $this->assertDatabaseHas('visits', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $activeDoctor->id,
+            'status' => 'finalized',
+        ]);
     }
 
     public function test_super_admin_can_open_catalog_and_symptom_map_create_forms(): void

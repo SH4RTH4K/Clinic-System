@@ -20,12 +20,28 @@ class DashboardAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_super_admin_does_not_receive_clinical_data_without_explicit_chart_permission(): void
+    public function test_super_admin_receives_full_dashboard_access_while_unpermitted_staff_remains_isolated(): void
     {
         $this->createDashboardRecords();
         $superAdmin = $this->userWithPermissions('Super Admin');
 
         $this->actingAs($superAdmin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Dashboard')
+                ->where('access.patients', true)
+                ->where('access.visits', true)
+                ->where('access.appointments', true)
+                ->where('metrics.total_patients', 1)
+                ->where('metrics.todays_visits', 1)
+                ->where('metrics.pending_requests', 1)
+                ->where('recent_requests.0.name', 'Appointment Contact')
+                ->where('recent_requests.0.phone', '01700000000'));
+
+        $officeAdmin = $this->userWithPermissions('Office Admin', ['patients.view', 'appointments.view']);
+
+        $this->actingAs($officeAdmin)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -37,8 +53,7 @@ class DashboardAuthorizationTest extends TestCase
                 ->missing('metrics.todays_visits')
                 ->where('metrics.pending_requests', 1)
                 ->missing('recent_visits')
-                ->where('recent_requests.0.name', 'Appointment Contact')
-                ->where('recent_requests.0.phone', '01700000000'));
+                ->where('recent_requests.0.name', 'Appointment Contact'));
     }
 
     public function test_doctor_gets_patient_and_visit_data_but_not_appointment_contacts_without_permission(): void
@@ -240,6 +255,21 @@ class DashboardAuthorizationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('access.clinic_settings', true)
+                ->where('access.visits_create', true)
+                ->where('access.visits_update', true)
+                ->where('access.inventory', true)
+                ->where('access.inventory_create', true)
+                ->where('access.reports_access', true)
+            );
+
+        $settingsAssistant = $this->userWithPermissions('Settings Assistant', ['clinic_settings.view', 'doctors.view']);
+
+        $this->actingAs($settingsAssistant)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('access.clinic_settings', false)
+                ->where('access.doctors', true)
                 ->where('access.visits_create', false)
                 ->where('access.visits_update', false)
                 ->where('access.inventory', false)

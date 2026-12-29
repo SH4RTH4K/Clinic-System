@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\Patient;
+use App\Models\PatientQueueToken;
 use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitAmendment;
+use App\Models\VisitDraft;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -101,17 +103,37 @@ class VisitFinalizationAuthorizationTest extends TestCase
         $this->assertFalse($doctor->fresh()->is_active);
     }
 
-    public function test_super_admin_does_not_get_prescribing_authority_from_administrative_role(): void
+    public function test_super_admin_can_finalize_with_selected_active_doctor_and_requires_valid_active_doctor(): void
     {
         $patient = Patient::factory()->create();
-        $admin = $this->userWithPermissions('Super Admin', ['visits.create']);
-        $this->doctorProfile('Administrative profile', $admin);
+        $admin = $this->userWithPermissions('Super Admin', []);
 
         $this->actingAs($admin)
             ->post(route('admin.visits.finalize'), $this->visitPayload($patient))
-            ->assertForbidden();
+            ->assertSessionHasErrors('doctor_id');
 
         $this->assertDatabaseCount('visits', 0);
+
+        $inactiveDoctor = $this->doctorProfile('Inactive Treating Doctor', null, false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.finalize'), $this->visitPayload($patient, ['doctor_id' => $inactiveDoctor->id]))
+            ->assertSessionHasErrors('doctor_id');
+
+        $this->assertDatabaseCount('visits', 0);
+
+        $activeDoctor = $this->doctorProfile('Active Treating Doctor');
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.finalize'), $this->visitPayload($patient, ['doctor_id' => $activeDoctor->id]))
+            ->assertRedirect(route('admin.visits.index'));
+
+        $visit = Visit::query()->firstOrFail();
+        $this->assertSame('finalized', $visit->status);
+        $this->assertSame($activeDoctor->id, $visit->doctor_id);
+        $this->assertSame($admin->id, $visit->finalized_by);
+        $this->assertSame('Active Treating Doctor', $visit->prescriber_snapshot['doctor_name']);
+        $this->assertSame($admin->id, $visit->prescriber_snapshot['authorized_by_user_id']);
     }
 
     public function test_finalize_rejects_a_submitted_doctor_id_and_uses_the_linked_prescriber(): void
@@ -734,6 +756,196 @@ class VisitFinalizationAuthorizationTest extends TestCase
 
         $this->assertSame($staff->id, $linkedProfile->fresh()->user_id);
         $this->assertNull($otherStaff->doctorProfile()->first());
+    }
+
+    public function test_super_admin_receives_searchable_doctor_list_with_auto_selection_and_queue_prefill(): void
+    {
+        $this->withoutVite();
+        $patient = Patient::factory()->create();
+        $admin = $this->userWithPermissions('Super Admin', []);
+        $doc1 = $this->doctorProfile('Dr. Alpha');
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canSelectDoctor', true)
+                ->where('initialDoctorId', $doc1->id)
+                ->where('canFinalize', true)
+                ->has('doctors', 1));
+
+        $doc2 = $this->doctorProfile('Dr. Beta');
+        $this->doctorProfile('Dr. Inactive', null, false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canSelectDoctor', true)
+                ->where('initialDoctorId', null)
+                ->has('doctors', 2));
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.create', ['doctor_id' => $doc2->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('initialDoctorId', $doc2->id));
+
+        $token = PatientQueueToken::factory()->create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doc2->id,
+            'token_date' => now()->toDateString(),
+            'status' => 'waiting',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.create', ['token_id' => $token->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('initialDoctorId', $doc2->id));
+
+        $doctorUser = $this->userWithPermissions('Doctor', ['visits.create', 'visits.finalize']);
+        $doc1->update(['user_id' => $doctorUser->id]);
+
+        $this->actingAs($doctorUser)
+            ->get(route('admin.visits.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canSelectDoctor', false)
+                ->where('doctors', []));
+    }
+
+    public function test_super_admin_can_change_doctor_on_draft_and_finalize_while_finalized_visit_locks_doctor(): void
+    {
+        $this->withoutVite();
+        $patient = Patient::factory()->create();
+        $admin = $this->userWithPermissions('Super Admin', []);
+        $doc1 = $this->doctorProfile('Dr. First');
+        $doc2 = $this->doctorProfile('Dr. Second');
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.store'), $this->visitPayload($patient, ['doctor_id' => $doc1->id]))
+            ->assertRedirect();
+
+        $visit = Visit::query()->firstOrFail();
+        $this->assertSame('draft', $visit->status);
+        $this->assertSame($doc1->id, $visit->doctor_id);
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.edit', $visit))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canSelectDoctor', true)
+                ->where('initialDoctorId', $doc1->id)
+                ->has('doctors', 2));
+
+        $this->actingAs($admin)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, ['doctor_id' => $doc2->id]))
+            ->assertRedirect();
+
+        $this->assertSame($doc2->id, $visit->fresh()->doctor_id);
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.finalize_draft', $visit), $this->visitPayload($patient, ['doctor_id' => $doc2->id]))
+            ->assertRedirect();
+
+        $visit->refresh();
+        $this->assertSame('finalized', $visit->status);
+        $this->assertSame($doc2->id, $visit->doctor_id);
+        $this->assertSame($admin->id, $visit->finalized_by);
+
+        $this->actingAs($admin)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'amendment_reason' => 'Attempted doctor swap after finalize',
+                'doctor_id' => $doc1->id,
+            ]))
+            ->assertSessionHasErrors('doctor_id');
+
+        $this->assertSame($doc2->id, $visit->fresh()->doctor_id);
+    }
+
+    public function test_visit_draft_endpoint_retains_doctor_id_only_for_super_admin(): void
+    {
+        $admin = $this->userWithPermissions('Super Admin', []);
+        $docUser = $this->userWithPermissions('Doctor', ['visits.create']);
+        $this->doctorProfile('Dr. Target', $docUser);
+        $doc2 = $this->doctorProfile('Dr. Other');
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.visits.draft.update'), [
+                'owner_token' => VisitDraft::ownerTokenFor($admin),
+                'payload' => ['chief_complaint' => 'Draft A', 'doctor_id' => $doc2->id],
+            ])
+            ->assertOk();
+
+        $this->withHeaders(['X-Visit-Draft-Owner' => VisitDraft::ownerTokenFor($admin)])
+            ->actingAs($admin)
+            ->getJson(route('admin.visits.draft.show'))
+            ->assertOk()
+            ->assertJsonPath('draft.payload.doctor_id', $doc2->id);
+
+        $this->actingAs($docUser)
+            ->putJson(route('admin.visits.draft.update'), [
+                'owner_token' => VisitDraft::ownerTokenFor($docUser),
+                'payload' => ['chief_complaint' => 'Draft B', 'doctor_id' => $doc2->id],
+            ])
+            ->assertOk();
+
+        $response = $this->withHeaders(['X-Visit-Draft-Owner' => VisitDraft::ownerTokenFor($docUser)])
+            ->actingAs($docUser)
+            ->getJson(route('admin.visits.draft.show'))
+            ->assertOk();
+
+        $this->assertArrayNotHasKey('doctor_id', $response->json('draft.payload'));
+    }
+
+    public function test_super_admin_can_amend_finalized_visit_of_deactivated_doctor_preserving_attribution(): void
+    {
+        $this->withoutVite();
+        $patient = Patient::factory()->create();
+        $docUser = $this->userWithPermissions('Doctor', ['visits.create', 'visits.finalize', 'visits.amend']);
+        $doctor = $this->doctorProfile('Dr. Historical', $docUser, true);
+        $admin = $this->userWithPermissions('Super Admin', []);
+
+        $this->actingAs($admin)
+            ->post(route('admin.visits.finalize'), $this->visitPayload($patient, ['doctor_id' => $doctor->id]))
+            ->assertRedirect(route('admin.visits.index'));
+
+        $visit = Visit::query()->firstOrFail();
+        $doctor->update(['is_active' => false]);
+
+        $this->actingAs($docUser)
+            ->get(route('admin.visits.edit', $visit))
+            ->assertForbidden();
+
+        $this->actingAs($docUser)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'amendment_reason' => 'Inactive doctor attempt',
+            ]))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.edit', $visit))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'chief_complaint' => 'Updated clinical notes after doctor left.',
+                'amendment_reason' => 'Post-departure clinical correction.',
+            ]))
+            ->assertRedirect(route('admin.visits.show', $visit));
+
+        $visit->refresh();
+        $this->assertSame($doctor->id, $visit->doctor_id);
+        $this->assertSame('Updated clinical notes after doctor left.', $visit->chief_complaint);
+        $this->assertDatabaseHas('visit_amendments', [
+            'visit_id' => $visit->id,
+            'amended_by' => $admin->id,
+            'reason' => 'Post-departure clinical correction.',
+        ]);
     }
 
     /**

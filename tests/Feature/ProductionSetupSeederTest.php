@@ -32,8 +32,8 @@ class ProductionSetupSeederTest extends TestCase
         $this->assertTrue($admin->can('visits.finalize'));
         $this->assertTrue($admin->can('medicines.create'));
         $this->assertTrue($admin->can('symptoms.create'));
-        $this->assertFalse($admin->can('visits.cancel_other'));
-        $this->assertFalse($admin->can('symptom_medicine_map.review'));
+        $this->assertTrue($admin->can('visits.cancel_other'));
+        $this->assertTrue($admin->can('symptom_medicine_map.review'));
         $this->assertFalse(Role::findByName('Doctor')->hasPermissionTo('visits.finalize'));
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseHas('clinic_settings', ['clinic_name_en' => 'Synthetic Clinic', 'doctor_name' => '', 'doctor_credentials' => '', 'govt_reg_no' => null]);

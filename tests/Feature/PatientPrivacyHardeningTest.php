@@ -307,6 +307,14 @@ class PatientPrivacyHardeningTest extends TestCase
         $adminResponse->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('patient.name', 'Synthetic Patient Profile')
+                ->where('patient.known_allergies', 'Synthetic allergy detail')
+                ->has('patient.visits', 1));
+
+        $unpermittedStaff = $this->userWithPermissions('Office Admin', ['patients.view', 'visits.view']);
+        $staffResponse = $this->actingAs($unpermittedStaff)->get(route('admin.patients.show', $patient->id));
+        $staffResponse->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('patient.name', 'Synthetic Patient Profile')
                 ->missing('patient.known_allergies')
                 ->missing('patient.visits'));
     }

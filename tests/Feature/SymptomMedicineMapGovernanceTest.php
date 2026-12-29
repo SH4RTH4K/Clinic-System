@@ -231,18 +231,25 @@ class SymptomMedicineMapGovernanceTest extends TestCase
         $this->assertFalse($mapping->fresh()->is_approved);
     }
 
-    public function test_super_admin_without_qualified_review_permission_cannot_publish_pending_reference(): void
+    public function test_super_admin_receives_review_authority_and_can_publish_cited_pending_reference(): void
     {
         $superAdmin = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
         $superAdmin->assignRole('Super Admin');
-        $mapping = $this->mapping(['review_status' => 'pending_review', 'is_approved' => false]);
+        $mapping = $this->mapping([
+            'review_status' => 'pending_review',
+            'is_approved' => false,
+            'source_title' => 'Boericke Repertory',
+        ]);
 
         $this->actingAs($superAdmin)->post(route('admin.symptom_medicine_map.review', $mapping), [
             'decision' => 'approved',
             'review_acknowledged' => true,
-        ])->assertForbidden();
+        ])->assertRedirect();
 
-        $this->assertSame('pending_review', $mapping->fresh()->review_status);
+        $mapping->refresh();
+        $this->assertSame('approved', $mapping->review_status);
+        $this->assertTrue($mapping->is_approved);
+        $this->assertSame($superAdmin->id, $mapping->reviewed_by);
     }
 
     public function test_editing_an_approved_reference_archives_its_approved_version_and_returns_it_to_draft(): void
