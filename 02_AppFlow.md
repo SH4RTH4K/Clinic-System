@@ -909,5 +909,22 @@ flowchart TD
     OpsDoctor --> ApptDoc["Appointments Save & Edit doctor_id -> Propagates to Calendar Filter & Issue Token"]
 ```
 
+---
+
+## 17. Platform-Wide Serial Numbering (`SL`), Pagination Range & CSV `SL` Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    AdminList["Admin Table / Mobile Cards (Tier 1 Catalogs, Tier 2 Ops/Billing/Reports, Tier 3 Admin & Sub-Tables)"] --> PaginateCalc["Compute Row Offset: (from || 1) + rowIndex"]
+    PaginateCalc --> DesktopTbl["Desktop / Tablet Table: Leading SL Column + Overflow Container"]
+    PaginateCalc --> MobileCards["Mobile Cards (< md): Inline #N Badge + 44px+ Action Targets + 0px Page Overflow"]
+    AdminList --> RangeBar["Pagination.jsx: Showing X–Y of Z {itemLabel} (Communications Pagination Restored)"]
+    AdminList --> FilterA11y["Filter Inputs / Selects: Explicit id + aria-label Across All Modules"]
+
+    AdminList --> CsvExport["Click Filtered Export CSV (22 Exporters)"]
+    CsvExport --> StreamSL["CsvDataTransferService::streamNumberedCsv() / Streamed Chunk SL (1..N)"]
+    StreamSL --> RoundTrip["Re-upload Exported CSV (SymptomMedicineMapCsvImportService allows 'sl'; Sample Templates Keep No SL)"]
+```
+
 
 

@@ -250,8 +250,12 @@ Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` vi
 
 ---
 
-## 12. Shared DataTable Serial Numbering (`SL`), Pagination Range & Catalog Parity (`[x] Implemented`)
+## 12. Shared DataTable Serial Numbering (`SL`), Pagination Range & Platform Parity (`[x] Implemented`)
 
-- **Reusable `DataTable.jsx` Row Numbers**: Supports `showRowNumbers`, `rowNumberStart`, and `rowNumberHeader` (`'SL'`) to prepend a compact (`w-14`, `font-mono`, `tabular-nums`, `whitespace-nowrap`) serial column without breaking existing `overflow-x-auto` tablet scrolling (`768px`) or `1440px` desktop widths.
-- **Range-Aware `Pagination.jsx`**: Renders `"Showing {from}–{to} of {total} {itemLabel}"` alongside pagination controls (`#N` continuous across pages, filtered subsets, and `10–100 / page` limits).
-- **Dual-Catalog Presentation (`/admin/medicines` & `/admin/pharmaceuticals`)**: Desktop/Tablet tables render `SL` (`(from || 1) + rowIndex`), Mobile Touch Cards (`md:hidden`) display inline `#N` badges alongside remedy/brand headers with `44px+` touch actions (`Medicines/Index.jsx` also adds explicit filter `aria-label` attributes and wraps `line-clamp-2` cleanly inside mobile keynote spans), and both CSV exporters prepend `SL`.
+- **Reusable `DataTable.jsx` Row Numbers & Width Rule**: Uses `w-full ${tableClassName || 'min-w-[650px]'}` (removing the conflicting `min-w-full` utility) and supports `showRowNumbers`, `rowNumberStart`, and `rowNumberHeader` (`'SL'`) to prepend a compact (`w-14`, `font-mono`, `tabular-nums`, `whitespace-nowrap`) serial column without breaking `overflow-x-auto` tablet scrolling (`768px`) or `1440px` desktop widths.
+- **Range-Aware `Pagination.jsx`**: Renders `"Showing {from}–{to} of {total} {itemLabel}"` alongside pagination controls (including single-page summaries where enabled, and restoring missing `<Pagination />` rendering on `Communications/Index.jsx`).
+- **Platform-Wide Rollout Across All 3 Tiers**:
+  - **Tier 1 (`MEDICINES & REPERTORY`)**: `Medicines`, `Pharmaceuticals`, `Manufacturers`, `Inventory`, `Inventory/Transactions`, `LabInvestigations`, `Symptoms`, `SymptomMedicineMap`, `AdviceItems`, and `FoodRestrictions`.
+  - **Tier 2 (`CLINICAL OPERATIONS`, Billing & Reports)**: `Patients`, `Visits`, `Queue`, `AppointmentRequests`, `Billing/Index`, `Billing/CashRegister`, `Communications`, and `Reports` (Tabs 1 & 2 with `SL`, Tab 3 `#Rank`, plus `overflow-x-auto` `shrink-0 whitespace-nowrap min-h-[44px]` segmented tab navigation).
+  - **Tier 3 (`ADMINISTRATION` & Sub-Tables)**: `Doctors`, `Users`, `Roles`, `ActivityLogs`, `Patients/Show` (Vitals & Visits), `Billing/Show` (Payments History), `Billing/Create` (Line Item Builder), `SystemHealth` (Backups), and `GitRepository` (Incoming Commits, Deployment History, Database Migrations).
+- **Mobile, Accessibility & CSV Parity**: Mobile touch cards (`md:hidden`) display inline `#N` badges and `min-h-[44px]` action buttons (`44×44px` WhatsApp links on `Patients`/`Visits` cards), filter toolbars provide unique `id` and `aria-label` attributes (`0` DevTools form-field issues across audited pages), and all 22 directory/operational CSV exports prepend `SL` (`1..N`) while sample import templates omit `SL`.

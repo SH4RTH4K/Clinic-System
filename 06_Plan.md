@@ -1176,6 +1176,19 @@
 - [x] **Task 78.3**: Verification, Pint, PHPUnit Suites, Vite Build & Multi-Screen Audit (`MedicineWorkstationTest.php`, `PharmaceuticalCatalogTest.php`)
   - Added paginated offset (`from: 16` on page 2), CSV `SL` export, and exported-CSV re-import tolerance tests in `MedicineWorkstationTest.php` and `PharmaceuticalCatalogTest.php`, ran Pint, targeted & full PHPUnit suites, `npm run build`, and verified Desktop (`1440×900`), Tablet (`768×1024`), and Mobile (`375×812`) rendering on `/admin/medicines`.
 
+### Phase 79: Platform-Wide Paginated Serial Number (`SL`), Pagination Range, Accessibility & CSV Parity (`[x] COMPLETED`)
+- [x] **Task 79.1**: Shared Table Width Fix & Tier 1 Catalog Rollout (`DataTable.jsx` + 8 Tier 1 Catalog Views)
+  - Fixed `DataTable.jsx` width class conflict (`w-full ${tableClassName || 'min-w-[650px]'}`).
+  - Rolled out continuous paginated `SL` columns, mobile `#N` badges, `min-h-[44px]` mobile buttons, filter `id`/`aria-label` attributes, and `"Showing X–Y of Z"` `<Pagination />` readouts across `Manufacturers`, `Inventory/Index`, `Inventory/Transactions`, `LabInvestigations`, `Symptoms`, `SymptomMedicineMap`, `AdviceItems`, and `FoodRestrictions`.
+- [x] **Task 79.2**: Tier 2 Clinical Operations & Tier 3 Admin / Detail Sub-Table Rollout (17 Views)
+  - Updated `Patients`, `Visits`, `Queue/Index`, `AppointmentRequests`, `Billing/Index`, `Billing/CashRegister`, `Communications` (restoring the previously missing `<Pagination />` component), `Reports` (Tabs 1 & 2 `SL`, `<Pagination />` range, and `overflow-x-auto` `shrink-0 whitespace-nowrap min-h-[44px]` tab strip to prevent mobile `375px` overflow), plus `Doctors`, `Users`, `Roles`, `ActivityLogs`, `Patients/Show`, `Billing/Show`, `Billing/Create`, `SystemHealth`, and `GitRepository`.
+  - Added filter `id`/`aria-label` attributes across `Billing/Index` (`#invoices-start-date`, `#invoices-end-date`), `Reports/Index`, `Calendar/Index`, and `Manufacturers/Index` (`#manufacturers-status`), and enlarged mobile WhatsApp card links (`Patients`, `Visits`) to `44×44px`.
+- [x] **Task 79.3**: Platform-Wide CSV `SL` Parity & Re-Import Round-Trip Compatibility (22 Exporters)
+  - Added `CsvDataTransferService::streamNumberedCsv()` and updated 15 `CatalogImportExportService` exports plus `InventoryController` (`export`, `exportPurchaseOrderDraft`), `PatientController`, `VisitController`, and `InvoiceController`, along with chunked `'SL'` streaming in `ReportController::export()` and `ActivityLogController::export()`, leaving sample import templates unchanged.
+  - Added `'sl'` to `SymptomMedicineMapCsvImportService` header allowlist so exported Repertory Map CSVs re-import cleanly.
+- [x] **Task 79.4**: Verification (`CatalogImportExportCoverageTest.php`, Pint, Full PHPUnit, Vite Build, Multi-Screen Browser Audit)
+  - Added paginated offset and CSV `SL` round-trip assertions in `CatalogImportExportCoverageTest.php`; verified targeted suites (`54` passed, `1,161` assertions), full PHPUnit suite (`849` passed, `8,068` assertions, `2` pre-existing risky notices), `vendor\bin\pint`, `npm run build`, and multi-screen Desktop/Tablet/Mobile browser verification (`0` app JS errors, `0` DevTools form-field issues, `0px` page overflow, continuous `?page=2` `SL` `16..29`, `44×44px` mobile WhatsApp & `44px` action targets).
+
 
 
 
