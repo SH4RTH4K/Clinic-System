@@ -236,3 +236,13 @@ Integrated as the dedicated **Catalog Sync (`লোকাল -> লাইভ`)**
   - **Step 1 Export Card**: Toggle checkboxes (`min-h-[44px]`) for Clinical & Repertory Catalogs (6), Advice & Food Guidelines (2), and Pharmacy Inventory Batches (optional) with 1-click `.json` download.
   - **Step 2 Import Card**: `.json` file selector (up to 25 MB), duplicate handling radio cards (`Skip Existing` default vs `Update Existing`), `Keep Approved status on incoming approved Symptom Maps` (default checked) and `Include Pharmacy Inventory Batches` (default unchecked), and automatic tab persistence after redirect.
 - **Per-Module Breakdown Report**: Desktop table (`hidden md:block`) and compact mobile touch cards (`block md:hidden`) listing Added / Updated / Skipped / Notice counts per module.
+
+---
+
+## 11. Super Admin Searchable Doctor Selectors & Multi-Screen Parity (`[x] Implemented`)
+
+Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` via `TreatingDoctorSelector.jsx`), operational filters/terminals (`Queue/Index.jsx`, `Queue/Create.jsx`, `Queue/Workbench.jsx`, `AppointmentRequests/Create.jsx` & `Edit.jsx`, `Calendar/Index.jsx`, `Billing/Create.jsx`, `Visits/Index.jsx`, `Reports/Index.jsx` via `DoctorCombobox.jsx`), and Queue launch propagation (`Dashboard.jsx`, `Queue/Index.jsx` mobile & desktop):
+
+- **Role-Adaptive Field Rendering & Instant Option Opening**: Renders a full searchable `SearchableCombobox` (`allowCustom={false}`) that opens with all Doctors visible on focus before typing begins (`hasTypedFilter`), filtering across English name, Bengali name (`name_bn`), `credentials`, `specialty`, and `govt_reg_no`. Supports `allOptionLabel` / `allOptionValue` for filter toolbars and live `queueCounts` on token issuance.
+- **Multi-Screen Touch Sizing & Mobile Workbench Cards**: Combobox triggers and `Billing/Show.jsx` / `Visits/Show.jsx` / `Queue/Create.jsx` action bars use `min-h-[42px] sm:min-h-[38px]` / `min-h-[40px]` and `flex-wrap` wrapping so smartphone (`320px–480px`) and tablet views never clip horizontally; `Queue/Workbench.jsx` adds dedicated waiting room touch cards (`block md:hidden`) with 1-tap `tel:` links and `42px` Call/Skip actions.
+- **Pre-Selection, Permission Alignment & Finalization Guard**: Consultation auto-populates from Queue token `?token_id=`/`?doctor_id=` or single-doctor clinics, disables Finalize until an active `doctor_id` is selected, and unifies `AuthenticatedLayout::canSeeLink`, `Medicines`, `Manufacturers`, `Symptoms`, and `Billing/Show` behind `usePermission()` + `Super Admin` role bypass.

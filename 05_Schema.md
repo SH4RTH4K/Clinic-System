@@ -706,7 +706,9 @@ CREATE TABLE `visit_food_restriction` (
 
 ## 3. Schema Extensions & Verification Matrix
 
-All 13 roadmap phases have been implemented and validated against production constraints. Every active table includes:
+- **`appointment_requests.doctor_id`** (`2026_12_29_004720_add_doctor_id_to_appointment_requests_table`): Nullable `bigint unsigned` foreign key referencing `doctors(id)` with `ON DELETE SET NULL`, linking intake bookings and scheduled appointments cleanly to Doctors across Triage, Queue Token issuance, Visual Calendar filtering, and CSV export.
+
+All 13 roadmap phases (and subsequent operational hardening through Phase 76) have been implemented and validated against production constraints. Every active table includes:
 - Foreign key constraints with appropriate cascade/nullify rules.
 - Indexes on frequently queried date, channel, status, and identifier fields.
 - Complete feature test coverage with zero regressions.

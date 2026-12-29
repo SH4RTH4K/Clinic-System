@@ -816,7 +816,7 @@ flowchart TD
 
 | Persona | Primary Launchers Visible | Operational Telemetry Exposed | Privacy & Security Boundaries |
 | :--- | :--- | :--- | :--- |
-| **Super Admin** *(without `clinical_records.view`)* | Issue Token, New Patient, POS Billing, Cash Register, Book Slot, Calendar, Clinic Settings | Queue, Appointments, Revenue/Cash Drawer, Inventory, Patients, Doctors, Catalogs | Clinical charts (`visits`, `recent_visits`, `upcoming_follow_ups`, `top_medicines`, `/admin/reports`) remain strictly hidden unless granted `clinical_records.view`. |
+| **Super Admin** | All Launchers (New Visit, Issue Token, Workbench, New Patient, POS Billing, Cash Register, Book Slot, Calendar, Inventory, Communications, Reports, Clinic Settings) | Full Operational, Clinical, Financial, Inventory, Catalog, and System Governance Telemetry | Full access enabled via `Gate::before` & all `web` permissions (`clinical_records.view`, `visits.finalize`, `visits.cancel_other`, `symptom_medicine_map.review`); consultation forms require selecting an active Treating Doctor (`doctor_id`). |
 | **Doctor** | New Visit, Issue Token, Workbench, New Patient, Book Slot, Reports | Queue, Visits & 7-Day Pulse, Follow-Ups, Doctor Roster, Top Prescribed (Homeo/Pharma), Patient Demographics | Financial revenue/cash register hidden unless granted `billing.view`. |
 | **Receptionist** | Issue Token, New Patient, Book Slot, Calendar | Live Queue, Appointments Triage, Doctor Roster & Chamber Slots, Recent Patients | Zero clinical diagnosis, chief complaint, or visit history exposure. |
 | **Accountant / Cashier** | POS Billing, Cash Register | Today Revenue vs Cash Drawer Collected, Weekly Revenue Pulse, Due Invoices, Recent Bills | Zero clinical chart exposure; `/admin/reports` hidden without clinical grants to prevent 403 traps. |
@@ -882,6 +882,31 @@ flowchart TD
     UploadBundle --> TransSync["CatalogBundleSyncService: DB Transaction (activity()->withoutLogs) in Dependency Order"]
     TransSync --> RelinkFKs["Re-links Symptom-Medicine Maps (by symptom_code/name_en + medicine_name/potency) & Missing Batches Without Mutating Live Stock Qty"]
     RelinkFKs --> SummaryReport["Audit Log (catalog_bundle.imported) + Per-Module Added/Updated/Skipped/Notices Report"]
+```
+
+---
+
+## 16. Super Admin Full Authorization & Searchable Treating Doctor Consultation Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    SA["Active Super Admin Login"] --> GateBefore["Gate::before + HandleInertiaRequests: Full Web Permissions Shared"]
+    GateBefore --> StartVisit["Open /admin/visits/create or Queue Token Start (?token_id= / ?doctor_id=)"]
+    StartVisit --> ResolveDoc{Active Doctors Count & Context}
+    ResolveDoc -- "Explicit ?doctor_id= or Queue Token doctor_id" --> PreselectDoc["Pre-select Matched Active Doctor"]
+    ResolveDoc -- "Single Active Doctor in Clinic" --> PreselectDoc
+    ResolveDoc -- "2+ Active Doctors, No Token" --> EmptySearch["Show Empty Searchable Combobox (TreatingDoctorSelector)"]
+
+    PreselectDoc & EmptySearch --> SelectDoc["SearchableCombobox: Filter by Name, Bangla Name, Credentials, Specialty, Govt Reg"]
+    SelectDoc --> SaveAction{Action}
+    SaveAction -- "Save Draft / Auto-Save" --> SaveDraft["Saves Draft (Super Admin doctor_id preserved)"]
+    SaveAction -- "Finalize Rx" --> CheckDoc{Active Doctor Selected?}
+    CheckDoc -- "Missing / Inactive" --> ValErr["Block Submit + 302 Validation Error (doctor_id)"]
+    CheckDoc -- "Valid Active Doctor" --> FinalizeRx["Visit & Rx Items Snapshotted to Selected Doctor (authorized_by = Super Admin)"]
+    FinalizeRx --> LockDoc["Post-Finalize Amendments Lock doctor_id (Prohibited in UpdateVisitRequest; Inactive Historical Doctor Amendable by Super Admin)"]
+
+    GateBefore --> OpsDoctor["Queue / Workbench / Calendar / Appointments / POS / Reports: Searchable DoctorCombobox"]
+    OpsDoctor --> ApptDoc["Appointments Save & Edit doctor_id -> Propagates to Calendar Filter & Issue Token"]
 ```
 
 

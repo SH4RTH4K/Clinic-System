@@ -126,9 +126,11 @@ To support both **Classical Homeopathy** and **General Practice (Allopathy)** cl
   - `clinical_records.view`: Mandatory gate for any visit or medical record reading.
 - No client-side role check is trusted without server-side policy or middleware verification.
 
-### 5.2 Super Admin Immutability
-- The system enforces a strict invariant preventing the removal, deactivation, or demotion of the final remaining Super Admin.
-- Super Admin permissions cannot be modified or revoked through the UI.
+### 5.2 Super Admin Full Authorization, Immutability & Doctor Attribution
+- Active `Super Admin` users hold unrestricted `web` guard capabilities via `Gate::before` (`AppServiceProvider`), database role permission parity across both `DatabaseSeeder` and `ProductionSetupSeeder` plus additive migration `2026_12_29_063000_grant_all_web_permissions_to_super_admin.php` (with safe no-op `down()` for zero-crash batch rollbacks), `HandleInertiaRequests` permission sharing, `AuthenticatedLayout::canSeeLink` bypass, and unified `usePermission()` checks across catalog/billing UIs.
+- The system enforces a strict invariant preventing the removal, deactivation, or demotion of the final remaining Super Admin, and Super Admin permissions cannot be modified or revoked through the UI.
+- Consultation writes (`StoreVisitRequest`, `FinalizeVisitRequest`, `UpdateVisitRequest`, `StoreVisitDraftRequest`, `VisitAuthorizationService`, `VisitController`, `VisitDraftController`) accept `doctor_id` (`exists:doctors,id,is_active,1`) exclusively from active `Super Admin` callers on new and draft visits while stamping `authorized_by_user_id` as the acting Super Admin in `prescriber_snapshot`; `doctor_id` remains `prohibited` on finalized amendments and for all non-Super-Admin roles (preventing doctor spoofing). Active `Super Admin` users can still amend historical finalized visits when the original Doctor profile becomes inactive, preserving historical `doctor_id` attribution.
+- Appointment requests (`appointment_requests.doctor_id` FK via `2026_12_29_004720_add_doctor_id_to_appointment_requests_table.php`) persist attending Doctor assignments across intake, rescheduling (`UpdateAppointmentRequest`), Queue token creation, Visual Calendar filtering (`CalendarController::index`, `events`), and Calendar CSV exports (`CatalogImportExportService::exportCalendarEvents`).
 
 ### 5.3 Rate Limiting Strategy
 ```php
