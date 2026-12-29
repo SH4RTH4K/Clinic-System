@@ -974,5 +974,59 @@ flowchart TD
     ViewportList --> Interaction["Mouse Click OR ArrowUp/ArrowDown/Enter/Escape Keyboard Selection"]
 ```
 
+---
+
+## 21. Consultation Repertory Pre-Mark Inspection & Inline Quick-Manage Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Consultation["Clinician on /admin/visits/create or /edit (Section 3: HomeopathicRepertorySection)"] --> ViewToggle{"Grid View Mode"}
+    ViewToggle -- "Compact Grid (Default)" --> CardBadges["Shows Checkbox, Code Badge, Approved Remedy Count Pill & Details Button"]
+    ViewToggle -- "Full Details View Toggle" --> FullCard["Displays Untruncated EN/BN Text, Modalities, rubric_path & cross_references Inline"]
+    CardBadges --> ClickDetails["Click Details BEFORE or AFTER Marking (or Inspect Selected Chip / Matrix Row)"]
+    ClickDetails --> FetchDetail["GET /admin/visits/symptoms/{symptom} -> Loads Approved Remedies (Grade 4->1) + Authorized Pending Maps"]
+    FetchDetail --> ModalTabs{"RubricDetailModal Tabs"}
+    ModalTabs -- "Details & Remedies" --> Evidence["Read Full Rubric + Graded Notes -> Click 'Review & Rx ->' OR 'Mark Rubric for Case'"]
+    ModalTabs -- "Edit Rubric / + New Rubric (symptoms.update|create)" --> QuickRubric["AJAX POST /visits/symptoms or PUT /visits/symptoms/{symptom} -> Updates liveSymptoms Without Draft Loss"]
+    ModalTabs -- "+ Propose Remedy Map (symptom_medicine_map.create)" --> QuickMap["AJAX POST /visits/symptom-maps -> Saves Strictly as Draft Awaiting Clinical Review"]
+    ModalTabs -- "Deep Links (Protected)" --> NewTabs["Manage Rubrics / Edit / Manage Mappings Open in New Tab Preserving Unsaved Visit"]
+```
+
+---
+
+## 22. Open-Ended / Continuous Prescription Duration (`Continue / চলবে`) Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Config["Admin / Doctor on /admin/prescription-options Tab 4"] --> ToggleCont["Configure allow_continue_duration + EN/BN Labels + Baseline Mode"]
+    ToggleCont --> SimLive["Live Simulator & KPI Ribbon Preview '(চলবে)' / '(Continue)'"]
+    Config --> RoundTrip["Export / Import CSV & JSON Round-Trip"]
+
+    ToggleCont --> Consult["Clinician on /admin/visits/create, /edit & RepertoryReferenceReview"]
+    Consult --> ChooseDur{"Select Duration Mode"}
+    ChooseDur -- "Fixed Days 1..365" --> NumericRx["Numeric input + quick chips 3d..30d -> duration_mode='days'"]
+    ChooseDur -- "Continue / Ongoing" --> ContinueRx["Click 'Continue' chip -> readOnly badge + 'Set Days' toggle, duration_days=null"]
+    NumericRx & ContinueRx --> Persist["VisitController::normalizeItemDuration -> DB columns + frozen prescription_snapshot"]
+    Persist --> RenderAll["Visits/Show, Repeat Last Rx, History Drawer, /rx/token & PDF Render Bilingual 'Continue / চলবে'"]
+```
+
+---
+
+## 23. Prescription PDF (`?pre_printed=1` / Standard) & Billing POS Receipt Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Settings["Admin / Super Admin on /admin/settings"] --> PadCfg["Set pre_printed_top_margin_mm (10..90mm), bkash_number, footer_note"]
+    VisitShow["Visits/Show (/admin/visits/{id})"] --> PrintMode{"PDF Mode"}
+    PrintMode -- "Official PDF (/pdf)" --> DompdfStd["@page 9mm + Header + Status Banner + Flowing Columns -> 0 Blank Pages"]
+    PrintMode -- "Pre-Printed (?pre_printed=1)" --> DompdfPre["@page top=pre_printed_top_margin_mm, Omitted Box Status, Footer Auth"]
+    DompdfStd & DompdfPre --> Fonts["BanglaFont normal+bold + DejaVu Sans Rx/Symbols + Trimmed Qty"]
+
+    Billing["Billing Index / Show / Create"] --> ReceiptMode{"Receipt Format"}
+    ReceiptMode -- "Standard (/print)" --> PrintComp["Admin/Billing/Print.jsx + billingFormatters.js"]
+    ReceiptMode -- "Thermal POS (/pos-receipt)" --> PrintComp
+    PrintComp --> PrintOut["print:hidden + @page (80mm vs A4), DD/MM/YYYY Dates, Cashier, Split Payments, % Discount, bKash & Clinic Footer"]
+```
+
 
 

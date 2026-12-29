@@ -707,8 +707,10 @@ CREATE TABLE `visit_food_restriction` (
 ## 3. Schema Extensions & Verification Matrix
 
 - **`appointment_requests.doctor_id`** (`2026_12_29_004720_add_doctor_id_to_appointment_requests_table`): Nullable `bigint unsigned` foreign key referencing `doctors(id)` with `ON DELETE SET NULL`, linking intake bookings and scheduled appointments cleanly to Doctors across Triage, Queue Token issuance, Visual Calendar filtering, and CSV export.
+- **`prescription_items.duration_mode` & `prescription_items.duration_label`** (`2026_12_29_173422_add_duration_mode_to_prescription_items_table`): Nullable `varchar(20)` (`days` | `continue`) and nullable `varchar(100)` label columns placed after `duration_days`, distinguishing intentional continuous/open-ended (`Continue / চলবে`) prescriptions (where `duration_days` is stored as `NULL`) from historical omitted durations while mirroring frozen directions inside `prescription_snapshot['directions']`.
+- **`clinic_settings.prescription_config` JSON Extensions**: Stores `default_duration_mode` (`'days' | 'continue'`, default `'days'`), `allow_continue_duration` (boolean, default `true`), `continue_label_en` (default `'Continue'`), `continue_label_bn` (default `'চলবে'`), and `pre_printed_top_margin_mm` (`10–90` integer, default `38`) alongside existing `timing_options`, `dose_units`, `meal_relations`, `dilution_instructions`, `duration_presets`, `default_duration_days`, `default_dose_qty`, and `default_dose_unit`.
 
-All 13 roadmap phases (and subsequent operational hardening through Phase 76) have been implemented and validated against production constraints. Every active table includes:
+All 13 roadmap phases (and subsequent operational hardening through Phase 86) have been implemented and validated against production constraints. Every active table includes:
 - Foreign key constraints with appropriate cascade/nullify rules.
 - Indexes on frequently queried date, channel, status, and identifier fields.
 - Complete feature test coverage with zero regressions.

@@ -283,4 +283,44 @@ Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` vi
 - **Non-Clipped Cards & Compact Multi-Screen Patient Dropdowns**:
   - **Visits (`Visits/Create.jsx`, `Visits/Edit.jsx`)**: Section 1 & Section 5 Prescription Pad cards replace `overflow-hidden` with `overflow-visible` (`rounded-t-xl` on card headers) eliminating parent dropdown slicing (`92.6px` Desktop / `9px` Tablet). Patient results (`#visit-patient-search-results`) use `max-h-[min(36rem,62vh)] overscroll-contain`, sticky `"Matching Patients (N)"` header, and compact `py-1.5` rows (`50px` Desktop height -> `10` full + `1` partial rows visible above the fold at `y=0`, and compact ~`70px` average Mobile row height).
   - **Billing, Queue & Appointments (`Billing/Create.jsx`, `Queue/Create.jsx`, `AppointmentRequests/Create.jsx`)**: Remove client-side `.slice(0, 8)` / `.slice(0, 15)` caps in favor of full `50`-record scrollable lists (`max-h-[min(32rem,60vh)] sm:max-h-[min(34rem,65vh)]` for Inventory Batches; `max-h-[min(34rem,62vh)] sm:max-h-[min(36rem,65vh)]` for Patient searches), explicit `id`/`name`/`aria-label` attributes, and expanded `12`-item Recent Patient chips on Appointment Intake.
-  - **Tablet & Mobile Input Width Fixes**: `DiagnosticInvestigationsSection.jsx` shifts inline multi-column row layout to `lg:` (`>= 1024px`) so Tablet (`768px`) Lab comboboxes expand from `146px` to `400px+`; `Visits/Create.jsx`/`Edit.jsx`, `HomeopathicRemedySelector.jsx`, and `ConventionalDrugHeader.jsx` move Mobile Rx `#N` + `Delete` above the selector on `< sm` so Mobile (`375px`) Remedy comboboxes receive full card width; `HomeopathicRepertorySection.jsx` (`max-h-[min(30rem,58vh)]`) and Advice/Food cards (`max-h-[min(28rem,55vh)]`) expand scrollable consultation trays.
+  - **Tablet & Mobile Input Width Fixes**: `DiagnosticInvestigationsSection.jsx` shifts inline multi-column row layout to `lg:` (`>= 1024px`) so Tablet (`768px`) Lab comboboxes expand from `146px` to `400px+`; `Visits/Create.jsx`/`Edit.jsx`, `HomeopathicRemedySelector.jsx`, and `ConventionalDrugHeader.jsx` move Mobile Rx `#N` + `Delete` above the selector on `< sm` so Mobile (`375px`) Remedy comboboxes receive full card width; `HomeopathicRepertorySection.jsx` (`max-h-[min(32rem,60vh)]`) and Advice/Food cards (`max-h-[min(28rem,55vh)]`) expand scrollable consultation trays.
+
+---
+
+## 16. Repertory Pre-Mark Inspection & Quick-Manage Modal UI (`[x] Implemented`)
+
+- **Card Action Separation & Grid View Modes (`HomeopathicRepertorySection.jsx`)**:
+  - Rubric cards decouple checkbox marking (`flex-1 <label>`) from detail inspection (`Details` button) and display an active approved remedy pill (`{approved_medicines_count} remedies`), ensuring users can inspect complete clinical evidence before selecting.
+  - Toolbar provides `#repertory-rubric-search` (`id`/`name`/`aria-label`), a `Full Details View` / `Compact Grid` toggle (removing `line-clamp-2` / `truncate` across `name_en`, `name_bn`, `modalities`, `rubric_path`, and `cross_references`), RBAC-gated `+ New Rubric` modal trigger (`symptoms.create`), and Desktop `Manage Rubrics ↗` / `Manage Maps ↗` new-tab links (`hidden lg:inline-flex`, hidden below `lg:` to guarantee `0px` overlap in `768px` Tablet headers).
+  - Selected Case Rubric chips split inspect click (opens `RubricDetailModal`) from `×` removal; Matrix rows show `name_bn` + `Details`; Quick Cards surface matched clinical `note`s inline (`G4..G1`).
+- **`RubricDetailModal.jsx` Multi-Screen Ergonomics**:
+  - Responsive centered dialog on `>= sm` and bottom-anchored scrollable sheet (`items-end`, `rounded-t-2xl`, `40px–44px` tabs/actions) on Mobile (`375×812`).
+  - Three RBAC-scoped tabs (`Details & Remedies`, `Edit Rubric Metadata`, `+ Propose Remedy Map`), direct `✓ Mark Rubric for Case` / `✕ Unmark Rubric` toggle, per-remedy `Review & Rx →` handoff, and safe new-tab catalog links.
+- **Tablet & Mobile RADAR Polish (`HomeopathicRepertorySection.jsx`, `RepertoryAnalysisMatrix.jsx`)**:
+  - Rubric grid uses `grid-cols-1 lg:grid-cols-2 xl:grid-cols-4` (`366.4px` full-width readable cards on `768px` Tablet instead of `179.2px` crushed columns), chapter filter pills & RADAR actions raise mobile touch height (`min-h-[40px] sm:min-h-[30px]`), `#radar-kingdom-filter` & `#radar-thermal-filter` add `id`, `name`, and `pr-8` preventing chevron collision on Mobile (`All Kingdoms`).
+
+---
+
+## 17. Open-Ended / Continuous Prescription Duration (`Continue / চলবে`) UI (`[x] Implemented`)
+
+- **Tab 4 Settings & Live Simulator (`PrescriptionConfigModal.jsx`, `PrescriptionOptions/Edit.jsx`)**:
+  - Tab **4. Duration & Defaults** adds an **Open-Ended / Continuous Duration** card (`#allow-continue-duration` checkbox, `#continue-label-en`, `#continue-label-bn` defaulting to `Continue` / `চলবে`) and Baseline Default Duration Mode toggle buttons (`Fixed Days` vs `Continue`).
+  - `BASELINE DEFAULTS` KPI card and Live Simulator update in real time (`♾️ Continue (চলবে)` button after `3d..30d`, updating Bengali output to `(চলবে)` and English output to `(Continue)`).
+  - Simulator duration chips enforce `min-w-[44px] min-h-[44px] lg:min-h-[30px]` guaranteeing `44×44px+` touch sizing on Tablet (`768×1024`) and Mobile (`375×812`).
+- **Dual Consultation Builders & Output Views (`PrescriptionDurationControl.jsx`, `prescriptionDuration.js`)**:
+  - Both **Homeopathy** and **Pharmaceutical / Allopathy** Rx rows (`Visits/Create.jsx`, `Visits/Edit.jsx`) and `RepertoryReferenceReview.jsx` share `PrescriptionDurationControl` with bound `<label htmlFor>` / `id` / `name`, `w-20` numeric input (`1–365`) OR click-to-toggle `readOnly` teal badge (`Continue (চলবে)`) + `Set Days` switcher, and `min-h-[38px] sm:min-h-[28px]` mobile-friendly chips `[3d..30d]` + `[♾️ Continue (চলবে)]`.
+  - `Visits/Show.jsx`, `DigitalPrescription.jsx`, `PreviousTreatmentHistoryPanel.jsx`, `ClinicalHistoryDrawer.jsx`, and printed PDF (`prescription.blade.php`) render bilingual `Continue (চলবে)` badges/text cleanly instead of `—` or blanks.
+  - `CatalogImportModal.jsx` binds `#catalog-import-file` to its `<label htmlFor>` and scopes the Deduplication Strategy heading via `role="radiogroup"` + `aria-labelledby`, eliminating DevTools form label/id warnings (`0` issues).
+
+---
+
+## 18. Prescription PDF (`?pre_printed=1` / Standard), Digital Rx & POS Receipt UI (`[x] Implemented`)
+
+- **Dompdf Prescription Template (`prescription.blade.php`)**:
+  - `@page` CSS controls standard (`9mm 11mm 10mm 11mm`) vs pre-printed (`{pre_printed_top_margin_mm}mm 11mm 10mm 11mm`) geometry; closes `.clinical-table` directly after the `℞` list and renders `পরামর্শ / Advice` + `নিষেধ / Restrictions` in a 2-column flowing `.guidance-section` followed by a `page-break-inside: avoid` footer signature block (`0` blank pages, non-clipping footer).
+  - Registers both `normal` and `bold` `@font-face` rules for `BanglaFont` with `DejaVu Sans` glyph fallbacks, trims `.00` decimals on `dose_qty`, omits the boxed `.document-status` banner on `?pre_printed=1`, and pairs with `#pre-printed-top-margin-mm` (`10–90` mm, default `38`) in `Settings/Edit.jsx`.
+- **Digital Prescription (`Public/DigitalPrescription.jsx`)**:
+  - Formats `timing` arrays via `formatTimingLabels()`, meal relations via `formatMealRelationLabel()`, trimmed `dose_qty` + `dose_unit`, `dilution_note`, and bilingual `Continue (চলবে)` durations cleanly with responsive `flex-wrap` wrapping.
+- **Billing Print & 80mm POS Receipt (`Admin/Billing/Print.jsx`, `billingFormatters.js`, `app.css`)**:
+  - Defines `.no-print { display: none !important; }` in `app.css`, adds `print:hidden` + `flex-wrap` + `min-h-[44px] sm:min-h-[34px]` toolbar buttons (zero Mobile `375px` overflow), and injects scoped `@page` (`80mm auto` vs `A4 portrait`).
+  - Displays `DD/MM/YYYY` dates across Print, Show, Index, and CashRegister, `font-bengali` for Bengali names/items alongside `font-mono` prices, CSS dashed dividers (`border-dashed`), Cashier (`cashierName`), Patient Phone, Batch number, computed `%` discounts + `tax_amount`, split `payments` breakdown, `clinic.footer_note`, optional `clinic.bkash_number` when due > 0, and `min-h-[44px]` Mobile actions on `Visits/Show.jsx`.
