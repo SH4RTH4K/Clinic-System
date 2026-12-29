@@ -574,4 +574,248 @@ class VisitConsultationWorkflowTest extends TestCase
             ->assertOk()
             ->assertJson(['saved' => true]);
     }
+
+    public function test_continue_duration_persists_across_draft_finalization_show_digital_rx_and_pdf(): void
+    {
+        $admin = $this->userWithRole('Super Admin');
+        $doctor = $this->createDoctorWithUser($admin);
+        $patient = Patient::create([
+            'patient_no' => 112,
+            'patient_series' => 'A',
+            'name' => 'Continue Duration Patient',
+            'gender' => 'female',
+            'age_years' => 38,
+        ]);
+        $medicine = Medicine::create([
+            'name' => 'Sulphur',
+            'potency' => '200CH',
+            'form' => 'drops',
+        ]);
+        $pharma = Pharmaceutical::create([
+            'brand_name' => 'Amlodipine',
+            'generic_name' => 'Amlodipine Besylate',
+            'strength' => '5mg',
+            'dosage_form' => 'Tablet',
+            'is_active' => true,
+        ]);
+
+        // 1. Draft autosave accepts duration_mode = 'continue' & duration_days = null for both Homeo & Pharma
+        $this->actingAs($admin)
+            ->putJson(route('admin.visits.draft.update'), [
+                'owner_token' => VisitDraft::ownerTokenFor($admin),
+                'payload' => [
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
+                    'visit_date' => now()->toDateString(),
+                    'chief_complaint' => 'Hypertension maintenance',
+                    'prescription_items' => [
+                        [
+                            'item_type' => 'remedy',
+                            'medicine_id' => $medicine->id,
+                            'timing' => ['morning'],
+                            'before_after' => 'before',
+                            'dose_qty' => 5,
+                            'dose_unit' => 'drops',
+                            'duration_days' => null,
+                            'duration_mode' => 'continue',
+                            'duration_label' => 'Continue',
+                        ],
+                        [
+                            'item_type' => 'pharmaceutical',
+                            'pharmaceutical_id' => $pharma->id,
+                            'brand_name' => 'Amlodipine',
+                            'generic_name' => 'Amlodipine Besylate',
+                            'strength' => '5mg',
+                            'dosage_form' => 'Tablet',
+                            'timing' => ['night'],
+                            'before_after' => 'after',
+                            'dose_qty' => 1,
+                            'dose_unit' => 'piece',
+                            'duration_days' => null,
+                            'duration_mode' => 'continue',
+                            'duration_label' => 'Continue',
+                        ],
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJson(['saved' => true]);
+
+        // 2. Finalization normalizes duration_days to null even if a stale numeric value is passed alongside duration_mode='continue'
+        $finalizeResponse = $this->actingAs($admin)->post(route('admin.visits.finalize'), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Hypertension maintenance',
+            'redirect_to' => 'show',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'before',
+                    'dose_qty' => 5,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 7,
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                ],
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $pharma->id,
+                    'brand_name' => 'Amlodipine',
+                    'generic_name' => 'Amlodipine Besylate',
+                    'strength' => '5mg',
+                    'dosage_form' => 'Tablet',
+                    'timing' => ['night'],
+                    'before_after' => 'after',
+                    'dose_qty' => 1,
+                    'dose_unit' => 'piece',
+                    'duration_days' => null,
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                ],
+            ],
+        ]);
+
+        $visit = Visit::latest('id')->firstOrFail();
+        $finalizeResponse->assertRedirect(route('admin.visits.show', $visit->id));
+
+        $visit->load('prescriptionItems');
+        $this->assertCount(2, $visit->prescriptionItems);
+        foreach ($visit->prescriptionItems as $item) {
+            $this->assertSame('continue', $item->duration_mode);
+            $this->assertNull($item->duration_days);
+            $this->assertSame('Continue', $item->duration_label);
+            $this->assertSame('continue', $item->prescription_snapshot['directions']['duration_mode'] ?? null);
+            $this->assertNull($item->prescription_snapshot['directions']['duration_days'] ?? null);
+            $this->assertSame('চলবে', $item->prescription_snapshot['directions']['duration_label_bn'] ?? null);
+        }
+
+        // 3. Visit Show and Public Digital Rx receive prescriptionConfig & duration_mode='continue'
+        $this->actingAs($admin)
+            ->get(route('admin.visits.show', $visit->id))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('prescriptionConfig.continue_label_bn', 'চলবে')
+                ->where('visit.prescription_items.0.duration_mode', 'continue')
+                ->where('visit.prescription_items.1.duration_mode', 'continue')
+            );
+
+        $this->get(route('rx.show', $visit->share_token))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('prescriptionConfig.continue_label_bn', 'চলবে')
+                ->where('visit.prescription_items.0.duration_mode', 'continue')
+                ->where('visit.prescription_items.1.duration_mode', 'continue')
+            );
+
+        // 4. Printed PDF Blade renders 'চলবে' for both Homeo and Pharma rows
+        $settings = ClinicSetting::first();
+        $pdfHtml = view('pdf.prescription', [
+            'visit' => $visit->load(['patient', 'doctor', 'prescriptionItems.medicine', 'prescriptionItems.pharmaceutical', 'adviceItems', 'foodRestrictions']),
+            'settings' => $settings,
+            'practiceType' => $settings?->practice_type ?? 'integrative_dual',
+            'prescriptionConfig' => $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig(),
+            'isPrePrinted' => false,
+            'logoBase64' => null,
+            'qrCodeSvg' => null,
+        ])->render();
+
+        $this->assertSame(2, substr_count($pdfHtml, 'চলবে'));
+    }
+
+    public function test_updating_visit_switches_cleanly_between_continue_and_fixed_days(): void
+    {
+        $admin = $this->userWithRole('Super Admin');
+        $doctor = $this->createDoctorWithUser($admin);
+        $patient = Patient::create([
+            'patient_no' => 113,
+            'patient_series' => 'A',
+            'name' => 'Switch Duration Patient',
+            'gender' => 'male',
+            'age_years' => 33,
+        ]);
+        $medicine = Medicine::create([
+            'name' => 'Lycopodium',
+            'potency' => '1M',
+            'form' => 'drops',
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.visits.store'), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Digestive complaint',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 5,
+                    'dose_unit' => 'drops',
+                    'duration_days' => null,
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $visit = Visit::latest('id')->firstOrFail();
+        $this->assertSame('continue', $visit->prescriptionItems()->firstOrFail()->duration_mode);
+
+        // Switch from Continue -> 14 days
+        $this->actingAs($admin)->put(route('admin.visits.update', $visit->id), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Digestive complaint',
+            'status' => 'draft',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 5,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 14,
+                    'duration_mode' => 'days',
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $updatedItem = $visit->prescriptionItems()->firstOrFail();
+        $this->assertSame('days', $updatedItem->duration_mode);
+        $this->assertSame(14, $updatedItem->duration_days);
+        $this->assertNull($updatedItem->duration_label);
+
+        // Switch back from 14 days -> Continue
+        $this->actingAs($admin)->put(route('admin.visits.update', $visit->id), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Digestive complaint',
+            'status' => 'draft',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 5,
+                    'dose_unit' => 'drops',
+                    'duration_days' => null,
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $revertedItem = $visit->prescriptionItems()->firstOrFail();
+        $this->assertSame('continue', $revertedItem->duration_mode);
+        $this->assertNull($revertedItem->duration_days);
+        $this->assertSame('Continue', $revertedItem->duration_label);
+    }
 }

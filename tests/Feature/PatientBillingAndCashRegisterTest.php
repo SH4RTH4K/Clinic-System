@@ -395,4 +395,82 @@ class PatientBillingAndCashRegisterTest extends TestCase
 
         $postResponse->assertForbidden();
     }
+
+    public function test_pos_receipt_and_standard_print_expose_clean_dates_clinic_footer_bkash_cashier_and_split_payments(): void
+    {
+        ClinicSetting::query()->updateOrCreate([], [
+            'clinic_name_en' => 'RemediQ Integrative Clinic',
+            'clinic_name_bn' => 'রেমেডিকিউ ক্লিনিক',
+            'phone' => '01700000001',
+            'address' => 'Bogura',
+            'doctor_name' => 'Dr. Test Prescriber',
+            'doctor_credentials' => 'BHMS',
+            'bkash_number' => '01799999999',
+            'invoice_footer_note' => 'Follow up after 7 days.',
+        ]);
+
+        $medicine = Medicine::create(['name' => 'Arnica Montana', 'potency' => '30CH', 'form' => 'drops']);
+        $batch = MedicineBatch::create([
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'ARN-30-B09',
+            'initial_quantity' => 50,
+            'current_quantity' => 45,
+            'expiry_date' => now()->addMonths(6)->toDateString(),
+            'is_active' => true,
+        ]);
+
+        $invoice = Invoice::factory()->create([
+            'patient_id' => $this->patient->id,
+            'invoice_number' => 'INV-POS-2026',
+            'invoice_date' => '2026-12-29',
+            'discount_type' => 'percentage',
+            'discount_amount' => 10,
+            'tax_amount' => 15,
+            'created_by' => $this->receptionist->id,
+        ]);
+
+        InvoiceItem::factory()->create([
+            'invoice_id' => $invoice->id,
+            'item_type' => 'medicine',
+            'item_name' => 'Arnica Montana 30CH',
+            'quantity' => 2,
+            'unit_price' => 150,
+            'total_price' => 300,
+            'medicine_batch_id' => $batch->id,
+        ]);
+
+        Payment::create([
+            'invoice_id' => $invoice->id,
+            'payment_number' => 'PAY-001',
+            'payment_date' => '2026-12-29',
+            'payment_method' => 'cash',
+            'amount' => 100,
+            'received_by' => $this->receptionist->id,
+        ]);
+        Payment::create([
+            'invoice_id' => $invoice->id,
+            'payment_number' => 'PAY-002',
+            'payment_date' => '2026-12-29',
+            'payment_method' => 'bkash',
+            'amount' => 120,
+            'received_by' => $this->receptionist->id,
+        ]);
+        $invoice->recalculateTotals();
+
+        $this->actingAs($this->receptionist)
+            ->get(route('admin.invoices.pos_receipt', $invoice->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Billing/Print')
+                ->where('mode', 'thermal_pos')
+                ->where('invoice.invoice_date', '2026-12-29')
+                ->where('invoice.payments.0.payment_date', '2026-12-29')
+                ->where('invoice.payments.1.payment_method', 'bkash')
+                ->where('invoice.items.0.medicine_batch.batch_number', 'ARN-30-B09')
+                ->where('cashierName', $this->receptionist->name)
+                ->where('clinic.footer_note', 'Follow up after 7 days.')
+                ->where('clinic.bkash_number', '01799999999')
+                ->where('clinic.address', 'Bogura')
+            );
+    }
 }

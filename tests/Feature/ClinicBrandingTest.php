@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\AdviceItem;
 use App\Models\ClinicSetting;
 use App\Models\Doctor;
+use App\Models\FoodRestriction;
 use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -286,5 +289,150 @@ class ClinicBrandingTest extends TestCase
         $responsePrePrinted = $this->actingAs($admin)->get(route('admin.visits.pdf', [$visit, 'pre_printed' => 1]));
         $responsePrePrinted->assertOk();
         $responsePrePrinted->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_pre_printed_and_standard_pdf_render_single_page_with_bold_bengali_fonts_and_custom_margin(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('Super Admin');
+
+        $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'clinic_name_en' => 'RemediQ Holistic Clinic',
+            'clinic_name_bn' => 'রেমেডিকিউ ক্লিনিক',
+            'phone' => '+8801700000000',
+            'address' => 'Dhaka, Bangladesh',
+            'pre_printed_top_margin_mm' => 45,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $settings = ClinicSetting::firstOrFail();
+        $this->assertSame(45, $settings->getPrescriptionConfig()['pre_printed_top_margin_mm']);
+
+        $patient = Patient::factory()->create(['name' => 'Test Patient', 'gender' => 'male']);
+        $doctor = Doctor::create(['name' => 'Dr. Test Prescriber', 'qualification' => 'BHMS', 'is_active' => true]);
+        $medicine = Medicine::create(['name' => 'Sulphur', 'potency' => '200CH', 'form' => 'drops']);
+
+        $visit = Visit::factory()->finalized()->create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => '2026-12-29',
+            'chief_complaint' => 'Chronic skin eruption and irritation.',
+            'finalized_at' => now(),
+            'finalized_by' => $admin->id,
+            'patient_snapshot' => [
+                'patient_id' => $patient->id,
+                'patient_identifier' => 'A-2026-0001',
+                'name' => 'Test Patient',
+                'gender' => 'male',
+            ],
+            'prescription_authorizer_snapshot' => [
+                'doctor_id' => $doctor->id,
+                'doctor_name' => $doctor->name,
+                'credentials' => 'BHMS',
+                'authorized_by_user_id' => $admin->id,
+                'authorized_by_name' => $admin->name,
+                'authorized_at' => now()->toISOString(),
+            ],
+        ]);
+
+        PrescriptionItem::create([
+            'visit_id' => $visit->id,
+            'medicine_id' => $medicine->id,
+            'timing' => ['morning', 'night'],
+            'before_after' => 'before',
+            'dose_qty' => 5.00,
+            'dose_unit' => 'drops',
+            'dilution_note' => 'with half a cup of water',
+            'duration_days' => null,
+            'duration_mode' => 'continue',
+            'duration_label' => 'Continue',
+            'prescription_version' => 1,
+            'prescription_snapshot' => [
+                'medicine_id' => $medicine->id,
+                'medicine_name' => $medicine->name,
+                'potency' => $medicine->potency,
+                'formulation' => $medicine->form,
+                'authorizer' => [
+                    'authorized_by_user_id' => $admin->id,
+                    'authorized_by_name' => $admin->name,
+                    'authorized_at' => now()->toISOString(),
+                ],
+                'provenance' => [
+                    'kind' => 'prescriber_authorized_capture',
+                    'status' => 'captured_at_authorization',
+                    'captured_at' => now()->toISOString(),
+                ],
+                'directions' => [
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'before',
+                    'dose_qty' => '5.00',
+                    'dose_unit' => 'drops',
+                    'dilution_note' => 'with half a cup of water',
+                    'duration_days' => null,
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                    'duration_label_bn' => 'চলবে',
+                ],
+            ],
+        ]);
+
+        $adviceIds = collect(range(1, 10))->map(fn (int $i): int => AdviceItem::create([
+            'text_bn' => "পরামর্শ {$i}",
+            'text_en' => "Advice {$i}",
+            'is_active' => true,
+        ])->id)->all();
+        $foodIds = collect(range(1, 8))->map(fn (int $i): int => FoodRestriction::create([
+            'text_bn' => "নিষেধ {$i}",
+            'text_en' => "Restriction {$i}",
+            'is_active' => true,
+        ])->id)->all();
+        $visit->adviceItems()->sync($adviceIds);
+        $visit->foodRestrictions()->sync($foodIds);
+
+        $visit->load(['patient', 'doctor', 'prescriptionItems.medicine', 'prescriptionItems.pharmaceutical', 'adviceItems', 'foodRestrictions']);
+        $config = $settings->getPrescriptionConfig();
+
+        foreach ([true, false] as $isPrePrinted) {
+            $html = view('pdf.prescription', [
+                'visit' => $visit,
+                'vital' => null,
+                'settings' => $settings,
+                'practiceType' => 'homeopathy',
+                'prescriptionConfig' => $config,
+                'isPrePrinted' => $isPrePrinted,
+                'logoBase64' => null,
+                'signatureBase64' => null,
+                'sealBase64' => null,
+            ])->render();
+
+            $this->assertStringNotContainsString('5.00 ফোটা', $html);
+            $this->assertStringContainsString('5 ফোটা', $html);
+            $this->assertStringContainsString('চলবে', $html);
+
+            if ($isPrePrinted) {
+                $this->assertStringContainsString('margin: 45mm', $html);
+                $this->assertStringNotContainsString('<div class="document-status"', $html);
+            } else {
+                $this->assertStringContainsString('<div class="document-status"', $html);
+            }
+
+            $dompdf = Pdf::loadHTML($html)->getDomPDF();
+            $dompdf->render();
+            $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
+
+            $fonts = [];
+            foreach ($dompdf->getCanvas()->get_cpdf()->objects as $obj) {
+                if (($obj['t'] ?? '') === 'font') {
+                    $fonts[] = $obj['info']['name'] ?? ($obj['info']['BaseFont'] ?? '');
+                }
+            }
+            $this->assertFalse(
+                collect($fonts)->contains(fn (string $f): bool => str_contains(strtolower($f), 'helvetica')),
+                'Expected Bengali headings not to fall back to Helvetica.'
+            );
+            $this->assertTrue(
+                collect($fonts)->contains(fn (string $f): bool => str_contains(strtolower($f), 'banglafont_bold')),
+                'Expected bold Bengali font face to be registered.'
+            );
+        }
     }
 }

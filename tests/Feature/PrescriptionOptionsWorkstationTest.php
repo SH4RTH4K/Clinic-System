@@ -338,4 +338,106 @@ class PrescriptionOptionsWorkstationTest extends TestCase
             ->post(route('admin.prescription_options.import'), ['file' => $csvFile])
             ->assertForbidden();
     }
+
+    public function test_continue_duration_configuration_and_export_import_round_trip(): void
+    {
+        $admin = $this->createUser('Super Admin');
+
+        $payload = [
+            'timing_options' => [
+                ['key' => 'morning', 'label_en' => 'Morning', 'label_bn' => 'সকাল'],
+            ],
+            'dose_units' => [
+                ['key' => 'drops', 'label_en' => 'Drops', 'label_bn' => 'ফোটা'],
+            ],
+            'meal_relations' => [
+                ['key' => 'before', 'label_en' => 'Before', 'label_bn' => 'আগে'],
+            ],
+            'dilution_instructions' => [
+                'with half a cup of water',
+            ],
+            'duration_presets' => [3, 7, 14],
+            'default_duration_days' => null,
+            'default_duration_mode' => 'continue',
+            'allow_continue_duration' => true,
+            'continue_label_en' => 'Ongoing',
+            'continue_label_bn' => 'চলমান',
+            'default_dose_qty' => 5,
+            'default_dose_unit' => 'drops',
+        ];
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.prescription_options.update'), $payload)
+            ->assertOk()
+            ->assertJsonPath('prescription_config.default_duration_mode', 'continue')
+            ->assertJsonPath('prescription_config.allow_continue_duration', true)
+            ->assertJsonPath('prescription_config.continue_label_en', 'Ongoing')
+            ->assertJsonPath('prescription_config.continue_label_bn', 'চলমান')
+            ->assertJsonPath('prescription_config.default_duration_days', 7);
+
+        $this->actingAs($admin)
+            ->get(route('admin.prescription_options.edit'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('kpis.default_duration_mode', 'continue')
+                ->where('kpis.continue_label_en', 'Ongoing')
+                ->where('kpis.continue_label_bn', 'চলমান')
+            );
+
+        $csvExport = $this->actingAs($admin)
+            ->get(route('admin.prescription_options.export', ['format' => 'csv']))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('default_duration_mode,continue', $csvExport);
+        $this->assertStringContainsString('continue_label,Ongoing,চলমান', $csvExport);
+
+        $jsonImport = UploadedFile::fake()->createWithContent('continue_config.json', json_encode([
+            'default_duration_mode' => 'continue',
+            'allow_continue_duration' => true,
+            'continue_label_en' => 'Till Next Visit',
+            'continue_label_bn' => 'পরবর্তী সাক্ষাৎ পর্যন্ত',
+        ], JSON_UNESCAPED_UNICODE));
+
+        $this->actingAs($admin)
+            ->post(route('admin.prescription_options.import'), [
+                'file' => $jsonImport,
+                'duplicate_strategy' => 'update',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $reimported = ClinicSetting::firstOrFail()->getPrescriptionConfig();
+        $this->assertSame('continue', $reimported['default_duration_mode']);
+        $this->assertSame('Till Next Visit', $reimported['continue_label_en']);
+        $this->assertSame('পরবর্তী সাক্ষাৎ পর্যন্ত', $reimported['continue_label_bn']);
+    }
+
+    public function test_update_rejects_continue_as_default_when_continue_duration_is_disabled(): void
+    {
+        $admin = $this->createUser('Super Admin');
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.prescription_options.update'), [
+                'timing_options' => [
+                    ['key' => 'morning', 'label_en' => 'Morning', 'label_bn' => 'সকাল'],
+                ],
+                'dose_units' => [
+                    ['key' => 'drops', 'label_en' => 'Drops', 'label_bn' => 'ফোটা'],
+                ],
+                'meal_relations' => [
+                    ['key' => 'before', 'label_en' => 'Before', 'label_bn' => 'আগে'],
+                ],
+                'dilution_instructions' => [],
+                'duration_presets' => [3, 7],
+                'default_duration_days' => 7,
+                'default_duration_mode' => 'continue',
+                'allow_continue_duration' => false,
+                'continue_label_en' => 'Continue',
+                'continue_label_bn' => 'চলবে',
+                'default_dose_qty' => 5,
+                'default_dose_unit' => 'drops',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['default_duration_mode']);
+    }
 }
