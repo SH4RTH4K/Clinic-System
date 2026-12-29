@@ -199,19 +199,21 @@ class PatientController extends Controller
 
     /**
      * Lightweight async patient search for visit forms.
-     * Returns only non-sensitive identifying fields; max 10 results.
+     * Returns only non-sensitive identifying fields; max 50 results.
      */
     public function search(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'q' => 'required|string|min:2|max:100',
+            'limit' => 'nullable|integer|min:1|max:50',
         ]);
 
-        $term = $request->q;
+        $term = $validated['q'];
+        $limit = (int) ($validated['limit'] ?? 50);
 
         $columns = [
             'id', 'patient_no', 'patient_series', 'patient_code', 'patient_category',
-            'old_or_other_id', 'name', 'photo_path',
+            'old_or_other_id', 'name', 'phone', 'photo_path',
             'guardian_name', 'guardian_relationship',
             'guardian_relationship_custom', 'age_years', 'age_months', 'age_days', 'gender',
         ];
@@ -219,7 +221,7 @@ class PatientController extends Controller
         $patients = Patient::select($columns)
             ->search($term)
             ->orderBy('name')
-            ->limit(10)
+            ->limit($limit)
             ->get();
 
         return response()->json($patients);

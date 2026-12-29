@@ -38,13 +38,15 @@ export default function ConventionalDrugHeader({
     );
 
     return (
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
             <span className="bg-emerald-700 text-white text-xs font-mono font-bold px-2.5 py-1 rounded-md shadow-2xs shrink-0">
                 Rx #{idx + 1} (Pharma)
             </span>
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2 min-w-[220px]">
+            <div className="w-full sm:w-auto flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2 min-w-0">
                 <div>
                     <select
+                        id={`pharma-dosage-form-${idx}`}
+                        name={`pharma_dosage_form_${idx}`}
                         value={item.dosage_form || 'Tablet'}
                         onChange={(e) => onUpdateField(idx, 'dosage_form', e.target.value)}
                         className="w-full rounded-lg border-gray-300 text-xs font-semibold py-1.5"

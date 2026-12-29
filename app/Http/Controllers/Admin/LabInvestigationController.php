@@ -121,7 +121,7 @@ class LabInvestigationController extends Controller
         $results = LabInvestigation::active()
             ->search($term)
             ->orderBy('name')
-            ->limit(25)
+            ->limit(50)
             ->get([
                 'id',
                 'name',

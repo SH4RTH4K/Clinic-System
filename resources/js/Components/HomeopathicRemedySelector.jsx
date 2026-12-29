@@ -27,7 +27,7 @@ export default function HomeopathicRemedySelector({
     );
 
     return (
-        <div className={wrapperClassName || 'flex-1 min-w-0 sm:min-w-[240px] max-w-xl space-y-1.5'}>
+        <div className={wrapperClassName || 'w-full flex-1 min-w-0 sm:min-w-[240px] max-w-xl space-y-1.5'}>
             <SearchableCombobox
                 id={`remedy-combobox-${index}`}
                 value={value || ''}

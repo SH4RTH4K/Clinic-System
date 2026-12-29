@@ -194,7 +194,8 @@ class PharmaceuticalController extends Controller
 
         $results = Pharmaceutical::active()
             ->search($term)
-            ->limit(20)
+            ->orderBy('brand_name')
+            ->limit(50)
             ->get(['id', 'brand_name', 'generic_name', 'dosage_form', 'strength', 'manufacturer']);
 
         return response()->json($results);

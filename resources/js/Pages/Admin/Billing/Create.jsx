@@ -174,7 +174,7 @@ export default function Create({
                 (p.phone && p.phone.includes(term)) ||
                 (p.patient_code && p.patient_code.toLowerCase().includes(term))
         );
-        setFilteredPatients(localMatches.slice(0, 8));
+        setFilteredPatients(localMatches.slice(0, 50));
 
         if (patientSearch.length >= 2) {
             const timer = setTimeout(async () => {
@@ -185,8 +185,8 @@ export default function Create({
                     });
                     if (res.ok) {
                         const results = await res.json();
-                        if (Array.isArray(results) && results.length > 0) {
-                            setFilteredPatients(results.slice(0, 8));
+                        if (Array.isArray(results)) {
+                            setFilteredPatients(results.slice(0, 50));
                         }
                     }
                 } catch {
@@ -503,7 +503,7 @@ export default function Create({
                         {/* 2. Pharmacy Batch Search Combobox */}
                         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs relative">
                             <div className="flex items-center justify-between mb-2">
-                                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <label htmlFor="billing-batch-search" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                                     <svg className="w-4 h-4 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                                     </svg>
@@ -528,11 +528,14 @@ export default function Create({
                                     </svg>
                                 </span>
                                 <input
+                                    id="billing-batch-search"
+                                    name="batch_search"
                                     ref={batchInputRef}
                                     type="text"
                                     value={batchQuery}
                                     onChange={(e) => setBatchQuery(e.target.value)}
                                     placeholder="Type remedy, brand name, potency, strength, or batch #..."
+                                    aria-label="Live Pharmacy Inventory Search"
                                     className="w-full rounded-lg border-slate-300 pl-9 pr-9 text-xs sm:text-sm bg-slate-50/50 shadow-2xs focus:bg-white focus:border-teal-500 focus:ring-teal-500 transition"
                                 />
                                 {batchQuery && (
@@ -540,6 +543,7 @@ export default function Create({
                                         type="button"
                                         onClick={() => { setBatchQuery(''); setShowBatchDropdown(false); }}
                                         className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-slate-400 hover:text-slate-600 font-bold"
+                                        aria-label="Clear inventory search"
                                     >
                                         ✕
                                     </button>
@@ -548,13 +552,18 @@ export default function Create({
 
                             {/* Batch Results Dropdown */}
                             {showBatchDropdown && batchResults.length > 0 && (
-                                <div className="absolute left-4 right-4 top-full mt-1 z-30 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100 animate-in fade-in">
+                                <div role="listbox" className="absolute left-4 right-4 top-full mt-1 z-30 max-h-[min(32rem,60vh)] sm:max-h-[min(34rem,65vh)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100 animate-in fade-in">
+                                    <div className="px-3 py-1 text-[10px] font-semibold text-slate-500 bg-slate-50/80 flex items-center justify-between">
+                                        <span>Matching Inventory Batches ({batchResults.length})</span>
+                                        {batchResults.length > 10 && <span className="text-teal-700">Scroll for more</span>}
+                                    </div>
                                     {batchResults.map((b) => (
                                         <button
                                             key={b.id}
                                             type="button"
+                                            role="option"
                                             onClick={() => handleAddBatchItem(b)}
-                                            className="w-full text-left p-3 hover:bg-teal-50/70 transition flex items-center justify-between gap-3 text-xs"
+                                            className="w-full text-left px-3 py-2 hover:bg-teal-50/70 transition flex items-center justify-between gap-3 text-xs"
                                         >
                                             <div className="min-w-0">
                                                 <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -848,24 +857,32 @@ export default function Create({
                                             </svg>
                                         </span>
                                         <input
+                                            id="billing-patient-search"
+                                            name="patient_search"
                                             ref={patientInputRef}
                                             type="text"
                                             value={patientSearch}
                                             onChange={(e) => setPatientSearch(e.target.value)}
                                             placeholder="Search patient by name, phone, or ID... (Ctrl+Shift+P)"
+                                            aria-label="Search patient by name, phone, or ID"
                                             className="w-full rounded-lg border-slate-300 pl-9 pr-3 text-xs shadow-2xs focus:border-teal-500 focus:ring-teal-500"
                                         />
                                     </div>
 
                                     {/* Patient Results Dropdown */}
                                     {filteredPatients.length > 0 && (
-                                        <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100 animate-in fade-in">
+                                        <div role="listbox" className="absolute left-0 right-0 top-full mt-1 z-30 max-h-[min(34rem,62vh)] sm:max-h-[min(36rem,65vh)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100 animate-in fade-in">
+                                            <div className="px-3 py-1 text-[10px] font-semibold text-slate-500 bg-slate-50/80 flex items-center justify-between">
+                                                <span>Matching Patients ({filteredPatients.length})</span>
+                                                {filteredPatients.length > 10 && <span className="text-teal-700">Scroll for more</span>}
+                                            </div>
                                             {filteredPatients.map((p) => (
                                                 <button
                                                     key={p.id}
                                                     type="button"
+                                                    role="option"
                                                     onClick={() => handleSelectPatient(p)}
-                                                    className="w-full text-left p-2.5 hover:bg-teal-50/80 transition flex items-center justify-between text-xs"
+                                                    className="w-full text-left px-3 py-2 hover:bg-teal-50/80 transition flex items-center justify-between gap-2 text-xs"
                                                 >
                                                     <div>
                                                         <div className="font-bold text-slate-900">{p.name}</div>

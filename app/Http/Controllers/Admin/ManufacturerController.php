@@ -102,7 +102,8 @@ class ManufacturerController extends Controller
 
         $results = Manufacturer::active()
             ->search($term)
-            ->limit(25)
+            ->orderBy('name')
+            ->limit(50)
             ->get(['id', 'name', 'short_name', 'type', 'phone', 'contact_person']);
 
         return response()->json($results);

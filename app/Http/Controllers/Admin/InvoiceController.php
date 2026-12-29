@@ -238,7 +238,7 @@ class InvoiceController extends Controller
         }
 
         $results = $query->orderBy('current_quantity', 'desc')
-            ->limit(25)
+            ->limit(50)
             ->get()
             ->map(function (MedicineBatch $b) {
                 $subLabel = $b->item_type === 'remedy'

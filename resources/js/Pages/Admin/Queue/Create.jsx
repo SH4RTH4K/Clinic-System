@@ -237,11 +237,13 @@ export default function Create({
                                 <div className="space-y-4">
                                     {/* Patient Lookup Combobox */}
                                     <div ref={searchRef} className="relative">
-                                        <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
+                                        <label htmlFor="queue-patient-search" className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
                                             Search or Select Patient <span className="text-red-500">*</span>
                                         </label>
                                         <div className="relative">
                                             <input
+                                                id="queue-patient-search"
+                                                name="patient_search"
                                                 type="text"
                                                 value={searchQuery}
                                                 onChange={(e) => {
@@ -277,18 +279,20 @@ export default function Create({
 
                                         {/* Dropdown Results */}
                                         {showDropdown && (
-                                            <div className="absolute z-20 mt-1 w-full bg-white rounded-xl shadow-xl border border-neutral-200 max-h-64 overflow-y-auto">
+                                            <div role="listbox" className="absolute z-20 mt-1 w-full bg-white rounded-xl shadow-xl border border-neutral-200 max-h-[min(34rem,62vh)] sm:max-h-[min(36rem,65vh)] overflow-y-auto overscroll-contain">
                                                 {liveResults.length > 0 ? (
                                                     <div className="p-1">
-                                                        <div className="px-3 py-1.5 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                                                            Search Results ({liveResults.length})
+                                                        <div className="px-3 py-1 text-[11px] font-bold text-neutral-500 uppercase tracking-wider flex items-center justify-between">
+                                                            <span>Search Results ({liveResults.length})</span>
+                                                            {liveResults.length > 10 && <span className="text-[10px] font-semibold text-emerald-700 normal-case">Scroll for more</span>}
                                                         </div>
                                                         {liveResults.map((p) => (
                                                             <button
                                                                 type="button"
+                                                                role="option"
                                                                 key={p.id}
                                                                 onClick={() => handleSelectPatient(p)}
-                                                                className="w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-50 transition flex items-center justify-between group"
+                                                                className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-emerald-50 transition flex items-center justify-between group"
                                                             >
                                                                 <div className="flex items-center gap-2.5">
                                                                     <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-xs">
@@ -317,15 +321,17 @@ export default function Create({
                                                     </div>
                                                 ) : (
                                                     <div className="p-1">
-                                                        <div className="px-3 py-1.5 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                                                            Recent Patients ({patients.length})
+                                                        <div className="px-3 py-1 text-[11px] font-bold text-neutral-500 uppercase tracking-wider flex items-center justify-between">
+                                                            <span>Recent Patients ({patients.length})</span>
+                                                            {patients.length > 10 && <span className="text-[10px] font-semibold text-emerald-700 normal-case">Scroll to view all</span>}
                                                         </div>
-                                                        {patients.slice(0, 15).map((p) => (
+                                                        {patients.slice(0, 50).map((p) => (
                                                             <button
                                                                 type="button"
+                                                                role="option"
                                                                 key={p.id}
                                                                 onClick={() => handleSelectPatient(p)}
-                                                                className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-50 transition flex items-center justify-between"
+                                                                className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-neutral-50 transition flex items-center justify-between"
                                                             >
                                                                 <div className="flex items-center gap-2.5">
                                                                     <div className="w-7 h-7 rounded-full bg-neutral-100 text-neutral-700 font-bold flex items-center justify-center text-xs">

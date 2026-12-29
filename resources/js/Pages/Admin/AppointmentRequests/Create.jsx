@@ -192,10 +192,13 @@ export default function Create({
                                             {/* Async Patient Search Combobox */}
                                             <div className="relative">
                                                 <input
+                                                    id="appointment-patient-search"
+                                                    name="patient_search"
                                                     type="text"
                                                     value={searchQuery}
                                                     onChange={(e) => setSearchQuery(e.target.value)}
                                                     placeholder="Search registered patient by name, phone, code (P-XXXX)..."
+                                                    aria-label="Search registered patient by name, phone, or code"
                                                     className="w-full pl-9 pr-8 py-2 bg-gray-50 border border-gray-300 rounded-lg text-xs focus:bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition"
                                                 />
                                                 <span className="absolute left-3 top-2.5 text-gray-400 text-xs">🔍</span>
@@ -207,15 +210,20 @@ export default function Create({
 
                                                 {/* Dropdown search results */}
                                                 {searchResults.length > 0 && (
-                                                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 max-h-56 overflow-y-auto divide-y divide-gray-100">
+                                                    <div role="listbox" className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 max-h-[min(34rem,62vh)] sm:max-h-[min(36rem,65vh)] overflow-y-auto overscroll-contain divide-y divide-gray-100">
+                                                        <div className="px-3 py-1 text-[10px] font-semibold text-gray-500 bg-gray-50/80 flex items-center justify-between">
+                                                            <span>Matching Patients ({searchResults.length})</span>
+                                                            {searchResults.length > 10 && <span className="text-primary-700">Scroll for more</span>}
+                                                        </div>
                                                         {searchResults.map((p) => {
                                                             const code = p.patient_code || `${p.patient_no || ''}${p.patient_series || ''}`;
                                                             return (
                                                                 <button
                                                                     key={p.id}
                                                                     type="button"
+                                                                    role="option"
                                                                     onClick={() => handleSelectPatient(p)}
-                                                                    className="w-full text-left p-3 hover:bg-primary-50/60 transition flex items-center justify-between"
+                                                                    className="w-full text-left px-3 py-2 hover:bg-primary-50/60 transition flex items-center justify-between gap-2"
                                                                 >
                                                                     <div>
                                                                         <div className="font-bold text-gray-900 text-xs">{p.name}</div>
@@ -240,8 +248,8 @@ export default function Create({
                                                     <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
                                                         Recent Clinic Patients (সাম্প্রতিক রোগী):
                                                     </div>
-                                                    <div className="flex flex-wrap gap-1.5">
-                                                        {recentPatients.slice(0, 6).map((rp) => (
+                                                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                                                        {recentPatients.slice(0, 12).map((rp) => (
                                                             <button
                                                                 key={rp.id}
                                                                 type="button"

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 
 const TYPE_BADGES = {
     allopathic: { label: 'Allopathy', icon: '💊', badge: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800' },
@@ -13,7 +13,8 @@ export default function SearchableCombobox({
     onSelect,
     options = [],
     placeholder = 'Search...',
-    id = 'searchable-combobox',
+    id = '',
+    name = '',
     className = '',
     labelKey = 'name',
     valueKey = null,
@@ -22,10 +23,16 @@ export default function SearchableCombobox({
     allowCustom = true,
     required = false,
     disabled = false,
+    maxResults = 150,
 }) {
+    const generatedId = useId();
+    const resolvedId = id || `searchable-combobox-${generatedId}`;
+    const resolvedName = name || resolvedId;
     const [isOpen, setIsOpen] = useState(false);
     const [hasTypedFilter, setHasTypedFilter] = useState(false);
+    const [highlightedIndex, setHighlightedIndex] = useState(-1);
     const containerRef = useRef(null);
+    const optionRefs = useRef([]);
 
     // Helper to resolve display label from value
     const resolveDisplayLabel = (val) => {
@@ -50,6 +57,7 @@ export default function SearchableCombobox({
             if (containerRef.current && !containerRef.current.contains(e.target)) {
                 setIsOpen(false);
                 setHasTypedFilter(false);
+                setHighlightedIndex(-1);
                 // If custom is not allowed and query does not match selected value, reset
                 if (!allowCustom) {
                     setQuery(resolveDisplayLabel(value));
@@ -60,7 +68,7 @@ export default function SearchableCombobox({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [value, allowCustom, options]);
 
-    const filteredOptions = (!hasTypedFilter || query.trim() === ''
+    const allFilteredOptions = !hasTypedFilter || query.trim() === ''
         ? options
         : options.filter((opt) => {
             const q = query.toLowerCase();
@@ -85,12 +93,36 @@ export default function SearchableCombobox({
             ].filter(Boolean);
 
             return textFields.some((field) => String(field).toLowerCase().includes(q));
-        })).slice(0, 60);
+        });
+
+    const filteredOptions = maxResults > 0
+        ? allFilteredOptions.slice(0, maxResults)
+        : allFilteredOptions;
+    const isTruncated = allFilteredOptions.length > filteredOptions.length;
+
+    useEffect(() => {
+        if (!isOpen) {
+            setHighlightedIndex(-1);
+            return;
+        }
+        setHighlightedIndex((prev) => {
+            if (filteredOptions.length === 0) return -1;
+            if (prev >= filteredOptions.length) return filteredOptions.length - 1;
+            return prev;
+        });
+    }, [isOpen, filteredOptions.length]);
+
+    useEffect(() => {
+        if (isOpen && highlightedIndex >= 0 && optionRefs.current[highlightedIndex]) {
+            optionRefs.current[highlightedIndex].scrollIntoView({ block: 'nearest' });
+        }
+    }, [isOpen, highlightedIndex]);
 
     const handleInputChange = (e) => {
         const text = e.target.value;
         setQuery(text);
         setHasTypedFilter(true);
+        setHighlightedIndex(0);
         if (allowCustom) {
             if (onChange) onChange(text);
         }
@@ -101,6 +133,7 @@ export default function SearchableCombobox({
         const displayText = opt[labelKey] || opt.name || '';
         setQuery(displayText);
         setHasTypedFilter(false);
+        setHighlightedIndex(-1);
 
         if (onSelect) {
             onSelect(opt);
@@ -116,9 +149,48 @@ export default function SearchableCombobox({
     const handleClear = () => {
         setQuery('');
         setHasTypedFilter(false);
+        setHighlightedIndex(-1);
         if (onSelect) onSelect(null);
         if (onChange) onChange(valueKey ? '' : '');
         setIsOpen(false);
+    };
+
+    const handleInputKeyDown = (e) => {
+        if (disabled) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!isOpen) {
+                setHasTypedFilter(false);
+                setIsOpen(true);
+                setHighlightedIndex(filteredOptions.length > 0 ? 0 : -1);
+                return;
+            }
+            if (filteredOptions.length > 0) {
+                setHighlightedIndex((prev) => (prev + 1) % filteredOptions.length);
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!isOpen) {
+                setHasTypedFilter(false);
+                setIsOpen(true);
+                setHighlightedIndex(filteredOptions.length > 0 ? filteredOptions.length - 1 : -1);
+                return;
+            }
+            if (filteredOptions.length > 0) {
+                setHighlightedIndex((prev) => (prev <= 0 ? filteredOptions.length - 1 : prev - 1));
+            }
+        } else if (e.key === 'Enter' && isOpen && highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
+            e.preventDefault();
+            handleSelectOption(filteredOptions[highlightedIndex]);
+        } else if (e.key === 'Escape' && isOpen) {
+            e.preventDefault();
+            setIsOpen(false);
+            setHighlightedIndex(-1);
+        } else if (e.key === 'Tab') {
+            setIsOpen(false);
+            setHighlightedIndex(-1);
+        }
     };
 
     return (
@@ -134,11 +206,18 @@ export default function SearchableCombobox({
                 {/* Search Text Input Field */}
                 <input
                     type="text"
-                    id={id}
+                    id={resolvedId}
+                    name={resolvedName}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={isOpen}
+                    aria-controls={`${resolvedId}-listbox`}
+                    aria-activedescendant={isOpen && highlightedIndex >= 0 ? `${resolvedId}-option-${highlightedIndex}` : undefined}
                     required={required && !value}
                     disabled={disabled}
                     value={query}
                     onChange={handleInputChange}
+                    onKeyDown={handleInputKeyDown}
                     onFocus={() => {
                         if (!disabled) {
                             setHasTypedFilter(false);
@@ -158,6 +237,7 @@ export default function SearchableCombobox({
                             onClick={handleClear}
                             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-md transition"
                             title="Clear search text"
+                            aria-label="Clear search text"
                         >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -175,6 +255,7 @@ export default function SearchableCombobox({
                         }}
                         className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-md transition disabled:opacity-40"
                         title="Toggle options list"
+                        aria-label="Toggle options list"
                     >
                         <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
@@ -185,51 +266,81 @@ export default function SearchableCombobox({
 
             {/* Interactive Dropdown Results Panel */}
             {isOpen && (
-                <div className="absolute z-50 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl py-1 text-xs">
+                <div
+                    id={`${resolvedId}-listbox`}
+                    role="listbox"
+                    className="absolute z-50 left-0 right-0 mt-1 max-h-[min(34rem,62vh)] sm:max-h-[min(36rem,68vh)] overflow-y-auto overscroll-contain rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl py-1 text-xs"
+                >
                     {filteredOptions.length > 0 ? (
-                        filteredOptions.map((opt) => {
-                            const displayText = opt[labelKey] || opt.name || '';
-                            const secondaryText = typeof subLabel === 'function'
-                                ? subLabel(opt)
-                                : (subLabel ? opt[subLabel] : (opt.name_bn || opt.short_name || ''));
+                        <>
+                            {allFilteredOptions.length > 1 && (
+                                <div className="px-3 py-1 text-[10px] font-medium text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/70 flex items-center justify-between">
+                                    <span>
+                                        {isTruncated
+                                            ? `Showing ${filteredOptions.length} of ${allFilteredOptions.length} matches — type to filter`
+                                            : `${allFilteredOptions.length} matching items`}
+                                    </span>
+                                    {allFilteredOptions.length > 10 && (
+                                        <span className="text-[10px] text-teal-600 dark:text-teal-400">Scroll for more</span>
+                                    )}
+                                </div>
+                            )}
+                            {filteredOptions.map((opt, index) => {
+                                const displayText = opt[labelKey] || opt.name || '';
+                                const secondaryText = typeof subLabel === 'function'
+                                    ? subLabel(opt)
+                                    : (subLabel ? opt[subLabel] : (opt.name_bn || opt.short_name || ''));
 
-                            const badgeType = opt[badgeKey];
-                            const badge = badgeType && TYPE_BADGES[badgeType];
-                            const isSelected = valueKey
-                                ? String(value) === String(opt[valueKey])
-                                : query.toLowerCase() === displayText.toLowerCase();
+                                const badgeType = opt[badgeKey];
+                                const badge = badgeType && TYPE_BADGES[badgeType];
+                                const isSelected = valueKey
+                                    ? String(value) === String(opt[valueKey])
+                                    : query.toLowerCase() === displayText.toLowerCase();
+                                const isHighlighted = index === highlightedIndex;
 
-                            return (
-                                <button
-                                    key={opt.id || displayText}
-                                    type="button"
-                                    onClick={() => handleSelectOption(opt)}
-                                    className={`w-full px-3 py-2 text-left transition flex items-center justify-between gap-2 hover:bg-teal-50 dark:hover:bg-gray-700/60 ${
-                                        isSelected ? 'bg-teal-50/80 dark:bg-gray-700 font-semibold text-teal-800 dark:text-teal-300' : 'text-gray-800 dark:text-gray-200'
-                                    }`}
-                                >
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="truncate">{displayText}</span>
-                                            {opt.potency && (
-                                                <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
-                                                    {opt.potency}
-                                                </span>
+                                return (
+                                    <button
+                                        key={opt.id || displayText}
+                                        id={`${resolvedId}-option-${index}`}
+                                        ref={(el) => {
+                                            optionRefs.current[index] = el;
+                                        }}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onClick={() => handleSelectOption(opt)}
+                                        onMouseEnter={() => setHighlightedIndex(index)}
+                                        className={`w-full px-3 py-1.5 sm:py-2 text-left transition flex items-center justify-between gap-2 hover:bg-teal-50 dark:hover:bg-gray-700/60 ${
+                                            isSelected
+                                                ? 'bg-teal-50/80 dark:bg-gray-700 font-semibold text-teal-800 dark:text-teal-300'
+                                                : isHighlighted
+                                                    ? 'bg-teal-50/70 dark:bg-gray-700/60 text-gray-900 dark:text-white'
+                                                    : 'text-gray-800 dark:text-gray-200'
+                                        }`}
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="truncate">{displayText}</span>
+                                                {opt.potency && (
+                                                    <span className="shrink-0 text-[10px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
+                                                        {opt.potency}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {secondaryText && (
+                                                <p className="text-[10px] text-gray-600 dark:text-gray-300 truncate mt-0.5">{secondaryText}</p>
                                             )}
                                         </div>
-                                        {secondaryText && (
-                                            <p className="text-[10px] text-gray-400 truncate mt-0.5">{secondaryText}</p>
+                                        {badge && (
+                                            <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 ${badge.badge}`}>
+                                                <span>{badge.icon}</span>
+                                                <span>{badge.label}</span>
+                                            </span>
                                         )}
-                                    </div>
-                                    {badge && (
-                                        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 ${badge.badge}`}>
-                                            <span>{badge.icon}</span>
-                                            <span>{badge.label}</span>
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })
+                                    </button>
+                                );
+                            })}
+                        </>
                     ) : (
                         <div className="px-3 py-2 text-gray-500 text-center">
                             <p className="text-[11px] font-medium">No matching items found in catalog.</p>

@@ -925,8 +925,8 @@ export default function Create({
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 1: Patient & Consultation Context
                     ════════════════════════════════════════════════════════════════ */}
-                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 flex items-center justify-between">
+                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-visible">
+                        <div className="bg-gray-50/80 px-5 py-3 border-b border-gray-200 rounded-t-xl flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <span className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">
                                     1
@@ -940,7 +940,7 @@ export default function Create({
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                                 {/* Patient Selection (7 cols) */}
                                 <div className="lg:col-span-7">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                                    <label htmlFor="visit-patient-search" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                                         Patient (রোগী) <span className="text-red-500">*</span>
                                     </label>
 
@@ -1071,6 +1071,8 @@ export default function Create({
                                             <div className="relative" ref={patientSearchContainer}>
                                                 <div className="relative">
                                                     <input
+                                                        id="visit-patient-search"
+                                                        name="patient_search"
                                                         type="text"
                                                         value={patientQuery}
                                                         onChange={(e) => handlePatientSearch(e.target.value)}
@@ -1108,7 +1110,11 @@ export default function Create({
                                                 </div>
 
                                                 {showDropdown && patientResults.length > 0 && (
-                                                    <ul id="visit-patient-search-results" role="listbox" className="absolute z-50 bg-white border border-gray-200 rounded-xl shadow-xl w-full mt-1.5 max-h-64 overflow-y-auto divide-y divide-gray-100">
+                                                    <ul id="visit-patient-search-results" role="listbox" className="absolute z-50 bg-white border border-gray-200 rounded-xl shadow-xl w-full mt-1.5 max-h-[min(36rem,62vh)] overflow-y-auto overscroll-contain divide-y divide-gray-100">
+                                                        <li className="px-3 sm:px-3.5 py-1.5 text-[11px] font-semibold text-gray-500 bg-gray-50/95 sticky top-0 z-10 flex items-center justify-between">
+                                                            <span>Matching Patients ({patientResults.length})</span>
+                                                            {patientResults.length > 10 && <span className="text-primary-700">Scroll for more</span>}
+                                                        </li>
                                                         {patientResults.map((p) => (
                                                             <li key={p.id}>
                                                                 <button
@@ -1117,22 +1123,22 @@ export default function Create({
                                                                     aria-selected="false"
                                                                     onMouseDown={(event) => event.preventDefault()}
                                                                     onClick={() => selectPatient(p)}
-                                                                    className="w-full min-h-12 px-4 py-3 cursor-pointer hover:bg-primary-50 focus:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 transition flex items-center justify-between text-left touch-manipulation"
+                                                                    className="w-full min-h-11 px-3 py-1.5 sm:px-3.5 sm:py-1.5 cursor-pointer hover:bg-primary-50 focus:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 transition flex items-center justify-between gap-2 text-left touch-manipulation"
                                                                 >
-                                                                    <div className="flex items-center gap-3">
+                                                                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                                                                         {(p.photo_url || p.photo_path) ? (
-                                                                            <img src={p.photo_url || `/admin/patients/${p.id}/photo`} alt={p.name} className="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0" />
+                                                                            <img src={p.photo_url || `/admin/patients/${p.id}/photo`} alt={p.name} className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-gray-200 flex-shrink-0" />
                                                                         ) : (
-                                                                            <div className="w-9 h-9 rounded-full bg-primary-100 text-primary-800 font-bold text-xs flex items-center justify-center border border-primary-200 flex-shrink-0">
+                                                                            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary-100 text-primary-800 font-bold text-xs flex items-center justify-center border border-primary-200 flex-shrink-0">
                                                                                 {p.name.charAt(0).toUpperCase()}
                                                                             </div>
                                                                         )}
-                                                                        <div>
-                                                                            <div className="flex items-center gap-2 flex-wrap">
-                                                                                <span className="font-bold text-primary-900 text-sm">
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
+                                                                                <span className="font-bold text-primary-900 text-xs sm:text-sm">
                                                                                     {p.name}
                                                                                 </span>
-                                                                                <span className="text-gray-500 text-xs">
+                                                                                <span className="text-gray-500 text-[11px] sm:text-xs">
                                                                                     ({p.gender}, {p.age_years ?? '?'} yrs)
                                                                                 </span>
                                                                                 {p.old_or_other_id && (
@@ -1141,20 +1147,29 @@ export default function Create({
                                                                                     </span>
                                                                                 )}
                                                                             </div>
-                                                                            <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
-                                                                                {p.phone && <span>📞 <strong className="text-gray-700">{p.phone}</strong></span>}
-                                                                                {p.phone && p.address && <span>•</span>}
-                                                                                {p.address && <span className="truncate max-w-xs">📍 {p.address}</span>}
+                                                                            <div className="text-[11px] sm:text-xs text-gray-500 mt-0.5 flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                                                                {p.phone && (
+                                                                                    <span className="inline-flex items-center gap-1 font-mono text-gray-800 font-semibold">
+                                                                                        <span>📞</span>
+                                                                                        <span>{p.phone}</span>
+                                                                                    </span>
+                                                                                )}
+                                                                                {p.address && (
+                                                                                    <>
+                                                                                        {p.phone && <span>•</span>}
+                                                                                        <span className="truncate max-w-[160px] sm:max-w-xs">📍 {p.address}</span>
+                                                                                    </>
+                                                                                )}
                                                                                 {p.guardian_name && (
                                                                                     <>
-                                                                                        <span>•</span>
-                                                                                        <span>C/O: {p.guardian_name} ({p.guardian_relationship || 'Contact'})</span>
+                                                                                        {(p.phone || p.address) && <span>•</span>}
+                                                                                        <span className="truncate max-w-[180px] sm:max-w-none">C/O: {p.guardian_name} ({p.guardian_relationship || 'Contact'})</span>
                                                                                     </>
                                                                                 )}
                                                                             </div>
                                                                         </div>
                                                                     </div>
-                                                                    <span className="font-mono text-xs font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded flex-shrink-0">
+                                                                    <span className="font-mono text-[10px] sm:text-xs font-semibold bg-gray-100 text-gray-700 px-1.5 py-0.5 sm:px-2 rounded flex-shrink-0">
                                                                         {p.patient_identifier || `${p.patient_no}${p.patient_series || ''}`}
                                                                     </span>
                                                                 </button>
@@ -1401,8 +1416,8 @@ export default function Create({
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 4: Rx / Prescription Pad (The Main Consultation Center)
                     ════════════════════════════════════════════════════════════════ */}
-                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                        <div className="bg-primary-900 text-white px-5 py-3.5 flex flex-wrap justify-between items-center gap-3">
+                    <div className="bg-white rounded-xl shadow-xs border border-gray-200 overflow-visible">
+                        <div className="bg-primary-900 text-white px-5 py-3.5 rounded-t-xl flex flex-wrap justify-between items-center gap-3">
                             <div className="flex items-center gap-3">
                                 <span className="w-7 h-7 rounded-full bg-white/20 text-white flex items-center justify-center font-bold text-sm">
                                     Rx
@@ -1494,10 +1509,10 @@ export default function Create({
                                         return (
                                             <div
                                                 key={idx}
-                                                className="bg-white border border-emerald-300 rounded-xl shadow-xs overflow-hidden hover:border-emerald-400 transition"
+                                                className="bg-white border border-emerald-300 rounded-xl shadow-xs overflow-visible hover:border-emerald-400 transition"
                                             >
                                                 {/* Pharma Row Header */}
-                                                <div className="bg-emerald-50/90 px-4 py-2.5 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                                                <div className="bg-emerald-50/90 px-3 sm:px-4 py-2.5 border-b border-emerald-200 rounded-t-xl flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                                                     <ConventionalDrugHeader
                                                         item={item}
                                                         idx={idx}
@@ -1617,12 +1632,28 @@ export default function Create({
                                     return (
                                         <div
                                             key={idx}
-                                            className="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden hover:border-primary-300 transition"
+                                            className="bg-white border border-gray-200 rounded-xl shadow-xs overflow-visible hover:border-primary-300 transition"
                                         >
                                         {/* Medicine Row Header */}
-                                        <div className="bg-gray-50/90 px-4 py-2.5 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-                                            <div className="flex items-start gap-3 flex-1 min-w-[260px]">
-                                                <span className="bg-primary-800 text-white text-xs font-mono font-bold px-2.5 py-1.5 rounded-md shadow-2xs shrink-0">
+                                        <div className="bg-gray-50/90 px-3 sm:px-4 py-2.5 border-b border-gray-200 rounded-t-xl flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
+                                            <div className="flex items-center justify-between gap-2 sm:hidden">
+                                                <span className="bg-primary-800 text-white text-xs font-mono font-bold px-2.5 py-1 rounded-md shadow-2xs shrink-0">
+                                                    Rx #{idx + 1}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removePrescriptionRow(idx)}
+                                                    className="text-gray-400 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                                                    title="Remove medicine"
+                                                >
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                    </svg>
+                                                    <span>Delete</span>
+                                                </button>
+                                            </div>
+                                            <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                <span className="hidden sm:inline-block bg-primary-800 text-white text-xs font-mono font-bold px-2.5 py-1.5 rounded-md shadow-2xs shrink-0">
                                                     Rx #{idx + 1}
                                                 </span>
                                                 <HomeopathicRemedySelector
@@ -1637,7 +1668,7 @@ export default function Create({
                                             <button
                                                 type="button"
                                                 onClick={() => removePrescriptionRow(idx)}
-                                                className="text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                                                className="hidden sm:flex text-gray-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-md transition cursor-pointer items-center gap-1 text-xs font-semibold shrink-0"
                                                 title="Remove medicine"
                                             >
                                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1910,7 +1941,7 @@ export default function Create({
                                     {data.advice_items.length === defaultAdvice.length ? 'Clear All' : 'Select All'}
                                 </button>
                             </div>
-                            <div className="p-4 space-y-2 max-h-52 overflow-y-auto">
+                            <div className="p-4 space-y-2 max-h-[min(28rem,55vh)] overflow-y-auto overscroll-contain">
                                 {defaultAdvice.map((a) => (
                                     <label
                                         key={a.id}
@@ -1958,7 +1989,7 @@ export default function Create({
                                     {data.food_restrictions.length === defaultFood.length ? 'Clear All' : 'Select All'}
                                 </button>
                             </div>
-                            <div className="p-4 space-y-2 max-h-52 overflow-y-auto">
+                            <div className="p-4 space-y-2 max-h-[min(28rem,55vh)] overflow-y-auto overscroll-contain">
                                 {defaultFood.map((f) => (
                                     <label
                                         key={f.id}
