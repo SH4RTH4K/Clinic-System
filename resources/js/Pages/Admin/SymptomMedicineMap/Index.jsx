@@ -611,7 +611,9 @@ export default function Index({
                                 🔍
                             </span>
                             <input
+                                id="symptom-map-search"
                                 type="text"
+                                aria-label="Search mappings by symptom, remedy, notes, or source citation"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search by symptom, remedy, notes, or source citation..."
@@ -631,6 +633,8 @@ export default function Index({
                         {/* Chapter Filter */}
                         <div>
                             <select
+                                id="symptom-map-chapter"
+                                aria-label="Filter mappings by Kent chapter"
                                 value={category}
                                 onChange={(e) => setCategory(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -647,6 +651,8 @@ export default function Index({
                         {/* Grade Filter */}
                         <div>
                             <select
+                                id="symptom-map-priority"
+                                aria-label="Filter mappings by repertory grade"
                                 value={priority}
                                 onChange={(e) => setPriority(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -662,6 +668,8 @@ export default function Index({
                         {/* Trashed Status & Reset */}
                         <div className="flex items-center gap-2">
                             <select
+                                id="symptom-map-trashed"
+                                aria-label="Filter active or archived mappings"
                                 value={trashed}
                                 onChange={(e) => setTrashed(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-xs sm:text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -689,9 +697,10 @@ export default function Index({
                         columns={columns}
                         data={maps.data}
                         keyExtractor={(m) => m.id}
+                        showRowNumbers
+                        rowNumberStart={maps?.from || 1}
                         emptyMessage="No symptom-medicine mappings match the selected criteria."
                     />
-                    {maps.links && <Pagination links={maps.links} />}
                 </div>
 
                 {/* Mobile Touch Cards View (visible on mobile only) */}
@@ -701,7 +710,9 @@ export default function Index({
                             No symptom-medicine mappings match the selected criteria.
                         </div>
                     ) : (
-                        maps.data.map((m) => (
+                        maps.data.map((m, idx) => {
+                            const serialNo = (maps?.from || 1) + idx;
+                            return (
                             <div
                                 key={m.id}
                                 className={`bg-white rounded-xl border p-4 shadow-xs space-y-3 ${
@@ -711,6 +722,9 @@ export default function Index({
                                 {/* Header: Code & Chapter + Grade */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                            #{serialNo}
+                                        </span>
                                         {m.symptom?.code && (
                                             <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-mono text-[10px] font-semibold border border-gray-200">
                                                 {m.symptom.code}
@@ -796,15 +810,22 @@ export default function Index({
                                     </div>
                                 </div>
                             </div>
-                        ))
-                    )}
-
-                    {maps.links && (
-                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                            <Pagination links={maps.links} />
-                        </div>
+                            );
+                        })
                     )}
                 </div>
+
+                {(maps?.total > 0 || (maps?.links && maps.links.length > 3)) && (
+                    <div className="bg-white rounded-xl border border-gray-200 px-4 pb-4">
+                        <Pagination
+                            links={maps.links}
+                            from={maps.from}
+                            to={maps.to}
+                            total={maps.total}
+                            itemLabel="mappings"
+                        />
+                    </div>
+                )}
 
                 {/* Confirmation Dialogs */}
                 <ConfirmDialog

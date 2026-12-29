@@ -519,6 +519,7 @@ export default function Index({
                         {/* Unified Smart Search Input */}
                         <div className="flex-1 min-w-[220px] sm:w-80 md:w-96">
                             <TextInput
+                                id="visits-search"
                                 type="text"
                                 aria-label="Search visits by patient, phone, ID, doctor or diagnosis"
                                 value={data.search}
@@ -727,6 +728,8 @@ export default function Index({
                         columns={columns}
                         data={visits.data || []}
                         isLoading={processing}
+                        showRowNumbers
+                        rowNumberStart={visits?.from || 1}
                         tableClassName="min-w-[950px]"
                         emptyMessage="No clinical visits recorded yet matching the criteria."
                     />
@@ -739,7 +742,8 @@ export default function Index({
                             Loading clinical consultations...
                         </div>
                     ) : visits.data && visits.data.length > 0 ? (
-                        visits.data.map((v) => {
+                        visits.data.map((v, idx) => {
+                            const serialNo = (visits?.from || 1) + idx;
                             const p = v.patient;
                             const diagnosis = v.final_diagnosis || v.provisional_diagnosis;
                             const cleanPhone = p?.phone ? p.phone.replace(/[^0-9]/g, '') : '';
@@ -768,6 +772,9 @@ export default function Index({
                                             )}
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                                                        #{serialNo}
+                                                    </span>
                                                     <Link
                                                         href={route('admin.patients.show', v.patient_id)}
                                                         className="font-bold text-gray-900 text-sm hover:text-primary-600 transition"
@@ -850,10 +857,11 @@ export default function Index({
                                                                 href={`https://wa.me/${cleanPhone.startsWith('88') ? cleanPhone : '88' + cleanPhone}`}
                                                                 target="_blank"
                                                                 rel="noreferrer"
-                                                                className="text-emerald-600 hover:text-emerald-700"
+                                                                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 transition"
+                                                                aria-label={`Chat on WhatsApp with ${p?.name || 'Patient'}`}
                                                                 title="Chat on WhatsApp"
                                                             >
-                                                                <svg className="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="currentColor">
+                                                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                                                                     <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.074-2.127-.521-1.625-.676-2.656-2.34-2.736-2.449-.079-.11-1.002-1.334-1.002-2.544 0-1.21.636-1.805.862-2.052.226-.247.493-.309.658-.309.165 0 .329.002.473.009.153.008.358-.058.559.426.208.502.71 1.732.772 1.859.062.127.103.275.02.439-.082.164-.124.267-.246.411-.123.144-.26.321-.371.431-.124.123-.253.257-.109.505.144.247.641 1.058 1.378 1.716.949.847 1.751 1.11 2.001 1.233.249.123.395.109.541-.059.146-.168.625-.728.791-.977.166-.249.332-.207.559-.123.228.084 1.442.68 1.69 1.139.248.459.248.868.104 1.273z" />
                                                                 </svg>
                                                             </a>
@@ -902,7 +910,7 @@ export default function Index({
                                         <div className="grid grid-cols-3 gap-1.5">
                                             <Link
                                                 href={route('admin.visits.show', v.id)}
-                                                className="rounded-lg border border-gray-200 bg-white py-1.5 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition text-center"
+                                                className="min-h-[44px] rounded-lg border border-gray-200 bg-white py-2 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition flex items-center justify-center"
                                             >
                                                 View Rx
                                             </Link>
@@ -910,7 +918,7 @@ export default function Index({
                                                 href={route('admin.visits.pdf', v.id)}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="rounded-lg border border-primary-200 bg-primary-50 py-1.5 px-2 text-xs font-bold text-primary-700 hover:bg-primary-100 transition text-center"
+                                                className="min-h-[44px] rounded-lg border border-primary-200 bg-primary-50 py-2 px-2 text-xs font-bold text-primary-700 hover:bg-primary-100 transition flex items-center justify-center"
                                             >
                                                 PDF
                                             </a>
@@ -918,7 +926,7 @@ export default function Index({
                                                 type="button"
                                                 onClick={() => handleWhatsAppShare(v.id)}
                                                 disabled={sharingWhatsAppId === v.id}
-                                                className="rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition flex items-center justify-center gap-1"
+                                                className="min-h-[44px] rounded-lg border border-emerald-200 bg-emerald-50 py-2 px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition flex items-center justify-center gap-1"
                                             >
                                                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                                                     <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.074-2.127-.521-1.625-.676-2.656-2.34-2.736-2.449-.079-.11-1.002-1.334-1.002-2.544 0-1.21.636-1.805.862-2.052.226-.247.493-.309.658-.309.165 0 .329.002.473.009.153.008.358-.058.559.426.208.502.71 1.732.772 1.859.062.127.103.275.02.439-.082.164-.124.267-.246.411-.123.144-.26.321-.371.431-.124.123-.253.257-.109.505.144.247.641 1.058 1.378 1.716.949.847 1.751 1.11 2.001 1.233.249.123.395.109.541-.059.146-.168.625-.728.791-.977.166-.249.332-.207.559-.123.228.084 1.442.68 1.69 1.139.248.459.248.868.104 1.273z" />
@@ -931,7 +939,7 @@ export default function Index({
                                             {canUpdate ? (
                                                 <Link
                                                     href={route('admin.visits.edit', v.id)}
-                                                    className="rounded-lg border border-gray-200 bg-white py-1.5 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition text-center"
+                                                    className="min-h-[44px] rounded-lg border border-gray-200 bg-white py-2 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition flex items-center justify-center"
                                                 >
                                                     Edit
                                                 </Link>
@@ -939,7 +947,7 @@ export default function Index({
                                             {canViewOpdCard && v.patient_id ? (
                                                 <Link
                                                     href={route('admin.patients.opd_card', v.patient_id)}
-                                                    className="rounded-lg border border-teal-200 bg-teal-50 py-1.5 px-2 text-xs font-semibold text-teal-700 hover:bg-teal-100 transition text-center"
+                                                    className="min-h-[44px] rounded-lg border border-teal-200 bg-teal-50 py-2 px-2 text-xs font-semibold text-teal-700 hover:bg-teal-100 transition flex items-center justify-center"
                                                 >
                                                     OPD Card
                                                 </Link>
@@ -948,7 +956,7 @@ export default function Index({
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeleteId(v.id)}
-                                                    className="rounded-lg border border-rose-200 bg-rose-50 py-1.5 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 transition text-center"
+                                                    className="min-h-[44px] rounded-lg border border-rose-200 bg-rose-50 py-2 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 transition flex items-center justify-center"
                                                 >
                                                     Delete
                                                 </button>
@@ -965,7 +973,13 @@ export default function Index({
                     )}
                 </div>
 
-                <Pagination links={visits.links} />
+                <Pagination
+                    links={visits.links}
+                    from={visits.from}
+                    to={visits.to}
+                    total={visits.total}
+                    itemLabel="visits"
+                />
 
                 {/* Accessible Confirmation Dialog */}
                 <ConfirmDialog

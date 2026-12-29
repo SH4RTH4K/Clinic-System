@@ -329,7 +329,9 @@ export default function Index({
                         <div className="relative flex-1">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
                             <input
+                                id="activity-logs-search"
                                 type="text"
+                                aria-label="Search audit logs by action, staff actor, or target model"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search logs by action, staff actor, target model (e.g. Patient, Visit, AdviceItem)..."
@@ -469,6 +471,8 @@ export default function Index({
                             columns={columns}
                             data={logs.data}
                             keyExtractor={(l) => l.id}
+                            showRowNumbers
+                            rowNumberStart={logs?.from || 1}
                             emptyMessage="No audit log entries match your filter criteria."
                         />
                     </div>
@@ -480,7 +484,8 @@ export default function Index({
                                 No audit log entries match your filter criteria.
                             </div>
                         ) : (
-                            logs.data.map((log) => {
+                            logs.data.map((log, idx) => {
+                                const serialNo = (logs?.from || 1) + idx;
                                 const actorName = log.causer?.name;
                                 const modelName = getModelDisplayName(log.subject_type);
                                 const isClinical = log.log_name === 'clinical_access';
@@ -498,7 +503,10 @@ export default function Index({
                                                 }`}>
                                                     {actorName ? actorName.slice(0, 1).toUpperCase() : '🤖'}
                                                 </div>
-                                                <div className="min-w-0">
+                                                <div className="min-w-0 flex items-center gap-1.5">
+                                                    <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                                                        #{serialNo}
+                                                    </span>
                                                     <span className="font-bold text-xs text-gray-900 block truncate">
                                                         {actorName || 'System / Automated'}
                                                     </span>
@@ -564,9 +572,15 @@ export default function Index({
                         )}
                     </div>
 
-                    {logs.links && (
-                        <div className="border-t border-gray-100 p-4">
-                            <Pagination links={logs.links} />
+                    {(logs?.total > 0 || logs.links) && (
+                        <div className="border-t border-gray-100 px-4 pb-4">
+                            <Pagination
+                                links={logs.links}
+                                from={logs.from}
+                                to={logs.to}
+                                total={logs.total}
+                                itemLabel="audit logs"
+                            />
                         </div>
                     )}
                 </div>

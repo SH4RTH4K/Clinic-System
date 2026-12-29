@@ -285,6 +285,7 @@ export default function Show({ patient, relationshipOptions = [] }) {
                             <table className="w-full text-left text-xs">
                                 <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-200">
                                     <tr>
+                                        <th scope="col" className="p-3 w-12 whitespace-nowrap">#</th>
                                         <th className="p-3">Date</th>
                                         <th className="p-3">BP (mmHg)</th>
                                         <th className="p-3">Pulse</th>
@@ -296,8 +297,11 @@ export default function Show({ patient, relationshipOptions = [] }) {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {patient.vitals_history.map((vital) => (
+                                    {patient.vitals_history.map((vital, idx) => (
                                         <tr key={vital.id} className="hover:bg-gray-50/50">
+                                            <td className="p-3 font-mono text-gray-400 font-semibold whitespace-nowrap">
+                                                {idx + 1}
+                                            </td>
                                             <td className="p-3 text-gray-500 font-mono">
                                                 {new Date(vital.created_at).toLocaleDateString()}
                                             </td>
@@ -437,6 +441,8 @@ export default function Show({ patient, relationshipOptions = [] }) {
                             columns={visitColumns}
                             data={patient.visits || []}
                             keyExtractor={(v) => v.id}
+                            showRowNumbers
+                            rowNumberStart={1}
                             emptyMessage="No consultation visits recorded for this patient yet."
                         />
                     </div>

@@ -343,7 +343,9 @@ export default function CalendarIndex({
                             {/* Multi-Factor Search Form */}
                             <form onSubmit={handleSearch} className="relative flex-1 sm:w-64">
                                 <input
+                                    id="calendar-search"
                                     type="text"
+                                    aria-label="Search calendar events by patient, phone, or doctor"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search patient, phone, doctor..."

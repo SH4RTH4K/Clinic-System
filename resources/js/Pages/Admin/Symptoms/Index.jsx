@@ -277,7 +277,9 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                                 🔍
                             </span>
                             <input
+                                id="symptoms-search"
                                 type="text"
+                                aria-label="Search rubrics in English, Bengali, hierarchy path, or modalities"
                                 placeholder="Search rubrics in English, Bengali, hierarchy path, or modalities..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -296,6 +298,8 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
 
                         <div className="w-full md:w-44">
                             <select
+                                id="symptoms-status"
+                                aria-label="Filter symptoms by status"
                                 value={status}
                                 onChange={(e) => setStatus(e.target.value)}
                                 className="w-full text-xs rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
@@ -308,6 +312,8 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
 
                         <div className="w-full md:w-48">
                             <select
+                                id="symptoms-mapped"
+                                aria-label="Filter symptoms by remedy mapping status"
                                 value={mapped}
                                 onChange={(e) => setMapped(e.target.value)}
                                 className="w-full text-xs rounded-lg border-gray-300 bg-white text-gray-900 focus:border-teal-500 focus:ring-teal-500"
@@ -370,11 +376,10 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                     <DataTable
                         columns={columns}
                         data={safeData}
+                        showRowNumbers
+                        rowNumberStart={safeSymptoms?.from || 1}
                         emptyMessage="No homeopathic symptoms or rubrics found matching your criteria."
                     />
-                    <div className="p-4 border-t border-gray-100">
-                        <Pagination links={safeSymptoms.links} />
-                    </div>
                 </div>
 
                 {/* MOBILE VIEW */}
@@ -384,7 +389,8 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                             No symptoms or rubrics found matching your criteria.
                         </div>
                     ) : (
-                        safeData.map((rubric) => {
+                        safeData.map((rubric, idx) => {
+                            const serialNo = (safeSymptoms?.from || 1) + idx;
                             const cat = REPERTORY_CHAPTER_CONFIG[rubric.category] || REPERTORY_CHAPTER_CONFIG.other;
                             const count = rubric.medicines_count || 0;
 
@@ -401,6 +407,9 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                                                 </div>
                                             )}
                                             <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{serialNo}
+                                                </span>
                                                 {rubric.code && (
                                                     <span className="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-gray-100 text-gray-800 border border-gray-200">
                                                         {rubric.code}
@@ -453,7 +462,7 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                                         {canUpdate && (
                                             <Link
                                                 href={route('admin.symptoms.edit', rubric.id)}
-                                                className="min-h-[40px] px-4 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold rounded-lg flex items-center justify-center transition"
+                                                className="min-h-[44px] px-4 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold rounded-lg flex items-center justify-center transition"
                                             >
                                                 Edit Rubric
                                             </Link>
@@ -462,7 +471,7 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                                             <button
                                                 type="button"
                                                 onClick={() => setDeleteTarget(rubric)}
-                                                className="min-h-[40px] px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold rounded-lg flex items-center justify-center transition"
+                                                className="min-h-[44px] px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold rounded-lg flex items-center justify-center transition"
                                             >
                                                 Delete
                                             </button>
@@ -472,11 +481,19 @@ export default function Index({ symptoms, filters = {}, metrics = {} }) {
                             );
                         })
                     )}
-
-                    <div className="p-4 bg-white rounded-xl border border-gray-100">
-                        <Pagination links={safeSymptoms.links} />
-                    </div>
                 </div>
+
+                {(safeSymptoms?.total > 0 || (safeSymptoms?.links && safeSymptoms.links.length > 3)) && (
+                    <div className="px-4 pb-4 bg-white rounded-xl border border-gray-100">
+                        <Pagination
+                            links={safeSymptoms.links}
+                            from={safeSymptoms.from}
+                            to={safeSymptoms.to}
+                            total={safeSymptoms.total}
+                            itemLabel="rubrics"
+                        />
+                    </div>
+                )}
 
                 {deleteTarget && (
                     <ConfirmDialog

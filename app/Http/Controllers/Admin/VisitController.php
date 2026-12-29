@@ -214,7 +214,7 @@ class VisitController extends Controller
             ];
         });
 
-        return $csvTransfer->streamCsv(
+        return $csvTransfer->streamNumberedCsv(
             'visits-export-'.now()->format('Y-m-d-His').'.csv',
             [
                 'Visit Date',

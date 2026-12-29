@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CatalogImportModal from '@/Components/CatalogImportModal';
+import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
 
 export default function CommunicationsIndex({ notifications, filters, metrics, recentPatients }) {
@@ -133,6 +134,8 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                     {/* Filter Inputs */}
                     <div className="flex flex-wrap items-center gap-3">
                         <select
+                            id="communications-channel"
+                            aria-label="Filter notifications by channel"
                             value={filters?.channel || ''}
                             onChange={(e) => handleFilterChange('channel', e.target.value)}
                             className="text-sm rounded-lg border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5"
@@ -143,6 +146,8 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                         </select>
 
                         <select
+                            id="communications-status"
+                            aria-label="Filter notifications by delivery status"
                             value={filters?.status || ''}
                             onChange={(e) => handleFilterChange('status', e.target.value)}
                             className="text-sm rounded-lg border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5"
@@ -153,7 +158,9 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                         </select>
 
                         <input
+                            id="communications-search"
                             type="text"
+                            aria-label="Search notifications by phone number or message text"
                             placeholder="Search phone or text..."
                             value={filters?.search || ''}
                             onChange={(e) => handleFilterChange('search', e.target.value)}
@@ -168,12 +175,17 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                         <>
                             {/* Mobile Touch Cards (<768px) */}
                             <div className="block md:hidden divide-y divide-neutral-200">
-                                {notifications.data.map((item) => (
+                                {notifications.data.map((item, idx) => (
                                     <div key={`m-${item.id}`} className="p-4 space-y-2">
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
-                                                <div className="font-mono font-bold text-sm text-neutral-900">
-                                                    {item.recipient_phone}
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-mono text-[11px] font-bold text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded border border-neutral-200">
+                                                        #{(notifications?.from || 1) + idx}
+                                                    </span>
+                                                    <div className="font-mono font-bold text-sm text-neutral-900">
+                                                        {item.recipient_phone}
+                                                    </div>
                                                 </div>
                                                 {item.patient && (
                                                     <div className="text-xs text-neutral-600 font-medium truncate">
@@ -209,6 +221,7 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                             <table className="min-w-full divide-y divide-neutral-200 text-sm">
                                 <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase font-semibold">
                                     <tr>
+                                        <th scope="col" className="px-4 py-3.5 w-14 text-left whitespace-nowrap">SL</th>
                                         <th className="px-6 py-3.5 text-left">Time</th>
                                         <th className="px-6 py-3.5 text-left">Recipient</th>
                                         <th className="px-6 py-3.5 text-left">Channel</th>
@@ -219,8 +232,11 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-neutral-200">
-                                    {notifications.data.map((item) => (
+                                    {notifications.data.map((item, idx) => (
                                         <tr key={item.id} className="hover:bg-neutral-50 transition">
+                                            <td className="px-4 py-3.5 font-mono text-xs font-semibold text-neutral-500 tabular-nums whitespace-nowrap">
+                                                {(notifications?.from || 1) + idx}
+                                            </td>
                                             <td className="px-6 py-3.5 whitespace-nowrap text-xs text-neutral-500 font-mono">
                                                 {new Date(item.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}{' '}
                                                 {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -267,6 +283,18 @@ export default function CommunicationsIndex({ notifications, filters, metrics, r
                                 </tbody>
                             </table>
                         </div>
+
+                        {(notifications?.total > 0 || (notifications?.links && notifications.links.length > 3)) && (
+                            <div className="px-4 pb-4 border-t border-neutral-200">
+                                <Pagination
+                                    links={notifications.links}
+                                    from={notifications.from}
+                                    to={notifications.to}
+                                    total={notifications.total}
+                                    itemLabel="notifications"
+                                />
+                            </div>
+                        )}
                         </>
                     ) : (
                         <div className="py-16 text-center text-neutral-400 space-y-2">

@@ -97,7 +97,7 @@ export default function DataTable({
                 aria-busy={isLoading}
                 tabIndex={0}
             >
-                <table className={`min-w-full divide-y divide-gray-200 text-left text-sm ${tableClassName || 'min-w-[650px]'}`}>
+                <table className={`w-full divide-y divide-gray-200 text-left text-sm ${tableClassName || 'min-w-[650px]'}`}>
                     <thead className="bg-gray-50/75">
                         <tr>
                             {displayColumns.map((col, index) => (

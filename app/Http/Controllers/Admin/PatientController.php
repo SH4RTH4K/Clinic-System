@@ -178,7 +178,7 @@ class PatientController extends Controller
             $p->created_at ? $p->created_at->format('Y-m-d H:i') : '',
         ]);
 
-        return $csvTransfer->streamCsv(
+        return $csvTransfer->streamNumberedCsv(
             'patients-export-'.now()->format('Y-m-d-His').'.csv',
             [
                 'Patient ID',

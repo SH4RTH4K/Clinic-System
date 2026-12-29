@@ -984,6 +984,7 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                                             <thead className="bg-slate-50 uppercase tracking-wide text-slate-500 font-semibold">
                                                 <tr>
+                                                    <th scope="col" className="px-4 py-3 w-12 whitespace-nowrap">SL</th>
                                                     <th scope="col" className="px-4 py-3">Type &amp; Identifier</th>
                                                     <th scope="col" className="px-4 py-3">Archive Size</th>
                                                     <th scope="col" className="px-4 py-3">Creation Date</th>
@@ -991,10 +992,13 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
-                                                {filteredBackups.map((backup) => {
+                                                {filteredBackups.map((backup, idx) => {
                                                     const badge = getBackupTypeBadge(backup.type);
                                                     return (
                                                         <tr key={backup.filename} className="hover:bg-slate-50/80 transition">
+                                                            <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                                                                {idx + 1}
+                                                            </td>
                                                             <td className="px-4 py-3">
                                                                 <div className="flex items-center gap-2">
                                                                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${badge.class}`}>
@@ -1067,15 +1071,20 @@ export default function SystemHealth({ health = {}, backups = [], backupCapabili
 
                                     {/* Mobile Touch Cards (sm:hidden block) */}
                                     <div className="sm:hidden space-y-3">
-                                        {filteredBackups.map((backup) => {
+                                        {filteredBackups.map((backup, idx) => {
                                             const badge = getBackupTypeBadge(backup.type);
                                             return (
                                                 <div key={backup.filename} className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${badge.class}`}>
-                                                            <span>{badge.icon}</span>
-                                                            <span>{badge.label}</span>
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className="font-mono text-[11px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                                                #{idx + 1}
+                                                            </span>
+                                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${badge.class}`}>
+                                                                <span>{badge.icon}</span>
+                                                                <span>{badge.label}</span>
+                                                            </span>
+                                                        </div>
                                                         <span className="font-bold text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
                                                             {formatBytes(backup.size_bytes)}
                                                         </span>

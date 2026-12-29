@@ -1,6 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PageHeader from '@/Components/PageHeader';
 import DataTable from '@/Components/DataTable';
+import Pagination from '@/Components/Pagination';
 import StatusBadge from '@/Components/StatusBadge';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import usePermission from '@/Components/usePermission';
@@ -315,7 +316,9 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                         <div className="relative flex-1">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
                             <input
+                                id="users-search"
                                 type="text"
+                                aria-label="Search staff by full name, username, email address, or phone number"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search staff by full name, username (@user), email address, or phone number..."
@@ -428,13 +431,15 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                         columns={columns}
                         data={users}
                         keyExtractor={(u) => u.id}
+                        showRowNumbers
+                        rowNumberStart={1}
                         emptyMessage="No staff user accounts match the selected criteria."
                     />
                 </div>
 
                 {/* MOBILE VIEW: High-Density Touch Cards (block md:hidden) */}
                 <div className="block md:hidden space-y-3">
-                    {users.map((user) => {
+                    {users.map((user, idx) => {
                         const isSuper = user.roles?.some((r) => r.name === 'Super Admin');
 
                         return (
@@ -456,7 +461,10 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                                             />
                                         </div>
                                         <div>
-                                            <div className="font-bold text-gray-900 text-base leading-tight flex items-center gap-1.5">
+                                            <div className="font-bold text-gray-900 text-base leading-tight flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{idx + 1}
+                                                </span>
                                                 <span>{user.name}</span>
                                                 {isSuper && <span>👑</span>}
                                             </div>
@@ -512,7 +520,7 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                                             type="button"
                                             onClick={() => handleToggleStatus(user)}
                                             disabled={togglingId === user.id}
-                                            className="flex-1 py-2 text-xs font-bold rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition text-center shadow-2xs disabled:opacity-50"
+                                            className="flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition inline-flex items-center justify-center shadow-2xs disabled:opacity-50"
                                         >
                                             {togglingId === user.id ? 'Updating...' : (user.is_active ? '⏸️ Deactivate' : '🟢 Activate')}
                                         </button>
@@ -521,12 +529,12 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                                     {canUpdate ? (
                                         <Link
                                             href={route('admin.users.edit', user.id)}
-                                            className="flex-1 py-2 text-xs font-bold rounded-lg border border-primary-200 bg-primary-50 text-primary-700 hover:bg-primary-100 transition text-center shadow-2xs"
+                                            className="flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg border border-primary-200 bg-primary-50 text-primary-700 hover:bg-primary-100 transition inline-flex items-center justify-center shadow-2xs"
                                         >
                                             ✏️ Edit
                                         </Link>
                                     ) : (
-                                        <button type="button" disabled className="flex-1 py-2 text-xs font-bold rounded-lg border border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed opacity-50">
+                                        <button type="button" disabled className="flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg border border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed opacity-50 inline-flex items-center justify-center">
                                             Edit
                                         </button>
                                     )}
@@ -535,7 +543,8 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                                         type="button"
                                         onClick={() => setDeleteTarget(user)}
                                         disabled={!canDelete}
-                                        className="py-2 px-3 text-xs font-bold rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition shadow-2xs disabled:opacity-50"
+                                        aria-label={`Delete ${user.name}`}
+                                        className="min-h-[44px] min-w-[44px] py-2 px-3 text-xs font-bold rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition inline-flex items-center justify-center shadow-2xs disabled:opacity-50"
                                     >
                                         🗑️
                                     </button>
@@ -550,6 +559,17 @@ export default function Index({ users = [], kpis = {}, filters = {}, availableRo
                         </div>
                     )}
                 </div>
+
+                {users.length > 0 && (
+                    <div className="rounded-xl border border-gray-200 bg-white px-4 pb-4 shadow-2xs">
+                        <Pagination
+                            from={1}
+                            to={users.length}
+                            total={users.length}
+                            itemLabel="staff accounts"
+                        />
+                    </div>
+                )}
 
                 {/* Confirm Delete Dialog */}
                 <ConfirmDialog

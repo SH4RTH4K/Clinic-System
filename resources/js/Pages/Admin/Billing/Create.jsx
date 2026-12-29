@@ -620,6 +620,7 @@ export default function Create({
                                 <table className="min-w-full divide-y divide-slate-200 text-xs text-left">
                                     <thead className="bg-slate-50/50 font-semibold text-slate-600 uppercase tracking-wider text-[11px]">
                                         <tr>
+                                            <th className="px-3 py-2.5 w-10 text-center">#</th>
                                             <th className="px-3.5 py-2.5 w-36">Type</th>
                                             <th className="px-3.5 py-2.5">Item Description</th>
                                             <th className="px-3.5 py-2.5 w-28 text-center">Qty</th>
@@ -633,6 +634,9 @@ export default function Create({
                                             const hasStockWarning = item.medicine_batch_id && item.stock_available !== null && Number(item.quantity || 0) > Number(item.stock_available || 0);
                                             return (
                                                 <tr key={index} className="hover:bg-slate-50/70 transition">
+                                                    <td className="px-3 py-2 text-center font-mono text-xs font-semibold text-slate-400 align-middle">
+                                                        {index + 1}
+                                                    </td>
                                                     <td className="px-3 py-2 align-middle">
                                                         <select
                                                             value={item.item_type}

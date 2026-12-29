@@ -370,7 +370,9 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                 </svg>
                             </span>
                             <input
+                                id="billing-search"
                                 type="text"
+                                aria-label="Search invoices by invoice number, patient name, phone, or doctor"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="Search by invoice #, patient name, phone, doctor..."
@@ -418,7 +420,9 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                         <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 bg-slate-50/60 -mx-4 -mb-3.5 px-4 py-2.5 rounded-b-xl">
                             <span className="text-xs font-semibold text-slate-600">Date Range:</span>
                             <input
+                                id="invoices-start-date"
                                 type="date"
+                                aria-label="Start date filter"
                                 value={startDate}
                                 onChange={(e) => {
                                     setStartDate(e.target.value);
@@ -429,7 +433,9 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                             />
                             <span className="text-slate-400 text-xs font-medium">to</span>
                             <input
+                                id="invoices-end-date"
                                 type="date"
+                                aria-label="End date filter"
                                 value={endDate}
                                 onChange={(e) => {
                                     setEndDate(e.target.value);
@@ -514,6 +520,8 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                         <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
                             {/* Payment Method Filter */}
                             <select
+                                id="billing-method-filter"
+                                aria-label="Filter invoices by payment method"
                                 value={selectedMethod}
                                 onChange={(e) => {
                                     setSelectedMethod(e.target.value);
@@ -532,6 +540,8 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
 
                             {/* Sort Filter */}
                             <select
+                                id="billing-sort-filter"
+                                aria-label="Sort invoices"
                                 value={selectedSort}
                                 onChange={(e) => {
                                     setSelectedSort(e.target.value);
@@ -547,6 +557,8 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
 
                             {/* Per Page */}
                             <select
+                                id="billing-per-page"
+                                aria-label="Invoices per page"
                                 value={perPage}
                                 onChange={(e) => {
                                     setPerPage(e.target.value);
@@ -581,6 +593,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 font-semibold text-slate-600 uppercase tracking-wider">
                                 <tr>
+                                    <th scope="col" className="px-4 py-3.5 w-14 whitespace-nowrap">SL</th>
                                     <th className="px-4 py-3.5">Invoice #</th>
                                     <th className="px-4 py-3.5">Date &amp; Method</th>
                                     <th className="px-4 py-3.5">Patient Details</th>
@@ -594,12 +607,16 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                             </thead>
                             <tbody className="divide-y divide-slate-100 bg-white">
                                 {safeData.length > 0 ? (
-                                    safeData.map((inv) => {
+                                    safeData.map((inv, idx) => {
+                                        const serialNo = (safeInvoices?.from || 1) + idx;
                                         const dueAmt = Number(inv.due_amount || 0);
                                         const hasDue = dueAmt > 0 && !['cancelled', 'waived'].includes(inv.status);
 
                                         return (
                                             <tr key={inv.id} className="hover:bg-slate-50/75 transition-colors">
+                                                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                                                    {serialNo}
+                                                </td>
                                                 <td className="px-4 py-3.5 font-bold text-slate-900 whitespace-nowrap">
                                                     <Link
                                                         href={typeof route === 'function' ? route('admin.invoices.show', inv.id) : `/admin/invoices/${inv.id}`}
@@ -720,7 +737,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan={9} className="py-16 text-center text-slate-500">
+                                        <td colSpan={10} className="py-16 text-center text-slate-500">
                                             <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
                                                 <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mb-3 text-slate-400">
                                                     <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -759,18 +776,13 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                             </tbody>
                         </table>
                     </div>
-
-                    {safeInvoices?.links && (
-                        <div className="border-t border-slate-200 px-4 py-3 bg-slate-50">
-                            <Pagination links={safeInvoices.links} />
-                        </div>
-                    )}
                 </div>
 
                 {/* 2. Mobile Touch Cards (< 768px: block md:hidden) */}
                 <div className="block md:hidden space-y-3">
                     {safeData.length > 0 ? (
-                        safeData.map((inv) => {
+                        safeData.map((inv, idx) => {
+                            const serialNo = (safeInvoices?.from || 1) + idx;
                             const dueAmt = Number(inv.due_amount || 0);
                             const hasDue = dueAmt > 0 && !['cancelled', 'waived'].includes(inv.status);
 
@@ -779,6 +791,9 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                     {/* Top Row: Invoice # + Status Badge */}
                                     <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                                         <div className="flex items-center gap-1.5 min-w-0">
+                                            <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                                                #{serialNo}
+                                            </span>
                                             <span className="text-base">🧾</span>
                                             <Link
                                                 href={typeof route === 'function' ? route('admin.invoices.show', inv.id) : `/admin/invoices/${inv.id}`}
@@ -838,21 +853,21 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                             <button
                                                 type="button"
                                                 onClick={() => openCollectDueModal(inv)}
-                                                className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-2xs transition"
+                                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-2xs transition"
                                             >
                                                 <span>💵</span> Collect Due
                                             </button>
                                         )}
                                         <Link
                                             href={typeof route === 'function' ? route('admin.invoices.show', inv.id) : `/admin/invoices/${inv.id}`}
-                                            className="flex-1 text-center py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                                            className="flex-1 min-h-[44px] inline-flex items-center justify-center py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                                         >
                                             View
                                         </Link>
                                         <Link
                                             href={typeof route === 'function' ? route('admin.invoices.pos_receipt', inv.id) : `/admin/invoices/${inv.id}/pos-receipt`}
                                             target="_blank"
-                                            className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 transition"
+                                            className="min-h-[44px] px-3 py-2 inline-flex items-center justify-center rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 transition"
                                             title="Thermal Receipt"
                                         >
                                             🧾
@@ -860,7 +875,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                         <Link
                                             href={typeof route === 'function' ? route('admin.invoices.print', inv.id) : `/admin/invoices/${inv.id}/print`}
                                             target="_blank"
-                                            className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 transition"
+                                            className="min-h-[44px] px-3 py-2 inline-flex items-center justify-center rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 transition"
                                             title="A4 Print"
                                         >
                                             🖨️
@@ -885,13 +900,19 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                             )}
                         </div>
                     )}
-
-                    {safeInvoices?.links && (
-                        <div className="pt-2">
-                            <Pagination links={safeInvoices.links} />
-                        </div>
-                    )}
                 </div>
+
+                {(safeInvoices?.total > 0 || (safeInvoices?.links && safeInvoices.links.length > 3)) && (
+                    <div className="rounded-xl border border-slate-200/90 bg-white px-4 pb-4 shadow-2xs">
+                        <Pagination
+                            links={safeInvoices.links}
+                            from={safeInvoices.from}
+                            to={safeInvoices.to}
+                            total={safeInvoices.total}
+                            itemLabel="invoices"
+                        />
+                    </div>
+                )}
             </div>
 
             {/* Quick Due Collection Modal */}

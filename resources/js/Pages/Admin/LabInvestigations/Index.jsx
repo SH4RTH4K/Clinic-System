@@ -281,7 +281,9 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                                 🔍
                             </span>
                             <input
+                                id="lab-investigations-search"
                                 type="text"
+                                aria-label="Search lab investigations by name, code, Bengali name, specimen, or instructions"
                                 placeholder="Search tests by name, code (CBC, FBS, USG), Bengali, or instructions..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -301,6 +303,8 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                         {/* Status Filter */}
                         <div className="w-full md:w-44">
                             <select
+                                id="lab-investigations-status"
+                                aria-label="Filter investigations by status"
                                 value={status}
                                 onChange={(e) => setStatus(e.target.value)}
                                 className="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:border-teal-500 focus:ring-teal-500"
@@ -314,6 +318,8 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                         {/* Specimen Filter */}
                         <div className="w-full md:w-44">
                             <select
+                                id="lab-investigations-specimen"
+                                aria-label="Filter investigations by specimen type"
                                 value={specimen}
                                 onChange={(e) => setSpecimen(e.target.value)}
                                 className="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:border-teal-500 focus:ring-teal-500"
@@ -382,11 +388,10 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                     <DataTable
                         columns={columns}
                         data={labInvestigations.data || []}
+                        showRowNumbers
+                        rowNumberStart={labInvestigations?.from || 1}
                         emptyMessage="No lab investigations found matching your criteria."
                     />
-                    <div className="p-4 border-t border-gray-100 dark:border-gray-700">
-                        <Pagination links={labInvestigations.links} />
-                    </div>
                 </div>
 
                 {/* MOBILE VIEW: High-Density Touch Cards (block md:hidden) */}
@@ -396,7 +401,8 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                             No lab investigations found matching your criteria.
                         </div>
                     ) : (
-                        labInvestigations.data?.map((test) => {
+                        labInvestigations.data?.map((test, idx) => {
+                            const serialNo = (labInvestigations?.from || 1) + idx;
                             const cat = CATEGORY_CONFIG[test.category] || CATEGORY_CONFIG.other;
                             const spec = SPECIMEN_CONFIG[test.specimen_type] || SPECIMEN_CONFIG.other;
                             const cost = parseFloat(test.standard_cost || 0);
@@ -409,6 +415,9 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="flex-1">
                                             <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-600">
+                                                    #{serialNo}
+                                                </span>
                                                 {test.code && (
                                                     <span className="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-600">
                                                         {test.code}
@@ -468,7 +477,7 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                                         {canUpdate && (
                                             <Link
                                                 href={route('admin.lab_investigations.edit', test.id)}
-                                                className="min-h-[40px] px-4 py-2 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-xs font-semibold rounded-lg flex items-center justify-center transition"
+                                                className="min-h-[44px] px-4 py-2 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-xs font-semibold rounded-lg flex items-center justify-center transition"
                                             >
                                                 Edit Test
                                             </Link>
@@ -477,7 +486,7 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                                             <button
                                                 type="button"
                                                 onClick={() => setDeleteTarget(test)}
-                                                className="min-h-[40px] px-4 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs font-semibold rounded-lg flex items-center justify-center transition"
+                                                className="min-h-[44px] px-4 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs font-semibold rounded-lg flex items-center justify-center transition"
                                             >
                                                 Delete
                                             </button>
@@ -487,11 +496,19 @@ export default function Index({ labInvestigations, filters = {}, metrics = {} })
                             );
                         })
                     )}
-
-                    <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700">
-                        <Pagination links={labInvestigations.links} />
-                    </div>
                 </div>
+
+                {(labInvestigations?.total > 0 || (labInvestigations?.links && labInvestigations.links.length > 3)) && (
+                    <div className="px-4 pb-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700">
+                        <Pagination
+                            links={labInvestigations.links}
+                            from={labInvestigations.from}
+                            to={labInvestigations.to}
+                            total={labInvestigations.total}
+                            itemLabel="investigations"
+                        />
+                    </div>
+                )}
 
                 {deleteTarget && (
                     <ConfirmDialog

@@ -250,7 +250,9 @@ export default function Index({
                     <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
                         <div className="relative w-full sm:w-80">
                             <input
+                                id="reports-search"
                                 type="text"
+                                aria-label="Search reports by patient, phone, code, doctor, or diagnosis"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="Search patient, phone, code, doctor, diagnosis..."
@@ -286,6 +288,8 @@ export default function Index({
 
                             {/* Status Selector */}
                             <select
+                                id="reports-status"
+                                aria-label="Filter reports by visit status"
                                 value={selectedStatus}
                                 onChange={(e) => {
                                     setSelectedStatus(e.target.value);
@@ -301,6 +305,8 @@ export default function Index({
 
                             {/* Per Page */}
                             <select
+                                id="reports-per-page"
+                                aria-label="Reports rows per page"
                                 value={perPage}
                                 onChange={(e) => {
                                     setPerPage(Number(e.target.value));
@@ -359,7 +365,9 @@ export default function Index({
                         {selectedPreset === 'custom' && (
                             <form onSubmit={handleCustomDateSubmit} className="flex flex-wrap items-center gap-2">
                                 <input
+                                    id="reports-start-date"
                                     type="date"
+                                    aria-label="Report start date"
                                     value={startDate}
                                     onChange={(e) => setStartDate(e.target.value)}
                                     className="rounded-md border-gray-300 text-xs py-1 px-2 focus:ring-1 focus:ring-primary-500"
@@ -367,7 +375,9 @@ export default function Index({
                                 />
                                 <span className="text-xs text-gray-400">to</span>
                                 <input
+                                    id="reports-end-date"
                                     type="date"
+                                    aria-label="Report end date"
                                     value={endDate}
                                     onChange={(e) => setEndDate(e.target.value)}
                                     className="rounded-md border-gray-300 text-xs py-1 px-2 focus:ring-1 focus:ring-primary-500"
@@ -385,10 +395,11 @@ export default function Index({
                 </div>
 
                 {/* Segmented Analytical Tabs Navigation */}
-                <div className="flex border-b border-gray-200 print:hidden">
+                <div className="flex overflow-x-auto border-b border-gray-200 print:hidden">
                     <button
+                        type="button"
                         onClick={() => handleTabChange('clinical')}
-                        className={`py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
+                        className={`shrink-0 whitespace-nowrap min-h-[44px] py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
                             activeTab === 'clinical'
                                 ? 'border-primary-600 text-primary-700 bg-primary-50/50'
                                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -401,8 +412,9 @@ export default function Index({
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => handleTabChange('doctors')}
-                        className={`py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
+                        className={`shrink-0 whitespace-nowrap min-h-[44px] py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
                             activeTab === 'doctors'
                                 ? 'border-primary-600 text-primary-700 bg-primary-50/50'
                                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -415,8 +427,9 @@ export default function Index({
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => handleTabChange('remedies')}
-                        className={`py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
+                        className={`shrink-0 whitespace-nowrap min-h-[44px] py-2.5 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 ${
                             activeTab === 'remedies'
                                 ? 'border-primary-600 text-primary-700 bg-primary-50/50'
                                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -458,15 +471,16 @@ export default function Index({
                         )}
 
                         {/* Desktop Data Table */}
-                        <div className="hidden md:block bg-white rounded-xl shadow-2xs border border-gray-200 overflow-hidden">
+                        <div className="hidden md:block bg-white rounded-xl shadow-2xs border border-gray-200 overflow-x-auto">
                             <table className="min-w-full divide-y divide-gray-200 text-xs">
                                 <thead className="bg-gray-50 font-semibold text-gray-600 uppercase tracking-wider text-[11px]">
                                     <tr>
+                                        <th scope="col" className="px-3.5 py-3 w-14 text-left whitespace-nowrap">SL</th>
                                         <th className="px-4 py-3 text-left">Visit Date</th>
                                         <th className="px-4 py-3 text-left">Patient Details</th>
                                         <th className="px-4 py-3 text-left">Attending Doctor</th>
-                                        <th className="px-4 py-3 text-left">Chief Complaint & Diagnosis</th>
-                                        <th className="px-4 py-3 text-center">Rx & Vitals</th>
+                                        <th className="px-4 py-3 text-left">Chief Complaint &amp; Diagnosis</th>
+                                        <th className="px-4 py-3 text-center">Rx &amp; Vitals</th>
                                         <th className="px-4 py-3 text-center">Status</th>
                                         <th className="px-4 py-3 text-right">Actions</th>
                                     </tr>
@@ -474,18 +488,22 @@ export default function Index({
                                 <tbody className="divide-y divide-gray-100 bg-white">
                                     {visitList.length === 0 ? (
                                         <tr>
-                                            <td colSpan="7" className="px-4 py-10 text-center text-gray-500">
+                                            <td colSpan="8" className="px-4 py-10 text-center text-gray-500">
                                                 No clinical visits found matching the selected filters.
                                             </td>
                                         </tr>
                                     ) : (
-                                        visitList.map((v) => {
+                                        visitList.map((v, idx) => {
+                                            const serialNo = (visits?.from || 1) + idx;
                                             const patient = v.patient;
                                             const code = patient?.patient_code || `${patient?.patient_no || ''}${patient?.patient_series || ''}`;
                                             const diagnosis = v.final_diagnosis || v.provisional_diagnosis;
 
                                             return (
                                                 <tr key={v.id} className="hover:bg-gray-50/75 transition">
+                                                    <td className="px-3.5 py-3 font-mono text-xs font-semibold text-gray-500 tabular-nums whitespace-nowrap">
+                                                        {serialNo}
+                                                    </td>
                                                     <td className="px-4 py-3 text-gray-900 whitespace-nowrap">
                                                         <div className="font-semibold">{v.visit_date}</div>
                                                         <div className="text-[10px] font-mono text-gray-400">#{v.id}</div>
@@ -562,7 +580,8 @@ export default function Index({
                                     No clinical visits found.
                                 </div>
                             ) : (
-                                visitList.map((v) => {
+                                visitList.map((v, idx) => {
+                                    const serialNo = (visits?.from || 1) + idx;
                                     const patient = v.patient;
                                     const code = patient?.patient_code || `${patient?.patient_no || ''}${patient?.patient_series || ''}`;
                                     const diagnosis = v.final_diagnosis || v.provisional_diagnosis;
@@ -571,8 +590,13 @@ export default function Index({
                                         <div key={v.id} className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-2xs space-y-2.5">
                                             <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                                                 <div>
-                                                    <div className="font-bold text-gray-900 text-sm">{patient?.name || 'Unknown'}</div>
-                                                    <div className="text-[11px] font-mono text-primary-700">{code}</div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                            #{serialNo}
+                                                        </span>
+                                                        <div className="font-bold text-gray-900 text-sm">{patient?.name || 'Unknown'}</div>
+                                                    </div>
+                                                    <div className="text-[11px] font-mono text-primary-700 mt-0.5">{code}</div>
                                                 </div>
                                                 <div className="text-right">
                                                     <div className="text-xs font-semibold text-gray-800">{v.visit_date}</div>
@@ -601,7 +625,7 @@ export default function Index({
                                                 <div className="flex items-center gap-2">
                                                     <Link
                                                         href={route('admin.visits.show', v.id)}
-                                                        className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-semibold"
+                                                        className="min-h-[44px] px-3 py-2 bg-gray-100 text-gray-700 rounded-lg text-xs font-semibold inline-flex items-center justify-center"
                                                     >
                                                         View Visit
                                                     </Link>
@@ -609,7 +633,7 @@ export default function Index({
                                                         href={route('admin.visits.pdf', v.id)}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="px-3 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-semibold"
+                                                        className="min-h-[44px] px-3 py-2 bg-sky-600 text-white rounded-lg text-xs font-semibold inline-flex items-center justify-center"
                                                     >
                                                         Rx PDF
                                                     </a>
@@ -622,7 +646,15 @@ export default function Index({
                         </div>
 
                         {/* Pagination */}
-                        {visits?.links && <Pagination links={visits.links} />}
+                        {(visits?.total > 0 || visits?.links) && (
+                            <Pagination
+                                links={visits.links}
+                                from={visits.from}
+                                to={visits.to}
+                                total={visits.total}
+                                itemLabel="consultations"
+                            />
+                        )}
                     </div>
                 )}
 
@@ -642,7 +674,8 @@ export default function Index({
                             <table className="min-w-full divide-y divide-gray-200 text-xs">
                                 <thead className="bg-gray-50 font-semibold text-gray-600 uppercase tracking-wider text-[11px]">
                                     <tr>
-                                        <th className="px-4 py-3 text-left">Doctor Name & Specialty</th>
+                                        <th scope="col" className="px-4 py-3 w-14 text-left whitespace-nowrap">SL</th>
+                                        <th className="px-4 py-3 text-left">Doctor Name &amp; Specialty</th>
                                         <th className="px-4 py-3 text-center">Total Consultations</th>
                                         <th className="px-4 py-3 text-center">Finalized Rx</th>
                                         <th className="px-4 py-3 text-center">Unique Patients</th>
@@ -653,13 +686,16 @@ export default function Index({
                                 <tbody className="divide-y divide-gray-100 bg-white">
                                     {doctorBreakdown.length === 0 ? (
                                         <tr>
-                                            <td colSpan="6" className="px-4 py-8 text-center text-gray-500">
+                                            <td colSpan="7" className="px-4 py-8 text-center text-gray-500">
                                                 No doctor consultations recorded in this date range.
                                             </td>
                                         </tr>
                                     ) : (
                                         doctorBreakdown.map((doc, idx) => (
                                             <tr key={idx} className="hover:bg-gray-50/75 transition">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold text-gray-500 tabular-nums whitespace-nowrap">
+                                                    {idx + 1}
+                                                </td>
                                                 <td className="px-4 py-3">
                                                     <div className="font-bold text-gray-900">Dr. {doc.doctor_name}</div>
                                                     {doc.doctor_name_bn && (

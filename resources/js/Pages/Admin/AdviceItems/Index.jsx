@@ -301,7 +301,9 @@ export default function Index({
                                 🔍
                             </span>
                             <input
+                                id="advice-items-search"
                                 type="text"
+                                aria-label="Search advice instructions in English or Bengali"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search advice instructions in English or বাংলা..."
@@ -321,6 +323,8 @@ export default function Index({
                         {/* Default Preset Filter */}
                         <div>
                             <select
+                                id="advice-items-default"
+                                aria-label="Filter advice items by default preset"
                                 value={defaultFilter}
                                 onChange={(e) => setDefaultFilter(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -334,6 +338,8 @@ export default function Index({
                         {/* Status Filter & Reset */}
                         <div className="flex items-center gap-2">
                             <select
+                                id="advice-items-status"
+                                aria-label="Filter advice items by status"
                                 value={status}
                                 onChange={(e) => setStatus(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -361,9 +367,10 @@ export default function Index({
                         columns={columns}
                         data={adviceItems.data}
                         keyExtractor={(a) => a.id}
+                        showRowNumbers
+                        rowNumberStart={adviceItems?.from || 1}
                         emptyMessage="No clinical advice templates match the selected criteria."
                     />
-                    {adviceItems.links && <Pagination links={adviceItems.links} />}
                 </div>
 
                 {/* Mobile High-Density Touch Cards View */}
@@ -373,7 +380,9 @@ export default function Index({
                             No clinical advice templates match the selected criteria.
                         </div>
                     ) : (
-                        adviceItems.data.map((a) => (
+                        adviceItems.data.map((a, idx) => {
+                            const serialNo = (adviceItems?.from || 1) + idx;
+                            return (
                             <div
                                 key={a.id}
                                 className={`bg-white rounded-xl border p-4 shadow-xs space-y-3 ${
@@ -382,6 +391,9 @@ export default function Index({
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                            #{serialNo}
+                                        </span>
                                         {getCategoryBadge(a.category)}
                                         {a.is_default && (
                                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
@@ -434,15 +446,22 @@ export default function Index({
                                     </div>
                                 </div>
                             </div>
-                        ))
-                    )}
-
-                    {adviceItems.links && (
-                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                            <Pagination links={adviceItems.links} />
-                        </div>
+                            );
+                        })
                     )}
                 </div>
+
+                {(adviceItems?.total > 0 || (adviceItems?.links && adviceItems.links.length > 3)) && (
+                    <div className="bg-white rounded-xl border border-gray-200 px-4 pb-4">
+                        <Pagination
+                            links={adviceItems.links}
+                            from={adviceItems.from}
+                            to={adviceItems.to}
+                            total={adviceItems.total}
+                            itemLabel="advice items"
+                        />
+                    </div>
+                )}
 
                 {/* Confirm Dialog */}
                 <ConfirmDialog

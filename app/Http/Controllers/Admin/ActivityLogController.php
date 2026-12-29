@@ -108,6 +108,7 @@ class ActivityLogController extends Controller
         return $csvTransfer->streamCsv(
             $filename,
             [
+                'SL',
                 'Log ID',
                 'Timestamp',
                 'Actor Name',
@@ -121,7 +122,8 @@ class ActivityLogController extends Controller
                 'Visit Reference',
             ],
             function ($handle, CsvDataTransferService $service) use ($query): void {
-                $query->chunk(500, function ($logs) use ($handle, $service): void {
+                $serial = 1;
+                $query->chunk(500, function ($logs) use ($handle, $service, &$serial): void {
                     foreach ($logs as $log) {
                         $modelName = $log->subject_type ? class_basename($log->subject_type) : '—';
                         $actorName = $log->causer?->name ?? 'System / Automated';
@@ -136,6 +138,7 @@ class ActivityLogController extends Controller
                             : '—';
 
                         $service->writeRow($handle, [
+                            $serial++,
                             $log->id,
                             $log->created_at?->toIso8601String(),
                             $actorName,

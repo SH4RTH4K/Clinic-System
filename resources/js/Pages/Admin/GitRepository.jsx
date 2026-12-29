@@ -603,11 +603,12 @@ export default function GitRepository({ repository, settings, history = [], data
                                 <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
                                     <table className="w-full min-w-[620px] text-left text-sm">
                                         <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                                            <tr><th className="px-4 py-3">Commit</th><th className="px-4 py-3">Summary</th><th className="px-4 py-3">Author</th><th className="px-4 py-3">Date</th></tr>
+                                            <tr><th className="px-4 py-3 w-12">#</th><th className="px-4 py-3">Commit</th><th className="px-4 py-3">Summary</th><th className="px-4 py-3">Author</th><th className="px-4 py-3">Date</th></tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {repository.incoming_commit_details.map((commit) => (
+                                            {repository.incoming_commit_details.map((commit, idx) => (
                                                 <tr key={commit.hash}>
+                                                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{idx + 1}</td>
                                                     <td className="px-4 py-3 font-mono text-xs">{commit.short}</td>
                                                     <td className="px-4 py-3">{commit.subject}</td>
                                                     <td className="px-4 py-3">{commit.author}</td>
@@ -643,14 +644,15 @@ export default function GitRepository({ repository, settings, history = [], data
                             <div className="overflow-x-auto">
                                 <table className="w-full min-w-[720px] text-left text-sm">
                                     <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                                        <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Change</th><th className="px-4 py-3">Commit</th><th className="px-4 py-3">Checks</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr>
+                                        <tr><th className="px-4 py-3 w-12">#</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Change</th><th className="px-4 py-3">Commit</th><th className="px-4 py-3">Checks</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {history.length === 0 ? (
-                                            <tr><td colSpan="6" className="px-4 py-10 text-center text-sm text-slate-500">No deployments recorded yet.</td></tr>
+                                            <tr><td colSpan="7" className="px-4 py-10 text-center text-sm text-slate-500">No deployments recorded yet.</td></tr>
                                         ) : history.map((entry, index) => (
                                             <Fragment key={`${entry.finished_at}-${index}`}>
                                                 <tr>
+                                                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{index + 1}</td>
                                                     <td className="px-4 py-3">{formatDate(entry.finished_at)}</td>
                                                     <td className="px-4 py-3">{entry.change}</td>
                                                     <td className="px-4 py-3 font-mono text-xs">{shortCommit(entry.target_commit)}</td>
@@ -664,7 +666,7 @@ export default function GitRepository({ repository, settings, history = [], data
                                                 </tr>
                                                 {expandedHistory === index && (
                                                     <tr>
-                                                        <td colSpan="6" className="bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                                                        <td colSpan="7" className="bg-slate-50 px-4 py-3 text-xs text-slate-600">
                                                             <p>Branch: <span className="font-medium text-slate-800">{entry.branch}</span></p>
                                                             <p className="mt-1">Previous commit: <code>{shortCommit(entry.previous_commit)}</code></p>
                                                             <p className="mt-1">Checks: {entry.checks?.join(' · ') || 'No check details recorded'}</p>
@@ -863,6 +865,7 @@ export default function GitRepository({ repository, settings, history = [], data
                                 <table className="w-full min-w-[620px] text-left text-sm">
                                     <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 shadow-sm">
                                         <tr>
+                                            <th className="px-4 py-3 w-12">#</th>
                                             <th className="px-4 py-3">Status</th>
                                             <th className="px-4 py-3">Migration Name</th>
                                             <th className="px-4 py-3">Filename</th>
@@ -872,13 +875,14 @@ export default function GitRepository({ repository, settings, history = [], data
                                     <tbody className="divide-y divide-slate-100">
                                         {filteredMigrations.length === 0 ? (
                                             <tr>
-                                                <td colSpan="4" className="px-4 py-8 text-center text-xs text-slate-500">
+                                                <td colSpan="5" className="px-4 py-8 text-center text-xs text-slate-500">
                                                     No migrations found matching the current search or filter.
                                                 </td>
                                             </tr>
                                         ) : (
-                                            filteredMigrations.map((m) => (
+                                            filteredMigrations.map((m, idx) => (
                                                 <tr key={m.filename} className={!m.ran ? 'bg-amber-50/50' : ''}>
+                                                    <td className="px-4 py-2.5 font-mono text-xs text-slate-400">{idx + 1}</td>
                                                     <td className="px-4 py-2.5">
                                                         {m.ran ? (
                                                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">

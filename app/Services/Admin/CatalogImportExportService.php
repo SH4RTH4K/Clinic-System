@@ -114,7 +114,7 @@ class CatalogImportExportService
             $m->review_status ?? ($m->is_approved ? 'approved' : 'draft'),
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'repertory-mappings-'.now()->format('Y-m-d').'.csv',
             [
                 'symptom_name',
@@ -200,7 +200,7 @@ class CatalogImportExportService
             $s->medicines_count ?? 0,
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'repertory-symptoms-catalog-'.now()->format('Y-m-d').'.csv',
             ['Code', 'Name (EN)', 'Name (BN)', 'Chapter', 'Rubric Path', 'Repertory Source', 'Modalities', 'Cross References', 'Is Active', 'Mapped Remedies (Ref)'],
             $rows
@@ -458,7 +458,7 @@ class CatalogImportExportService
             $t->is_active ? '1' : '0',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'lab-investigations-catalog-'.now()->format('Y-m-d').'.csv',
             ['Code', 'Test Name', 'Name (BN)', 'Category', 'Specimen Type', 'Standard Cost (BDT)', 'Turnaround Time', 'Reference Range', 'Default Instructions', 'Is Active'],
             $rows
@@ -619,7 +619,7 @@ class CatalogImportExportService
             $m->is_active ? '1' : '0',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'manufacturers-suppliers-'.now()->format('Y-m-d').'.csv',
             ['Name', 'Short Name', 'Name (BN)', 'Type', 'Contact Person', 'Phone', 'Email', 'Address', 'Website', 'Notes', 'Is Active'],
             $rows
@@ -773,7 +773,7 @@ class CatalogImportExportService
             $item->sort_order ?? 0,
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'clinical-advice-items-'.now()->format('Y-m-d').'.csv',
             ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
             $rows
@@ -836,7 +836,7 @@ class CatalogImportExportService
             $item->sort_order ?? 0,
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'food-restrictions-'.now()->format('Y-m-d').'.csv',
             ['Text (BN)', 'Text (EN)', 'Category', 'Is Default', 'Is Active', 'Sort Order'],
             $rows
@@ -992,7 +992,7 @@ class CatalogImportExportService
             $tx->notes ?? '',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'pharmacy-stock-ledger-'.now()->format('Y-m-d').'.csv',
             ['Tx ID', 'Date/Time', 'Batch Number', 'Item Type', 'Item Name', 'Transaction Type', 'Quantity Delta', 'Balance After', 'Reference No.', 'Performed By', 'Notes'],
             $rows
@@ -1429,7 +1429,7 @@ class CatalogImportExportService
             $r->created_at?->format('Y-m-d H:i') ?? '',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'appointment-requests-'.now()->format('Y-m-d').'.csv',
             ['ID', 'Patient Name', 'Phone', 'Preferred Date', 'Scheduled Date', 'Scheduled Time', 'Status', 'Concern / Notes', 'Handled By', 'Requested At'],
             $rows
@@ -1476,7 +1476,7 @@ class CatalogImportExportService
             $n->message_body ?? '',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'communications-log-'.now()->format('Y-m-d').'.csv',
             ['ID', 'Timestamp', 'Channel', 'Event Type', 'Patient Name', 'Patient Code', 'Phone', 'Status', 'Sent By', 'Message Body'],
             $rows
@@ -1516,7 +1516,7 @@ class CatalogImportExportService
             $d->is_active ? 'Active' : 'Inactive',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'doctors-roster-'.now()->format('Y-m-d').'.csv',
             ['ID', 'Name', 'Name (BN)', 'Credentials', 'Specialty', 'Reg. Number', 'Phone', 'Email', 'Linked Account', 'Visits Count', 'Schedules Count', 'Status'],
             $rows
@@ -2052,7 +2052,7 @@ class CatalogImportExportService
             $s->is_active ? 'Active' : 'Inactive',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'doctor-schedules-'.now()->format('Y-m-d').'.csv',
             ['Doctor Name', 'Doctor Email', 'Day Name', 'Day Index (0-6)', 'Start Time', 'End Time', 'Chamber No', 'Slot Minutes', 'Max Patients', 'Status'],
             $rows
@@ -2251,7 +2251,7 @@ class CatalogImportExportService
             $t->notes ?? '',
         ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             "queue-tokens-{$date}.csv",
             ['Token Code', 'Date', 'Patient ID', 'Patient Name', 'Phone', 'Doctor', 'Chamber', 'Priority', 'Status', 'Called At', 'Started At', 'Completed At', 'Notes'],
             $rows
@@ -2277,7 +2277,7 @@ class CatalogImportExportService
                 $p->receivedBy?->name ?? 'Staff',
             ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             "cash-register-{$startDate}-to-{$endDate}.csv",
             ['Receipt #', 'Payment Date', 'Invoice #', 'Patient Name', 'Payment Method', 'Transaction Ref', 'Amount (BDT)', 'Cashier'],
             $rows
@@ -2309,7 +2309,7 @@ class CatalogImportExportService
                 $u->created_at?->format('Y-m-d') ?? '',
             ]);
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             'staff-users-audit-'.now()->format('Y-m-d').'.csv',
             ['ID', 'Name', 'Username', 'Email', 'Phone', 'Roles', 'Status', 'Password Reset Pending', 'Created At'],
             $rows
@@ -2611,7 +2611,7 @@ class CatalogImportExportService
 
         usort($events, static fn (array $a, array $b): int => strcmp($a['date'], $b['date']));
 
-        return $this->csvTransfer->streamCsv(
+        return $this->csvTransfer->streamNumberedCsv(
             "clinic-calendar-{$month}.csv",
             ['Date', 'Event Type', 'Doctor', 'Patient Name', 'Phone', 'Slot / Reference', 'Status', 'Details / Reason'],
             array_map(static fn (array $item): array => $item['row'], $events)

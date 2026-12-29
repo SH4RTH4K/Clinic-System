@@ -271,14 +271,19 @@ export default function CashRegister({ report = {}, filters = {} }) {
                     {/* Mobile Touch Cards (<768px) */}
                     <div className="block md:hidden divide-y divide-gray-100">
                         {recentPayments.length > 0 ? (
-                            recentPayments.map((p) => (
+                            recentPayments.map((p, idx) => (
                                 <div key={`m-${p.id}`} className="p-3.5 space-y-2 bg-white">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <span className="font-mono font-bold text-xs text-gray-900 block">
-                                                {p.payment_number}
-                                            </span>
-                                            <span className="text-xs font-semibold text-gray-800 block truncate">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{idx + 1}
+                                                </span>
+                                                <span className="font-mono font-bold text-xs text-gray-900">
+                                                    {p.payment_number}
+                                                </span>
+                                            </div>
+                                            <span className="text-xs font-semibold text-gray-800 block truncate mt-0.5">
                                                 {p.invoice?.patient?.name || 'Walk-in'}
                                             </span>
                                         </div>
@@ -311,6 +316,7 @@ export default function CashRegister({ report = {}, filters = {} }) {
                         <table className="min-w-full divide-y divide-gray-200 text-xs text-left">
                             <thead className="bg-white font-semibold text-gray-600 uppercase">
                                 <tr>
+                                    <th scope="col" className="px-4 py-3 w-14 whitespace-nowrap">SL</th>
                                     <th className="px-5 py-3">Receipt #</th>
                                     <th className="px-5 py-3">Date</th>
                                     <th className="px-5 py-3">Patient</th>
@@ -323,8 +329,11 @@ export default function CashRegister({ report = {}, filters = {} }) {
                             </thead>
                             <tbody className="divide-y divide-gray-100 bg-white">
                                 {recentPayments.length > 0 ? (
-                                    recentPayments.map((p) => (
+                                    recentPayments.map((p, idx) => (
                                         <tr key={p.id} className="hover:bg-gray-50/60 transition">
+                                            <td className="px-4 py-3 font-mono text-xs font-semibold text-gray-500 tabular-nums whitespace-nowrap">
+                                                {idx + 1}
+                                            </td>
                                             <td className="px-5 py-3 font-mono font-bold text-gray-900 whitespace-nowrap">
                                                 {p.payment_number}
                                             </td>
@@ -351,7 +360,7 @@ export default function CashRegister({ report = {}, filters = {} }) {
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan={8} className="py-8 text-center text-gray-400">
+                                        <td colSpan={9} className="py-8 text-center text-gray-400">
                                             No payment transactions recorded in this period.
                                         </td>
                                     </tr>

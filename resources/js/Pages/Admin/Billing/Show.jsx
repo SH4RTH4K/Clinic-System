@@ -310,6 +310,7 @@ export default function Show({ invoice, clinic = {} }) {
                     <table className="min-w-full divide-y divide-gray-200 text-xs text-left">
                         <thead className="bg-white font-semibold text-gray-600 uppercase">
                             <tr>
+                                <th className="px-5 py-3 w-12 text-center">#</th>
                                 <th className="px-5 py-3">Receipt #</th>
                                 <th className="px-5 py-3">Date</th>
                                 <th className="px-5 py-3">Method</th>
@@ -320,8 +321,9 @@ export default function Show({ invoice, clinic = {} }) {
                         </thead>
                         <tbody className="divide-y divide-gray-100 bg-white">
                             {invoice.payments?.length > 0 ? (
-                                invoice.payments.map((p) => (
+                                invoice.payments.map((p, idx) => (
                                     <tr key={p.id} className="hover:bg-gray-50/60 transition">
+                                        <td className="px-5 py-3 text-center text-gray-400 font-mono">{idx + 1}</td>
                                         <td className="px-5 py-3 font-mono font-bold text-gray-900">{p.payment_number}</td>
                                         <td className="px-5 py-3 text-gray-600">{p.payment_date}</td>
                                         <td className="px-5 py-3">
@@ -336,7 +338,7 @@ export default function Show({ invoice, clinic = {} }) {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={6} className="py-6 text-center text-gray-400">
+                                    <td colSpan={7} className="py-6 text-center text-gray-400">
                                         No payments recorded yet.
                                     </td>
                                 </tr>

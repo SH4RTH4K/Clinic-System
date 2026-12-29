@@ -316,7 +316,7 @@ class InventoryController extends Controller
             ];
         });
 
-        return $csvTransfer->streamCsv(
+        return $csvTransfer->streamNumberedCsv(
             'pharmacy-stocktake-audit-'.now()->format('Y-m-d').'.csv',
             [
                 'Batch Number',
@@ -375,7 +375,7 @@ class InventoryController extends Controller
             ];
         });
 
-        return $csvTransfer->streamCsv(
+        return $csvTransfer->streamNumberedCsv(
             'pharmacy-purchase-order-draft-'.now()->format('Y-m-d').'.csv',
             [
                 'Item Type',

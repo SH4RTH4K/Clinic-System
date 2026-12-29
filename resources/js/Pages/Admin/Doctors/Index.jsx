@@ -99,6 +99,9 @@ export default function Index({
 
     const doctorList = Array.isArray(doctors) ? doctors : (doctors.data || []);
     const paginationLinks = !Array.isArray(doctors) && doctors.links ? doctors.links : null;
+    const doctorFrom = !Array.isArray(doctors) && Number(doctors?.from) > 0 ? doctors.from : (doctorList.length > 0 ? 1 : 0);
+    const doctorTo = !Array.isArray(doctors) && Number(doctors?.to) > 0 ? doctors.to : doctorList.length;
+    const doctorTotal = !Array.isArray(doctors) && Number(doctors?.total) > 0 ? doctors.total : doctorList.length;
 
     const columns = [
         {
@@ -380,7 +383,9 @@ export default function Index({
                         {/* Search Input */}
                         <div className="relative sm:col-span-2">
                             <input
+                                id="doctors-search"
                                 type="text"
+                                aria-label="Search doctors by name, credentials, registration number, specialty, or phone"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search by doctor name, credentials, reg no, specialty, phone..."
@@ -403,6 +408,8 @@ export default function Index({
                         {/* Account Linkage Filter & Reset */}
                         <div className="flex items-center gap-2">
                             <select
+                                id="doctors-account-filter"
+                                aria-label="Filter doctors by account linkage status"
                                 value={account}
                                 onChange={(e) => setAccount(e.target.value)}
                                 className="w-full py-2 rounded-lg border-gray-300 text-sm focus:ring-teal-500 focus:border-teal-500 shadow-xs"
@@ -430,9 +437,10 @@ export default function Index({
                         columns={columns}
                         data={doctorList}
                         keyExtractor={(d) => d.id}
+                        showRowNumbers
+                        rowNumberStart={doctorFrom || 1}
                         emptyMessage="No doctors match the selected search criteria."
                     />
-                    {paginationLinks && <Pagination links={paginationLinks} />}
                 </div>
 
                 {/* Mobile High-Density Touch Cards View */}
@@ -442,7 +450,7 @@ export default function Index({
                             No doctors match the selected search criteria.
                         </div>
                     ) : (
-                        doctorList.map((doc) => (
+                        doctorList.map((doc, idx) => (
                             <div
                                 key={doc.id}
                                 className={`bg-white rounded-xl border p-4 shadow-xs space-y-3 ${
@@ -470,8 +478,11 @@ export default function Index({
                                             />
                                         </div>
                                         <div>
-                                            <h4 className="font-bold text-gray-900 leading-snug">
-                                                {doc.name}
+                                            <h4 className="font-bold text-gray-900 leading-snug flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{(doctorFrom || 1) + idx}
+                                                </span>
+                                                <span>{doc.name}</span>
                                             </h4>
                                             {doc.name_bn && (
                                                 <div className="text-xs text-gray-500 font-bengali">
@@ -567,13 +578,19 @@ export default function Index({
                             </div>
                         ))
                     )}
-
-                    {paginationLinks && (
-                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                            <Pagination links={paginationLinks} />
-                        </div>
-                    )}
                 </div>
+
+                {(doctorTotal > 0 || (paginationLinks && paginationLinks.length > 3)) && (
+                    <div className="bg-white rounded-xl border border-gray-200 px-4 pb-4">
+                        <Pagination
+                            links={paginationLinks || []}
+                            from={doctorFrom}
+                            to={doctorTo}
+                            total={doctorTotal}
+                            itemLabel="doctors"
+                        />
+                    </div>
+                )}
 
                 {/* Smart Confirm Dialog */}
                 <ConfirmDialog

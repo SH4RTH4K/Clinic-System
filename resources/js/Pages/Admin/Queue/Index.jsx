@@ -363,7 +363,9 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                         {/* Date Picker */}
                         <div className="flex items-center gap-1.5">
                             <input
+                                id="queue-date-filter"
                                 type="date"
+                                aria-label="Filter queue by date"
                                 value={filters?.date || ''}
                                 onChange={(e) => handleFilterChange('date', e.target.value)}
                                 className="text-xs rounded-xl border border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5 px-2"
@@ -395,6 +397,8 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                         </div>
 
                         <select
+                            id="queue-status-filter"
+                            aria-label="Filter queue by status"
                             value={filters?.status || ''}
                             onChange={(e) => handleFilterChange('status', e.target.value)}
                             className="text-xs sm:text-sm rounded-xl border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5"
@@ -423,7 +427,9 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                     <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 w-full md:w-auto">
                         <div className="relative flex-1 md:w-80">
                             <input
+                                id="queue-search-input"
                                 type="text"
+                                aria-label="Search queue by token, patient, ID, phone, or doctor"
                                 placeholder="Search token (#4), patient, ID, phone, doctor..."
                                 value={searchInput}
                                 onChange={(e) => setSearchInput(e.target.value)}
@@ -460,9 +466,10 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                 <table className="min-w-[850px] w-full divide-y divide-neutral-200 text-sm">
                                     <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase font-semibold">
                                         <tr>
+                                            <th scope="col" className="px-4 py-3.5 w-14 text-left whitespace-nowrap">SL</th>
                                             <th className="px-5 py-3.5 text-left">Token</th>
                                             <th className="px-5 py-3.5 text-left">Patient Details</th>
-                                            <th className="px-5 py-3.5 text-left">Doctor & Chamber</th>
+                                            <th className="px-5 py-3.5 text-left">Doctor &amp; Chamber</th>
                                             <th className="px-5 py-3.5 text-left">Priority</th>
                                             <th className="px-5 py-3.5 text-left">Status</th>
                                             <th className="px-5 py-3.5 text-left">Timing</th>
@@ -470,12 +477,16 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-neutral-200">
-                                        {tokens.data.map((token) => {
+                                        {tokens.data.map((token, idx) => {
+                                            const serialNo = (tokens?.from || 1) + idx;
                                             const patientId = getPatientIdDisplay(token);
                                             const waUrl = getWhatsAppUrl(token);
 
                                             return (
                                                 <tr key={token.id} className="hover:bg-neutral-50/80 transition">
+                                                    <td className="px-4 py-4 font-mono text-xs font-semibold text-neutral-500 tabular-nums whitespace-nowrap">
+                                                        {serialNo}
+                                                    </td>
                                                     {/* Token Badge */}
                                                     <td className="px-5 py-4 whitespace-nowrap">
                                                         <span className="font-mono font-black text-base text-emerald-900 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-300 shadow-xs">
@@ -672,7 +683,8 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
 
                             {/* 2. HIGH-DENSITY MOBILE TOUCH CARDS (visible on mobile < 768px) */}
                             <div className="block md:hidden divide-y divide-neutral-200">
-                                {tokens.data.map((token) => {
+                                {tokens.data.map((token, idx) => {
+                                    const serialNo = (tokens?.from || 1) + idx;
                                     const patientId = getPatientIdDisplay(token);
                                     const waUrl = getWhatsAppUrl(token);
 
@@ -681,6 +693,9 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                             {/* Mobile Card Header */}
                                             <div className="flex items-center justify-between">
                                                 <div className="flex items-center gap-2">
+                                                    <span className="font-mono text-[11px] font-bold text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded border border-neutral-200">
+                                                        #{serialNo}
+                                                    </span>
                                                     <span className="font-mono font-black text-sm text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-300">
                                                         {token.token_code}
                                                     </span>
@@ -750,7 +765,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleCall(token)}
-                                                        className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm text-center"
+                                                        className="flex-1 min-h-[44px] py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm text-center"
                                                     >
                                                         Call Patient
                                                     </button>
@@ -761,21 +776,21 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRecall(token)}
-                                                            className="flex-1 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition text-center"
+                                                            className="flex-1 min-h-[44px] py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition text-center"
                                                         >
                                                             Recall
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleStartConsultation(token)}
-                                                            className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition text-center"
+                                                            className="flex-1 min-h-[44px] py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition text-center"
                                                         >
                                                             Enter
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleSkip(token)}
-                                                            className="px-3 py-2 bg-neutral-200 hover:bg-neutral-300 text-neutral-700 rounded-xl text-xs font-medium transition"
+                                                            className="min-h-[44px] px-3 py-2 bg-neutral-200 hover:bg-neutral-300 text-neutral-700 rounded-xl text-xs font-medium transition"
                                                         >
                                                             Skip
                                                         </button>
@@ -791,7 +806,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                                 token_id: token.id,
                                                                 ...(token.doctor_id ? { doctor_id: token.doctor_id } : {}),
                                                             })}
-                                                            className="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition shadow-xs text-center flex items-center justify-center gap-1.5"
+                                                            className="w-full min-h-[44px] py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition shadow-xs text-center flex items-center justify-center gap-1.5"
                                                         >
                                                             <span>🩺</span>
                                                             <span>Start Clinical Visit</span>
@@ -802,7 +817,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleComplete(token)}
-                                                        className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition text-center"
+                                                        className="flex-1 min-h-[44px] py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition text-center"
                                                     >
                                                         Complete
                                                     </button>
@@ -811,7 +826,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                 <Link
                                                     href={route('admin.queue.tokens.print', token.id)}
                                                     target="_blank"
-                                                    className="px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-medium transition border border-neutral-300 text-center"
+                                                    className="min-h-[44px] px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-medium transition border border-neutral-300 inline-flex items-center justify-center"
                                                 >
                                                     Slip
                                                 </Link>
@@ -820,7 +835,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDestroy(token)}
-                                                        className="px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl text-xs font-medium transition ml-auto"
+                                                        className="min-h-[44px] px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl text-xs font-medium transition ml-auto"
                                                     >
                                                         Cancel
                                                     </button>
@@ -832,9 +847,15 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                             </div>
 
                             {/* Pagination Controls */}
-                            {tokens.links && (
-                                <div className="p-4 border-t border-neutral-200">
-                                    <Pagination links={tokens.links} />
+                            {(tokens?.total > 0 || tokens.links) && (
+                                <div className="px-4 pb-4 border-t border-neutral-200">
+                                    <Pagination
+                                        links={tokens.links}
+                                        from={tokens.from}
+                                        to={tokens.to}
+                                        total={tokens.total}
+                                        itemLabel="tokens"
+                                    />
                                 </div>
                             )}
                         </>

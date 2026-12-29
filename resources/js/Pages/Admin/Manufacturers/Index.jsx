@@ -293,7 +293,9 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                                 🔍
                             </span>
                             <input
+                                id="manufacturers-search"
                                 type="text"
+                                aria-label="Search manufacturers by name, short code, MR name, phone, or email"
                                 placeholder="Search by company name, short code, MR name, phone, or email..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -312,6 +314,8 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
 
                         <div className="flex items-center gap-2">
                             <select
+                                id="manufacturers-status"
+                                name="status"
                                 value={selectedStatus}
                                 onChange={(e) => handleStatusSelect(e.target.value)}
                                 className="text-xs rounded-lg border-gray-300 text-gray-700 focus:border-primary-500 focus:ring-primary-500"
@@ -368,13 +372,17 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                 {/* Mobile View: High-Density Touch Cards (< 768px) */}
                 <div className="block md:hidden space-y-3">
                     {manufacturers.data && manufacturers.data.length > 0 ? (
-                        manufacturers.data.map((m) => {
+                        manufacturers.data.map((m, idx) => {
                             const conf = TYPE_CONFIG[m.type] || TYPE_CONFIG.allopathic;
+                            const serialNo = (manufacturers?.from || 1) + idx;
                             return (
                                 <div key={m.id} className="bg-white rounded-xl p-4 shadow-2xs border border-gray-200 space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
-                                            <div className="font-bold text-gray-900 text-base flex items-center gap-2">
+                                            <div className="font-bold text-gray-900 text-base flex items-center gap-2 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{serialNo}
+                                                </span>
                                                 <span>{m.name}</span>
                                                 {m.short_name && (
                                                     <span className="text-xs font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">
@@ -420,7 +428,7 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                                         {canUpdate && (
                                             <Link
                                                 href={route('admin.manufacturers.edit', m.id)}
-                                                className="px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 rounded-md border border-primary-200"
+                                                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-primary-700 bg-primary-50 rounded-lg border border-primary-200 inline-flex items-center justify-center"
                                             >
                                                 Edit
                                             </Link>
@@ -429,7 +437,7 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                                             <button
                                                 type="button"
                                                 onClick={() => setDeleteTarget(m)}
-                                                className="px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 rounded-md border border-red-200"
+                                                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-red-700 bg-red-50 rounded-lg border border-red-200 inline-flex items-center justify-center"
                                             >
                                                 Deactivate
                                             </button>
@@ -450,14 +458,22 @@ export default function Index({ manufacturers, filters = {}, metrics = {} }) {
                     <DataTable
                         columns={columns}
                         data={manufacturers.data || []}
+                        showRowNumbers
+                        rowNumberStart={manufacturers?.from || 1}
                         emptyMessage="No manufacturers found matching your filter criteria."
                     />
                 </div>
 
                 {/* Pagination */}
-                {manufacturers.links && manufacturers.links.length > 3 && (
-                    <div className="bg-white rounded-xl shadow-2xs border border-gray-200 p-4">
-                        <Pagination links={manufacturers.links} />
+                {(manufacturers?.total > 0 || (manufacturers?.links && manufacturers.links.length > 3)) && (
+                    <div className="bg-white rounded-xl shadow-2xs border border-gray-200 px-4 pb-4">
+                        <Pagination
+                            links={manufacturers.links}
+                            from={manufacturers.from}
+                            to={manufacturers.to}
+                            total={manufacturers.total}
+                            itemLabel="manufacturers"
+                        />
                     </div>
                 )}
 

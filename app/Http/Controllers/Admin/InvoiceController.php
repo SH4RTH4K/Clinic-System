@@ -514,7 +514,7 @@ class InvoiceController extends Controller
             ];
         });
 
-        return $csvTransfer->streamCsv(
+        return $csvTransfer->streamNumberedCsv(
             'invoices-billing-ledger-'.now()->format('Y-m-d').'.csv',
             [
                 'Invoice Number',

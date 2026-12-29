@@ -102,6 +102,34 @@ class CsvDataTransferService
     }
 
     /**
+     * Stream a UTF-8 BOM CSV download with a continuous 1-based leading `SL` column.
+     *
+     * @param  array<int, string>  $headers
+     * @param  iterable<int, array<int, mixed>>  $rows
+     */
+    public function streamNumberedCsv(
+        string $filename,
+        array $headers,
+        iterable $rows,
+        bool $quoteFilename = true
+    ): StreamedResponse {
+        return $this->streamCsv(
+            $filename,
+            ['SL', ...$headers],
+            function ($handle, CsvDataTransferService $service) use ($rows): void {
+                $serial = 1;
+
+                foreach ($rows as $row) {
+                    if (is_array($row)) {
+                        $service->writeRow($handle, [$serial++, ...array_values($row)]);
+                    }
+                }
+            },
+            $quoteFilename
+        );
+    }
+
+    /**
      * Parse an uploaded CSV, TXT, or JSON file into normalized associative rows.
      *
      * @param  array<string, list<string>>  $headerAliases  Normalized key => accepted raw header variants (lowercase, no _/-/spaces)

@@ -107,7 +107,8 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                     {/* Mobile Touch Cards (<768px) */}
                     <div className="block md:hidden divide-y divide-gray-200 dark:divide-gray-700">
                         {safeData.length > 0 ? (
-                            safeData.map((tx) => {
+                            safeData.map((tx, idx) => {
+                                const serialNo = (safeTransactions?.from || 1) + idx;
                                 const batch = tx.batch;
                                 const qty = Number(tx.quantity);
                                 const isNegative = qty < 0;
@@ -116,8 +117,13 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                                     <div key={`m-${tx.id}`} className="p-3.5 space-y-2 text-xs">
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
-                                                <div className="font-bold text-gray-900 dark:text-white truncate">
-                                                    {batch?.item_name || 'Item'}
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="font-mono text-[11px] font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-600">
+                                                        #{serialNo}
+                                                    </span>
+                                                    <div className="font-bold text-gray-900 dark:text-white truncate">
+                                                        {batch?.item_name || 'Item'}
+                                                    </div>
                                                 </div>
                                                 <div className="font-mono text-[11px] text-gray-500">
                                                     Batch: {batch?.batch_number || 'N/A'}
@@ -161,6 +167,7 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                         <table className="w-full text-left text-xs">
                             <thead className="bg-gray-50 dark:bg-gray-850 text-gray-600 dark:text-gray-400 font-semibold border-b border-gray-200 dark:border-gray-700">
                                 <tr>
+                                    <th scope="col" className="p-3.5 w-14 whitespace-nowrap">SL</th>
                                     <th className="p-3.5">Date &amp; Time</th>
                                     <th className="p-3.5">Type</th>
                                     <th className="p-3.5">Item &amp; Batch #</th>
@@ -173,13 +180,17 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60">
                                 {safeData.length > 0 ? (
-                                    safeData.map((tx) => {
+                                    safeData.map((tx, idx) => {
+                                        const serialNo = (safeTransactions?.from || 1) + idx;
                                         const batch = tx.batch;
                                         const qty = Number(tx.quantity);
                                         const isNegative = qty < 0;
 
                                         return (
                                             <tr key={tx.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-750/30 transition">
+                                                <td className="p-3.5 font-mono text-xs font-semibold text-gray-500 tabular-nums whitespace-nowrap">
+                                                    {serialNo}
+                                                </td>
                                                 <td className="p-3.5 font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                                     {new Date(tx.created_at).toLocaleString()}
                                                 </td>
@@ -227,7 +238,7 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan="8" className="p-8 text-center text-xs text-gray-400">
+                                        <td colSpan="9" className="p-8 text-center text-xs text-gray-400">
                                             No stock transactions recorded yet.
                                         </td>
                                     </tr>
@@ -237,9 +248,15 @@ export default function Transactions({ transactions = { data: [] }, filters = {}
                     </div>
 
                     {/* Pagination */}
-                    {safeTransactions.links && (
-                        <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-                            <Pagination links={safeTransactions.links} />
+                    {(safeTransactions?.total > 0 || safeTransactions.links) && (
+                        <div className="px-4 pb-4 border-t border-gray-200 dark:border-gray-700">
+                            <Pagination
+                                links={safeTransactions.links}
+                                from={safeTransactions.from}
+                                to={safeTransactions.to}
+                                total={safeTransactions.total}
+                                itemLabel="transactions"
+                            />
                         </div>
                     )}
                 </div>

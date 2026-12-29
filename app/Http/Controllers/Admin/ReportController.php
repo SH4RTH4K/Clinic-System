@@ -221,6 +221,7 @@ class ReportController extends Controller
         return $csvTransfer->streamCsv(
             $fileName,
             [
+                'SL',
                 'Visit Date',
                 'Visit ID',
                 'Patient Name',
@@ -236,12 +237,14 @@ class ReportController extends Controller
                 'Prescribed Items Count',
             ],
             function ($handle, CsvDataTransferService $service) use ($query): void {
-                $query->chunk(200, function ($chunk) use ($handle, $service): void {
+                $serial = 1;
+                $query->chunk(200, function ($chunk) use ($handle, $service, &$serial): void {
                     foreach ($chunk as $v) {
                         $patient = $v->patient;
                         $code = $patient?->patient_code ?? "{$patient?->patient_no}{$patient?->patient_series}";
 
                         $service->writeRow($handle, [
+                            $serial++,
                             $v->visit_date ? $v->visit_date->format('Y-m-d') : '',
                             $v->id,
                             $patient?->name ?? 'Unknown',

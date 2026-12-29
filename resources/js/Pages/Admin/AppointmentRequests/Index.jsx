@@ -443,7 +443,9 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                         {/* Universal Search Form */}
                         <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:max-w-md">
                             <input
+                                id="appointment-requests-search"
                                 type="text"
+                                aria-label="Search appointment requests by patient name, phone, or notes"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search by patient name, phone, or notes..."
@@ -556,7 +558,8 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                 {/* Mobile High-Density Touch Cards (< 768px / block md:hidden) */}
                 <div className="block md:hidden space-y-3">
                     {requests.data.length > 0 ? (
-                        requests.data.map((request) => {
+                        requests.data.map((request, idx) => {
+                            const serialNo = (requests?.from || 1) + idx;
                             const isToday =
                                 request.scheduled_date && String(request.scheduled_date).slice(0, 10) === todayStr;
                             return (
@@ -567,8 +570,11 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                                     }`}
                                 >
                                     <div className="flex items-center justify-between text-xs">
-                                        <div className="flex items-center gap-2">
-                                            <span className="font-mono font-bold text-neutral-500">#{request.id}</span>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                #{serialNo}
+                                            </span>
+                                            <span className="font-mono text-[11px] text-neutral-400">Req #{request.id}</span>
                                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
                                                 {request.source === 'walk_in' ? 'Walk-in' : request.source === 'phone' ? 'Phone' : 'Website'}
                                             </span>
@@ -691,8 +697,6 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                             No appointment requests match your filters.
                         </div>
                     )}
-
-                    {requests.links && <Pagination links={requests.links} />}
                 </div>
 
                 {/* Desktop Data Table (>= 768px / hidden md:block) */}
@@ -701,11 +705,23 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                         columns={columns}
                         data={requests.data}
                         keyExtractor={(request) => request.id}
+                        showRowNumbers
+                        rowNumberStart={requests?.from || 1}
                         emptyMessage="No appointment requests found matching your filters."
                     />
-
-                    {requests.links && <Pagination links={requests.links} />}
                 </div>
+
+                {(requests?.total > 0 || (requests?.links && requests.links.length > 3)) && (
+                    <div className="rounded-2xl border border-neutral-200 bg-white px-4 pb-4 shadow-2xs">
+                        <Pagination
+                            links={requests.links}
+                            from={requests.from}
+                            to={requests.to}
+                            total={requests.total}
+                            itemLabel="requests"
+                        />
+                    </div>
+                )}
 
                 {/* Confirmation Dialogs */}
                 <ConfirmDialog

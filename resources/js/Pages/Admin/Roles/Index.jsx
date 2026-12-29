@@ -1,6 +1,7 @@
 import AccessControlNavigation from '@/Components/AccessControlNavigation';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import PageHeader from '@/Components/PageHeader';
+import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -175,7 +176,9 @@ export default function Index({ roles = [], kpis = {}, filters = {} }) {
                         <div className="relative flex-1">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
                             <input
+                                id="roles-search"
                                 type="text"
+                                aria-label="Search roles by name"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search roles by name (e.g. Doctor, Receptionist, Pharmacist, Cashier)..."
@@ -292,21 +295,25 @@ export default function Index({ roles = [], kpis = {}, filters = {} }) {
                                 <table className="min-w-full divide-y divide-gray-200">
                                     <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">
                                         <tr>
-                                            <th className="py-3.5 pl-6 pr-3">Role Profile</th>
+                                            <th scope="col" className="py-3.5 pl-6 pr-2 w-14 whitespace-nowrap">SL</th>
+                                            <th className="py-3.5 pl-4 pr-3">Role Profile</th>
                                             <th className="px-3 py-3.5">Assigned Staff</th>
                                             <th className="px-3 py-3.5">Granted Permissions</th>
                                             <th className="py-3.5 pl-3 pr-6 text-right">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100 bg-white">
-                                        {roles.map((role) => {
+                                        {roles.map((role, idx) => {
                                             const isProtected = role.name === 'Super Admin';
                                             const userCount = Number(role.users_count ?? 0);
                                             const permCount = Number(role.permissions_count ?? 0);
 
                                             return (
                                                 <tr key={role.id} className="transition hover:bg-gray-50/70">
-                                                    <td className="whitespace-nowrap py-4 pl-6 pr-3">
+                                                    <td className="whitespace-nowrap py-4 pl-6 pr-2 font-mono text-xs font-semibold text-gray-500 tabular-nums">
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td className="whitespace-nowrap py-4 pl-4 pr-3">
                                                         <div className="flex items-center gap-3">
                                                             <div
                                                                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
@@ -415,7 +422,7 @@ export default function Index({ roles = [], kpis = {}, filters = {} }) {
 
                             {/* Mobile Touch Cards View (visible on < md screens) */}
                             <div className="block md:hidden divide-y divide-gray-100">
-                                {roles.map((role) => {
+                                {roles.map((role, idx) => {
                                     const isProtected = role.name === 'Super Admin';
                                     const userCount = Number(role.users_count ?? 0);
                                     const permCount = Number(role.permissions_count ?? 0);
@@ -435,7 +442,12 @@ export default function Index({ roles = [], kpis = {}, filters = {} }) {
                                                         {isProtected ? '👑' : role.name.slice(0, 1).toUpperCase()}
                                                     </div>
                                                     <div className="min-w-0">
-                                                        <h3 className="font-bold text-gray-900 text-sm truncate">{role.name}</h3>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                                                                #{idx + 1}
+                                                            </span>
+                                                            <h3 className="font-bold text-gray-900 text-sm truncate">{role.name}</h3>
+                                                        </div>
                                                         <p className="text-xs text-gray-500">
                                                             {isProtected ? 'Protected System Profile' : 'Staff Access Role'}
                                                         </p>
@@ -513,6 +525,17 @@ export default function Index({ roles = [], kpis = {}, filters = {} }) {
                                     );
                                 })}
                             </div>
+                        </div>
+                    )}
+
+                    {roles.length > 0 && (
+                        <div className="border-t border-gray-100 px-4 pb-4">
+                            <Pagination
+                                from={1}
+                                to={roles.length}
+                                total={roles.length}
+                                itemLabel="roles"
+                            />
                         </div>
                     )}
                 </section>

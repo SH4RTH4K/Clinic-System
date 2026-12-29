@@ -432,7 +432,9 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                                 </svg>
                             </span>
                             <input
+                                id="inventory-search"
                                 type="text"
+                                aria-label="Search remedy, brand, generic, batch number, or supplier"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="Search remedy, brand, generic, batch #, supplier..."
@@ -466,6 +468,8 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                             </select>
 
                             <select
+                                id="inventory-stock-level"
+                                aria-label="Filter by stock level"
                                 value={selectedStockLevel}
                                 onChange={(e) => { setSelectedStockLevel(e.target.value); applyFilters({ stock_level: e.target.value }); }}
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
@@ -477,6 +481,8 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                             </select>
 
                             <select
+                                id="inventory-expiry-window"
+                                aria-label="Filter by expiry window"
                                 value={selectedExpiry}
                                 onChange={(e) => { setSelectedExpiry(e.target.value); applyFilters({ expiry_status: e.target.value }); }}
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
@@ -490,6 +496,8 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                             </select>
 
                             <select
+                                id="inventory-per-page"
+                                aria-label="Batches per page"
                                 value={perPage}
                                 onChange={handlePerPageChange}
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
@@ -602,6 +610,7 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                         <table className="w-full text-left text-xs">
                             <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-200 uppercase tracking-wide text-[11px]">
                                 <tr>
+                                    <th scope="col" className="p-3.5 w-14 whitespace-nowrap">SL</th>
                                     <th className="p-3.5">Medicine / Item</th>
                                     <th className="p-3.5">Classification</th>
                                     <th className="p-3.5">Batch # / Supplier</th>
@@ -613,13 +622,17 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                                 {safeData.length > 0 ? (
-                                    safeData.map((b) => {
+                                    safeData.map((b, idx) => {
+                                        const serialNo = (safeBatches?.from || 1) + idx;
                                         const isLow = b.is_low_stock;
                                         const isExp = b.is_expired;
                                         const isSoon = b.is_expiring_soon;
 
                                         return (
                                             <tr key={b.id} className="hover:bg-gray-50/80 transition">
+                                                <td className="p-3.5 font-mono text-xs font-semibold text-gray-500 tabular-nums whitespace-nowrap">
+                                                    {serialNo}
+                                                </td>
                                                 {/* Item Title */}
                                                 <td className="p-3.5">
                                                     <div className="font-bold text-gray-900 text-sm">
@@ -763,7 +776,7 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan="7" className="p-8 text-center text-xs text-gray-400">
+                                        <td colSpan="8" className="p-8 text-center text-xs text-gray-400">
                                             No medicine batches match your filter criteria. Click "+ Receive Stock" to record inventory.
                                         </td>
                                     </tr>
@@ -776,7 +789,8 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                 {/* Mobile Touch Cards (< 768px) */}
                 <div className="md:hidden space-y-3">
                     {safeData.length > 0 ? (
-                        safeData.map((b) => {
+                        safeData.map((b, idx) => {
+                            const serialNo = (safeBatches?.from || 1) + idx;
                             const isLow = b.is_low_stock;
                             const isExp = b.is_expired;
                             const isSoon = b.is_expiring_soon;
@@ -785,7 +799,12 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                                 <div key={b.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-2xs space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <h3 className="font-bold text-gray-900 text-sm">{b.item_name}</h3>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{serialNo}
+                                                </span>
+                                                <h3 className="font-bold text-gray-900 text-sm">{b.item_name}</h3>
+                                            </div>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.2 rounded border ${
                                                     b.item_type === 'remedy' ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-blue-50 text-blue-800 border-blue-200'
@@ -883,8 +902,14 @@ export default function Index({ batches = { data: [] }, filters = {}, metrics = 
                 </div>
 
                 {/* Pagination */}
-                {safeBatches.links && (
-                    <Pagination links={safeBatches.links} />
+                {(safeBatches?.total > 0 || safeBatches.links) && (
+                    <Pagination
+                        links={safeBatches.links}
+                        from={safeBatches.from}
+                        to={safeBatches.to}
+                        total={safeBatches.total}
+                        itemLabel="batches"
+                    />
                 )}
             </div>
 
