@@ -143,18 +143,18 @@ export default function ClinicalAssessmentSection({
 
                     {/* Medical History Context Banner */}
                     {(selectedPatient?.medical_history || selectedPatient?.known_allergies) ? (
-                        <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-900 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
+                        <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-900 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="font-bold text-[11px] uppercase tracking-wider text-amber-950 flex items-center gap-1">
                                     <span>📋</span> Medical History
                                 </span>
                                 {(onOpenMedicalModal || onInsertMedicalHistory) && (
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         {onOpenMedicalModal && (
                                             <button
                                                 type="button"
                                                 onClick={onOpenMedicalModal}
-                                                className="text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 font-bold shadow-2xs transition cursor-pointer"
+                                                className="min-h-8 sm:min-h-0 text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-2 py-1 font-bold shadow-2xs transition cursor-pointer whitespace-nowrap"
                                                 title="Update permanent medical record for this patient"
                                             >
                                                 ✏️ Edit Record
@@ -164,7 +164,7 @@ export default function ClinicalAssessmentSection({
                                             <button
                                                 type="button"
                                                 onClick={onInsertMedicalHistory}
-                                                className="text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 font-bold shadow-2xs transition cursor-pointer"
+                                                className="min-h-8 sm:min-h-0 text-[10px] bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded px-2 py-1 font-bold shadow-2xs transition cursor-pointer whitespace-nowrap"
                                                 title="Insert or prepend this medical history into Chief Complaints"
                                             >
                                                 + Insert History

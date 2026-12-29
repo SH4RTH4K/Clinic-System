@@ -28,6 +28,7 @@ use App\Models\VisitDraft;
 use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\ClinicalAccessAuditService;
 use App\Services\Admin\CsvDataTransferService;
+use App\Services\Admin\PatientClinicalHistoryService;
 use App\Services\Admin\VisitAuthorizationService;
 use App\Services\CommunicationService;
 use App\Services\InventoryService;
@@ -44,6 +45,7 @@ class VisitController extends Controller
     public function __construct(
         private VisitAuthorizationService $visitAuthorization,
         private ClinicalAccessAuditService $clinicalAccessAudit,
+        private PatientClinicalHistoryService $clinicalHistoryService,
     ) {}
 
     public function index(Request $request)
@@ -244,6 +246,7 @@ class VisitController extends Controller
         $patient = null;
         $initialPastVisits = [];
         $initialLastPrescription = null;
+        $initialAttachments = [];
 
         if ($request->patient_id) {
             abort_unless($canViewPatients, 403);
@@ -269,41 +272,10 @@ class VisitController extends Controller
             }
 
             if ($patient && $canViewClinicalRecords) {
-                $pastVisits = $patient->visits()
-                    ->with([
-                        'doctor:id,name',
-                        'prescriptionItems.medicine:id,name',
-                        'prescriptionItems.pharmaceutical:id,brand_name,generic_name,strength,dosage_form',
-                    ])
-                    ->latest('visit_date')
-                    ->limit(10)
-                    ->get();
-
-                $initialPastVisits = $pastVisits;
-                $latestVisitWithRx = $pastVisits->first(fn ($v) => $v->prescriptionItems->isNotEmpty());
-                if ($latestVisitWithRx) {
-                    $initialLastPrescription = [
-                        'visit_id' => $latestVisitWithRx->id,
-                        'visit_date' => $latestVisitWithRx->visit_date,
-                        'doctor_name' => $latestVisitWithRx->doctor?->name,
-                        'items' => $latestVisitWithRx->prescriptionItems->map(fn ($item) => [
-                            'item_type' => $item->item_type ?? ($item->pharmaceutical_id ? 'pharmaceutical' : 'remedy'),
-                            'medicine_id' => $item->medicine_id,
-                            'medicine_name' => $item->medicine?->name,
-                            'pharmaceutical_id' => $item->pharmaceutical_id,
-                            'brand_name' => $item->pharmaceutical?->brand_name,
-                            'generic_name' => $item->pharmaceutical?->generic_name,
-                            'strength' => $item->pharmaceutical?->strength,
-                            'dosage_form' => $item->pharmaceutical?->dosage_form,
-                            'timing' => $item->timing,
-                            'before_after' => $item->before_after,
-                            'dose_qty' => $item->dose_qty,
-                            'dose_unit' => $item->dose_unit,
-                            'dilution_note' => $item->dilution_note,
-                            'duration_days' => $item->duration_days,
-                        ])->values()->all(),
-                    ];
-                }
+                $history = $this->clinicalHistoryService->buildForPatient($patient, $user, null, 15);
+                $initialPastVisits = $history['past_visits'];
+                $initialLastPrescription = $history['last_prescription'];
+                $initialAttachments = $history['attachments'];
             }
         }
 
@@ -336,6 +308,7 @@ class VisitController extends Controller
             'patient' => $patient,
             'initialPastVisits' => $initialPastVisits,
             'initialLastPrescription' => $initialLastPrescription,
+            'initialAttachments' => $initialAttachments,
             'todayWaitingQueueTokens' => $todayWaitingQueueTokens,
             'responsibleDoctor' => $responsibleDoctor?->only(['id', 'name', 'credentials']),
             'canSelectDoctor' => $this->visitAuthorization->isSuperAdmin($user),
@@ -605,8 +578,29 @@ class VisitController extends Controller
             $initialDoctorId = $activeDoctors->first()->id;
         }
 
+        $initialPastVisits = [];
+        $initialLastPrescription = null;
+        $initialAttachments = [];
+        $canViewClinicalRecords = $user->hasRole('Super Admin') || $user->can('clinical_records.view');
+
+        if ($visit->patient) {
+            $visit->patient->effective_last_visit_date = $visit->patient->effective_last_visit_date;
+            $visit->patient->effective_visits_count = $visit->patient->effective_visits_count;
+            $visit->patient->today_queue_token = $visit->patient->todayQueueToken;
+
+            if ($canViewClinicalRecords) {
+                $history = $this->clinicalHistoryService->buildForPatient($visit->patient, $user, $visit->id, 15);
+                $initialPastVisits = $history['past_visits'];
+                $initialLastPrescription = $history['last_prescription'];
+                $initialAttachments = $history['attachments'];
+            }
+        }
+
         return Inertia::render('Admin/Visits/Edit', [
             'visit' => $visit,
+            'initialPastVisits' => $initialPastVisits,
+            'initialLastPrescription' => $initialLastPrescription,
+            'initialAttachments' => $initialAttachments,
             'canSelectDoctor' => $isSuperAdmin && $visit->status === 'draft',
             'doctors' => $activeDoctors->values(),
             'initialDoctorId' => $initialDoctorId,

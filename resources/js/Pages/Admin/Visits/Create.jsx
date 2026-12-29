@@ -10,8 +10,11 @@ import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
+import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
+import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
+import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
@@ -35,6 +38,7 @@ export default function Create({
     patient = null,
     initialPastVisits = [],
     initialLastPrescription = null,
+    initialAttachments = [],
     todayWaitingQueueTokens = [],
     responsibleDoctor = null,
     canSelectDoctor = false,
@@ -133,7 +137,7 @@ export default function Create({
     const [selectedPatient, setSelectedPatient] = useState(patient || null);
     const [pastVisits, setPastVisits] = useState(initialPastVisits || []);
     const [lastPrescription, setLastPrescription] = useState(initialLastPrescription || null);
-    const [patientAttachments, setPatientAttachments] = useState([]);
+    const [patientAttachments, setPatientAttachments] = useState(initialAttachments || []);
     const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
     const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -231,6 +235,9 @@ export default function Create({
             setPatientQuery(savedDraft.patient
                 ? `${savedDraft.patient.patient_identifier || `${savedDraft.patient.patient_no}${savedDraft.patient.patient_series || ''}`} – ${savedDraft.patient.name}`
                 : '');
+            if (savedDraft.patient?.id) {
+                loadPatientClinicalHistory(savedDraft.patient.id);
+            }
             setHasDraftNotice(false);
             setDraftDecisionMade(true);
         } catch (error) {
@@ -441,29 +448,54 @@ export default function Create({
         });
     };
 
-    const repeatLastPrescription = () => {
-        if (!lastPrescription?.items || lastPrescription.items.length === 0) return;
-        const newItems = lastPrescription.items.map((item) => ({
-            item_type: item.item_type || 'remedy',
-            medicine_id: item.medicine_id || '',
-            medicine_name: item.medicine_name || '',
-            pharmaceutical_id: item.pharmaceutical_id || '',
-            brand_name: item.brand_name || '',
-            generic_name: item.generic_name || '',
-            strength: item.strength || '',
-            dosage_form: item.dosage_form || 'Tablet',
-            timing: item.timing || ['morning', 'night'],
-            before_after: item.before_after || 'after',
-            dose_qty: item.dose_qty || 1,
-            dose_unit: item.dose_unit || 'drops',
-            dilution_note: item.dilution_note || '',
-            duration_days: item.duration_days || 7,
-        }));
+    const repeatPrescriptionFromItems = (items = []) => {
+        const newItems = mapPrescriptionItemsForDraft(items, { practiceType, config });
+        if (newItems.length === 0) return;
 
-        setData('prescription_items', [
-            ...data.prescription_items,
-            ...newItems,
-        ]);
+        setData((prev) => ({
+            ...prev,
+            prescription_items: [
+                ...prev.prescription_items,
+                ...newItems,
+            ],
+        }));
+    };
+
+    const repeatLastPrescription = () => {
+        repeatPrescriptionFromItems(lastPrescription?.items || []);
+    };
+
+    const repeatVisitPrescription = (pastVisit) => {
+        repeatPrescriptionFromItems(pastVisit?.prescription_items || []);
+    };
+
+    const copyLabsFromVisit = (pastVisit) => {
+        const sourceLabs = pastVisit?.lab_investigations || [];
+        if (sourceLabs.length === 0) return;
+
+        setData((prev) => {
+            const existingNames = new Set(
+                (prev.lab_investigations || []).map((row) => String(row.test_name || '').trim().toLowerCase())
+            );
+            const additions = sourceLabs
+                .filter((lab) => lab.test_name && !existingNames.has(String(lab.test_name).trim().toLowerCase()))
+                .map((lab) => ({
+                    lab_investigation_id: lab.lab_investigation_id || '',
+                    test_name: lab.test_name,
+                    instructions: lab.instructions || '',
+                    status: 'ordered',
+                }));
+
+            if (additions.length === 0) {
+                return prev;
+            }
+
+            return {
+                ...prev,
+                lab_investigations: [...(prev.lab_investigations || []), ...additions],
+            };
+        });
+        setShowLabSection(true);
     };
 
     const selectPatient = (p) => {
@@ -913,8 +945,8 @@ export default function Create({
                                     </label>
 
                                     {selectedPatient ? (
-                                        <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-3.5 flex items-center justify-between shadow-xs">
-                                            <div className="flex items-center gap-3.5">
+                                        <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                                            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                                                 {selectedPatient.photo_url ? (
                                                     <img
                                                         src={selectedPatient.photo_url}
@@ -926,16 +958,16 @@ export default function Create({
                                                         {(selectedPatient.name || 'P').charAt(0).toUpperCase()}
                                                     </div>
                                                 )}
-                                                <div>
+                                                <div className="min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <h4 className="font-bold text-gray-900 text-sm">
+                                                        <h4 className="font-bold text-gray-900 text-sm break-words">
                                                             {selectedPatient.name}
                                                         </h4>
                                                         <span className="bg-emerald-200/80 text-emerald-900 text-xs px-2 py-0.5 rounded-md font-mono font-bold">
                                                             ID: {selectedPatient.patient_identifier || `${selectedPatient.patient_no}${selectedPatient.patient_series || ''}`}
                                                         </span>
                                                     </div>
-                                                    <div className="text-xs text-gray-600 flex items-center gap-3 mt-1 flex-wrap">
+                                                    <div className="text-xs text-gray-600 flex items-center gap-x-2.5 gap-y-0.5 mt-1 flex-wrap">
                                                         <span>Gender: <strong className="text-gray-800 capitalize">{selectedPatient.gender || 'N/A'}</strong></span>
                                                         <span>•</span>
                                                         <span>Age: <strong className="text-gray-800">{formatAgeSummary(data.age_at_visit, data.age_months, data.age_days)}</strong></span>
@@ -970,11 +1002,11 @@ export default function Create({
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2 flex-wrap shrink-0">
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsHistoryDrawerOpen(true)}
-                                                    className="inline-flex items-center gap-1.5 text-xs text-indigo-700 hover:text-indigo-900 font-bold px-3 py-1.5 rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 transition cursor-pointer shadow-2xs"
+                                                    className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 text-xs text-indigo-700 hover:text-indigo-900 font-bold px-3 py-1.5 rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 transition cursor-pointer shadow-2xs whitespace-nowrap"
                                                     title="View previous consultations, prescriptions, and lab attachments"
                                                 >
                                                     <span>📜</span> History ({pastVisits.length})
@@ -982,7 +1014,7 @@ export default function Create({
                                                 <button
                                                     type="button"
                                                     onClick={clearPatient}
-                                                    className="text-xs text-red-600 hover:text-red-800 font-bold px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 transition cursor-pointer shadow-2xs"
+                                                    className="min-h-10 sm:min-h-0 text-xs text-red-600 hover:text-red-800 font-bold px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 transition cursor-pointer shadow-2xs whitespace-nowrap"
                                                 >
                                                     ✕ Change
                                                 </button>
@@ -1286,6 +1318,22 @@ export default function Create({
                         </div>
                     </div>
 
+                    {/* Inline Previous Treatment History (Auto-shown when prior consultations or legacy visits exist) */}
+                    <PreviousTreatmentHistoryPanel
+                        selectedPatient={selectedPatient}
+                        pastVisits={pastVisits}
+                        lastPrescription={lastPrescription}
+                        attachments={patientAttachments}
+                        historyLoading={historyLoading}
+                        practiceType={practiceType}
+                        config={config}
+                        onOpenDrawer={() => setIsHistoryDrawerOpen(true)}
+                        onRepeatLastRx={repeatLastPrescription}
+                        onRepeatVisitRx={repeatVisitPrescription}
+                        onCopyVisitLabs={copyLabsFromVisit}
+                        onOpenMedicalModal={openMedicalModal}
+                    />
+
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 2: Clinical Assessment & History (3 Clean Cards)
                     ════════════════════════════════════════════════════════════════ */}
@@ -1369,15 +1417,15 @@ export default function Create({
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2.5">
-                                {lastPrescription?.items && lastPrescription.items.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                {filterRepeatableItemsByPracticeType(lastPrescription?.items || [], practiceType).length > 0 && (
                                     <button
                                         type="button"
                                         onClick={repeatLastPrescription}
                                         className="inline-flex items-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm transition cursor-pointer"
-                                        title={`Repeat ${lastPrescription.items.length} items from previous visit on ${lastPrescription.visit_date}`}
+                                        title={`Repeat ${filterRepeatableItemsByPracticeType(lastPrescription.items, practiceType).length} items from previous visit on ${lastPrescription.visit_date}`}
                                     >
-                                        <span>📋</span> Repeat Last Rx ({lastPrescription.items.length})
+                                        <span>📋</span> Repeat Last Rx ({filterRepeatableItemsByPracticeType(lastPrescription.items, practiceType).length})
                                     </button>
                                 )}
                                 <button
@@ -2049,170 +2097,21 @@ export default function Create({
                 />
             )}
 
-            {/* Longitudinal Clinical History Slide-Over Drawer */}
-            {isHistoryDrawerOpen && (
-                <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
-                    <div className="absolute inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onClick={() => setIsHistoryDrawerOpen(false)} />
-                    <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-                        <div className="w-screen max-w-lg bg-white shadow-2xl border-l border-gray-200 flex flex-col">
-                            {/* Drawer Header */}
-                            <div className="bg-primary-900 text-white px-5 py-4 flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-sm font-bold flex items-center gap-2">
-                                        <span>📜</span> Clinical Records &amp; Past History
-                                    </h3>
-                                    <p className="text-xs text-primary-200 mt-0.5">
-                                        {selectedPatient?.name} {selectedPatient && `· ID: ${selectedPatient.patient_identifier || `${selectedPatient.patient_no}${selectedPatient.patient_series || ''}`}`}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsHistoryDrawerOpen(false)}
-                                    className="text-white hover:text-gray-300 text-xl font-bold p-1 cursor-pointer"
-                                    title="Close drawer"
-                                >
-                                    ✕
-                                </button>
-                            </div>
-
-                            {/* Drawer Content */}
-                            <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                                {/* Medical History & Allergies Card */}
-                                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <h4 className="text-xs font-bold text-amber-950 uppercase tracking-wider">
-                                            Permanent Medical History
-                                        </h4>
-                                        <div className="flex items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={openMedicalModal}
-                                                className="text-[11px] bg-white text-amber-900 font-bold px-2 py-0.5 rounded border border-amber-300 hover:bg-amber-100 shadow-2xs cursor-pointer"
-                                            >
-                                                ✏️ Edit
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={insertMedicalHistory}
-                                                className="text-[11px] bg-white text-amber-900 font-bold px-2 py-0.5 rounded border border-amber-300 hover:bg-amber-100 shadow-2xs cursor-pointer"
-                                            >
-                                                + Insert to Complaints
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <p className="text-xs text-gray-800 whitespace-pre-wrap">
-                                        {selectedPatient?.medical_history || 'No permanent medical history recorded.'}
-                                    </p>
-                                    {selectedPatient?.known_allergies && (
-                                        <div className="text-xs text-red-700 font-semibold pt-1 border-t border-amber-200">
-                                            ⚠️ Known Allergies: {selectedPatient.known_allergies}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Past Consultations List */}
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
-                                            Previous Consultations ({pastVisits.length})
-                                        </h4>
-                                        {lastPrescription && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    repeatLastPrescription();
-                                                    setIsHistoryDrawerOpen(false);
-                                                }}
-                                                className="text-[11px] bg-indigo-50 text-indigo-700 font-bold px-2.5 py-1 rounded-lg border border-indigo-200 hover:bg-indigo-100 transition shadow-2xs cursor-pointer"
-                                            >
-                                                📋 Repeat Last Rx ({lastPrescription.items?.length})
-                                            </button>
-                                        )}
-                                    </div>
-
-                                    {historyLoading ? (
-                                        <div className="py-8 text-center text-xs text-gray-500">Loading clinical history...</div>
-                                    ) : pastVisits.length === 0 ? (
-                                        <div className="p-6 text-center bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500">
-                                            No previous consultations found for this patient.
-                                        </div>
-                                    ) : (
-                                        pastVisits.map((v) => (
-                                            <div key={v.id} className="bg-gray-50/80 border border-gray-200 rounded-xl p-3.5 space-y-2 text-xs">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-bold text-gray-900">
-                                                        📅 {v.visit_date}
-                                                    </span>
-                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${v.status === 'finalized' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                                                        {v.status}
-                                                    </span>
-                                                </div>
-                                                {v.doctor?.name && (
-                                                    <div className="text-gray-500 text-[11px]">
-                                                        Doctor: <strong className="text-gray-700">{v.doctor.name}</strong>
-                                                    </div>
-                                                )}
-                                                {v.final_diagnosis && (
-                                                    <div>
-                                                        <span className="font-semibold text-gray-700">Diagnosis: </span>
-                                                        <span className="text-primary-800 font-bold">{v.final_diagnosis}</span>
-                                                    </div>
-                                                )}
-                                                <div className="bg-white p-2.5 rounded-lg border border-gray-200 text-gray-700 whitespace-pre-wrap">
-                                                    <span className="font-semibold text-gray-500 block mb-0.5">Chief Complaints:</span>
-                                                    {v.chief_complaint}
-                                                </div>
-                                                {v.prescription_items && v.prescription_items.length > 0 && (
-                                                    <div className="bg-white p-2.5 rounded-lg border border-gray-200 space-y-1">
-                                                        <span className="font-semibold text-gray-500 block">Prescribed Medicines:</span>
-                                                        <ul className="list-disc list-inside space-y-0.5 text-[11px] text-gray-800">
-                                                            {v.prescription_items.map((pi, piIdx) => (
-                                                                <li key={piIdx}>
-                                                                    <strong>{pi.medicine?.name || pi.pharmaceutical?.brand_name || 'Medicine'}</strong>
-                                                                    {pi.pharmaceutical?.strength ? ` (${pi.pharmaceutical.strength})` : ''}
-                                                                    {pi.dose_qty ? ` — ${pi.dose_qty} ${pi.dose_unit || ''}` : ''}
-                                                                    {pi.duration_days ? ` for ${pi.duration_days} days` : ''}
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-
-                                {/* Patient Attachments / Lab Reports */}
-                                {patientAttachments.length > 0 && (
-                                    <div className="space-y-2 pt-2 border-t border-gray-200">
-                                        <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
-                                            Lab Reports &amp; Diagnostic Scans ({patientAttachments.length})
-                                        </h4>
-                                        <div className="space-y-1.5">
-                                            {patientAttachments.map((att) => (
-                                                <div key={att.id} className="flex items-center justify-between p-2 bg-gray-50 rounded-lg border border-gray-200 text-xs">
-                                                    <div className="truncate pr-2">
-                                                        <span className="font-bold text-gray-800">{att.title || att.file_name}</span>
-                                                        <span className="text-gray-400 text-[10px] ml-1.5 uppercase font-mono">({att.category})</span>
-                                                    </div>
-                                                    <a
-                                                        href={`/admin/patients/attachments/${att.id}/view`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-primary-600 hover:text-primary-800 font-bold text-[11px] underline flex-shrink-0"
-                                                    >
-                                                        View
-                                                    </a>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <ClinicalHistoryDrawer
+                isOpen={isHistoryDrawerOpen}
+                onClose={() => setIsHistoryDrawerOpen(false)}
+                selectedPatient={selectedPatient}
+                pastVisits={pastVisits}
+                lastPrescription={lastPrescription}
+                attachments={patientAttachments}
+                historyLoading={historyLoading}
+                practiceType={practiceType}
+                config={config}
+                onRepeatLastRx={repeatLastPrescription}
+                onRepeatVisitRx={repeatVisitPrescription}
+                onOpenMedicalModal={openMedicalModal}
+                onInsertMedicalHistory={insertMedicalHistory}
+            />
 
             {/* Quick Medical History Update Modal */}
             {isMedicalModalOpen && (

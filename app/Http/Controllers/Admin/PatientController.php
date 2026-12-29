@@ -20,6 +20,7 @@ use App\Services\Admin\AppointmentRequestPatientMatcher;
 use App\Services\Admin\CatalogImportExportService;
 use App\Services\Admin\ClinicalAccessAuditService;
 use App\Services\Admin\CsvDataTransferService;
+use App\Services\Admin\PatientClinicalHistoryService;
 use App\Services\BarcodeService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonInterface;
@@ -258,62 +259,23 @@ class PatientController extends Controller
     /**
      * Fetch longitudinal clinical history and attachments for patient consultation drawer.
      */
-    public function clinicalHistory(Patient $patient, Request $request)
-    {
+    public function clinicalHistory(
+        Patient $patient,
+        Request $request,
+        PatientClinicalHistoryService $clinicalHistory,
+    ) {
         $user = $request->user();
         abort_unless($user && ($user->hasRole('Super Admin') || $user->can('clinical_records.view')), 403);
 
-        $visits = $patient->visits()
-            ->with([
-                'doctor:id,name',
-                'prescriptionItems.medicine:id,name',
-                'prescriptionItems.pharmaceutical:id,brand_name,generic_name,strength,dosage_form',
-            ])
-            ->latest('visit_date')
-            ->limit(15)
-            ->get();
-
-        $lastPrescription = null;
-        $latestVisitWithRx = $visits->first(fn ($v) => $v->prescriptionItems->isNotEmpty());
-        if ($latestVisitWithRx) {
-            $lastPrescription = [
-                'visit_id' => $latestVisitWithRx->id,
-                'visit_date' => $latestVisitWithRx->visit_date,
-                'doctor_name' => $latestVisitWithRx->doctor?->name,
-                'items' => $latestVisitWithRx->prescriptionItems->map(fn ($item) => [
-                    'item_type' => $item->item_type ?? ($item->pharmaceutical_id ? 'pharmaceutical' : 'remedy'),
-                    'medicine_id' => $item->medicine_id,
-                    'medicine_name' => $item->medicine?->name,
-                    'pharmaceutical_id' => $item->pharmaceutical_id,
-                    'brand_name' => $item->pharmaceutical?->brand_name,
-                    'generic_name' => $item->pharmaceutical?->generic_name,
-                    'strength' => $item->pharmaceutical?->strength,
-                    'dosage_form' => $item->pharmaceutical?->dosage_form,
-                    'timing' => $item->timing,
-                    'before_after' => $item->before_after,
-                    'dose_qty' => $item->dose_qty,
-                    'dose_unit' => $item->dose_unit,
-                    'dilution_note' => $item->dilution_note,
-                    'duration_days' => $item->duration_days,
-                ])->values()->all(),
-            ];
-        }
-
-        $attachments = $patient->attachments()->limit(10)->get();
-
-        return response()->json([
-            'medical_history' => $patient->medical_history,
-            'known_allergies' => $patient->known_allergies,
-            'blood_group' => $patient->blood_group,
-            'effective_last_visit_date' => $patient->effective_last_visit_date,
-            'effective_visits_count' => $patient->effective_visits_count,
-            'manual_last_visit_date' => $patient->manual_last_visit_date?->toDateString(),
-            'legacy_visits_count' => $patient->legacy_visits_count,
-            'today_queue_token' => $patient->todayQueueToken,
-            'last_prescription' => $lastPrescription,
-            'past_visits' => $visits,
-            'attachments' => $attachments,
+        $validated = $request->validate([
+            'exclude_visit_id' => ['nullable', 'integer', 'min:1'],
         ]);
+
+        $excludeVisitId = isset($validated['exclude_visit_id']) ? (int) $validated['exclude_visit_id'] : null;
+
+        return response()->json(
+            $clinicalHistory->buildForPatient($patient, $user, $excludeVisitId, 15)
+        );
     }
 
     public function create(Request $request, AppointmentRequestPatientMatcher $patientMatcher)

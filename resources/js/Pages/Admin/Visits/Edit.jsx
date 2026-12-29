@@ -10,14 +10,20 @@ import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
+import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
+import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
+import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
 export default function Edit({
     visit,
+    initialPastVisits = [],
+    initialLastPrescription = null,
+    initialAttachments = [],
     canSelectDoctor = false,
     doctors = [],
     initialDoctorId = null,
@@ -112,6 +118,47 @@ export default function Edit({
     });
 
     const [selectedPatient, setSelectedPatient] = useState(visit.patient ? { ...visit.patient, ...(visit.patient_snapshot || {}) } : null);
+    const [pastVisits, setPastVisits] = useState(initialPastVisits || []);
+    const [lastPrescription, setLastPrescription] = useState(initialLastPrescription || null);
+    const [patientAttachments, setPatientAttachments] = useState(initialAttachments || []);
+    const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
+    const [historyLoading, setHistoryLoading] = useState(false);
+
+    const loadPatientClinicalHistory = (patientId) => {
+        if (!patientId) {
+            setPastVisits([]);
+            setLastPrescription(null);
+            setPatientAttachments([]);
+            return;
+        }
+        setHistoryLoading(true);
+        axios
+            .get(route('admin.patients.clinical_history', { patient: patientId, exclude_visit_id: visit.id }))
+            .then((res) => {
+                const resData = res.data || {};
+                setPastVisits(resData.past_visits || []);
+                setLastPrescription(resData.last_prescription || null);
+                setPatientAttachments(resData.attachments || []);
+                setSelectedPatient((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              medical_history: resData.medical_history ?? prev.medical_history,
+                              known_allergies: resData.known_allergies ?? prev.known_allergies,
+                              blood_group: resData.blood_group ?? prev.blood_group,
+                              effective_last_visit_date: resData.effective_last_visit_date ?? prev.effective_last_visit_date,
+                              effective_visits_count: resData.effective_visits_count ?? prev.effective_visits_count,
+                              manual_last_visit_date: resData.manual_last_visit_date ?? prev.manual_last_visit_date,
+                              legacy_visits_count: resData.legacy_visits_count ?? prev.legacy_visits_count,
+                          }
+                        : prev
+                );
+            })
+            .catch(() => {})
+            .finally(() => {
+                setHistoryLoading(false);
+            });
+    };
 
     // ── Patient async combobox ────────────────────────────────────────────────
     const initialLabel = visit.patient
@@ -198,10 +245,15 @@ export default function Edit({
         setPatientQuery(`${p.patient_identifier || `${p.patient_no}${p.patient_series || ''}`} – ${p.name}`);
         setPatientResults([]);
         setShowDropdown(false);
+
+        loadPatientClinicalHistory(p.id);
     };
 
     const clearPatient = () => {
         setSelectedPatient(null);
+        setPastVisits([]);
+        setLastPrescription(null);
+        setPatientAttachments([]);
         setData((prev) => ({
             ...prev,
             patient_id: '',
@@ -408,6 +460,56 @@ export default function Edit({
         );
     };
 
+    const repeatPrescriptionFromItems = (items = []) => {
+        const newItems = mapPrescriptionItemsForDraft(items, { practiceType, config });
+        if (newItems.length === 0) return;
+
+        setData((prev) => ({
+            ...prev,
+            prescription_items: [
+                ...prev.prescription_items,
+                ...newItems,
+            ],
+        }));
+    };
+
+    const repeatLastPrescription = () => {
+        repeatPrescriptionFromItems(lastPrescription?.items || []);
+    };
+
+    const repeatVisitPrescription = (pastVisit) => {
+        repeatPrescriptionFromItems(pastVisit?.prescription_items || []);
+    };
+
+    const copyLabsFromVisit = (pastVisit) => {
+        const sourceLabs = pastVisit?.lab_investigations || [];
+        if (sourceLabs.length === 0) return;
+
+        setData((prev) => {
+            const existingNames = new Set(
+                (prev.lab_investigations || []).map((row) => String(row.test_name || '').trim().toLowerCase())
+            );
+            const additions = sourceLabs
+                .filter((lab) => lab.test_name && !existingNames.has(String(lab.test_name).trim().toLowerCase()))
+                .map((lab) => ({
+                    lab_investigation_id: lab.lab_investigation_id || '',
+                    test_name: lab.test_name,
+                    instructions: lab.instructions || '',
+                    status: 'ordered',
+                }));
+
+            if (additions.length === 0) {
+                return prev;
+            }
+
+            return {
+                ...prev,
+                lab_investigations: [...(prev.lab_investigations || []), ...additions],
+            };
+        });
+        setShowLabSection(true);
+    };
+
     const setQuickFollowUp = (days) => {
         const base = data.visit_date ? new Date(data.visit_date) : new Date();
         base.setDate(base.getDate() + days);
@@ -584,8 +686,8 @@ export default function Edit({
                                     </label>
 
                                     {selectedPatient ? (
-                                        <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-3.5 flex items-center justify-between shadow-xs">
-                                            <div className="flex items-center gap-3.5">
+                                        <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                                            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                                                 {selectedPatient.photo_url ? (
                                                     <img
                                                         src={selectedPatient.photo_url}
@@ -597,16 +699,16 @@ export default function Edit({
                                                         {(selectedPatient.name || 'P').charAt(0).toUpperCase()}
                                                     </div>
                                                 )}
-                                                <div>
+                                                <div className="min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <h4 className="font-bold text-gray-900 text-sm">
+                                                        <h4 className="font-bold text-gray-900 text-sm break-words">
                                                             {selectedPatient.name}
                                                         </h4>
                                                         <span className="bg-emerald-200/80 text-emerald-900 text-xs px-2 py-0.5 rounded-md font-mono font-bold">
                                                             ID: {selectedPatient.patient_identifier || `${selectedPatient.patient_no}${selectedPatient.patient_series || ''}`}
                                                         </span>
                                                     </div>
-                                                    <div className="text-xs text-gray-600 flex items-center gap-3 mt-1 flex-wrap">
+                                                    <div className="text-xs text-gray-600 flex items-center gap-x-2.5 gap-y-0.5 mt-1 flex-wrap">
                                                         <span>Gender: <strong className="text-gray-800 capitalize">{selectedPatient.gender || 'N/A'}</strong></span>
                                                         <span>•</span>
                                                         <span>Age: <strong className="text-gray-800">{formatAgeSummary(data.age_at_visit, data.age_months, data.age_days)}</strong></span>
@@ -617,18 +719,35 @@ export default function Edit({
                                                             </>
                                                         )}
                                                     </div>
+                                                    <div className="flex items-center gap-2 mt-2 flex-wrap">
+                                                        <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold px-2 py-0.5 rounded">
+                                                            🩺 Visits: {selectedPatient.effective_visits_count ?? (pastVisits.length || 0)}
+                                                        </span>
+                                                        <span className="inline-flex items-center gap-1 bg-gray-50 text-gray-700 border border-gray-200 text-[11px] font-medium px-2 py-0.5 rounded">
+                                                            📅 Last: {selectedPatient.effective_last_visit_date || (pastVisits[0]?.visit_date ? pastVisits[0].visit_date : 'First time')}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                onClick={clearPatient}
-                                                disabled={visit.status === 'finalized'}
-                                                title={visit.status === 'finalized' ? 'Patient identity is locked for finalized visits.' : undefined}
-                                                className="text-xs text-red-600 hover:text-red-800 font-bold px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 transition cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                                            >
-                                                ✕ Change
-                                            </button>
+                                            <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsHistoryDrawerOpen(true)}
+                                                    className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 text-xs text-indigo-700 hover:text-indigo-900 font-bold px-3 py-1.5 rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 transition cursor-pointer shadow-2xs whitespace-nowrap"
+                                                >
+                                                    <span>📜</span> History ({pastVisits.length})
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={clearPatient}
+                                                    disabled={visit.status === 'finalized'}
+                                                    title={visit.status === 'finalized' ? 'Patient identity is locked for finalized visits.' : undefined}
+                                                    className="min-h-10 sm:min-h-0 text-xs text-red-600 hover:text-red-800 font-bold px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 transition cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                                >
+                                                    ✕ Change
+                                                </button>
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="relative" ref={patientSearchContainer}>
@@ -845,6 +964,21 @@ export default function Edit({
                         </div>
                     </div>
 
+                    {/* Inline Previous Treatment History (Excludes current visit) */}
+                    <PreviousTreatmentHistoryPanel
+                        selectedPatient={selectedPatient}
+                        pastVisits={pastVisits}
+                        lastPrescription={lastPrescription}
+                        attachments={patientAttachments}
+                        historyLoading={historyLoading}
+                        practiceType={practiceType}
+                        config={config}
+                        onOpenDrawer={() => setIsHistoryDrawerOpen(true)}
+                        onRepeatLastRx={repeatLastPrescription}
+                        onRepeatVisitRx={repeatVisitPrescription}
+                        onCopyVisitLabs={copyLabsFromVisit}
+                    />
+
                     {/* ════════════════════════════════════════════════════════════════
                         STEP 2: Clinical Assessment & History (3 Clean Cards)
                     ════════════════════════════════════════════════════════════════ */}
@@ -925,7 +1059,17 @@ export default function Edit({
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                {filterRepeatableItemsByPracticeType(lastPrescription?.items || [], practiceType).length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={repeatLastPrescription}
+                                        className="inline-flex items-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm transition cursor-pointer"
+                                        title={`Repeat ${filterRepeatableItemsByPracticeType(lastPrescription.items, practiceType).length} items from previous visit on ${lastPrescription.visit_date}`}
+                                    >
+                                        <span>📋</span> Repeat Last Rx ({filterRepeatableItemsByPracticeType(lastPrescription.items, practiceType).length})
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setIsConfigModalOpen(true)}
@@ -1614,6 +1758,19 @@ export default function Edit({
                     }}
                 />
             )}
+            <ClinicalHistoryDrawer
+                isOpen={isHistoryDrawerOpen}
+                onClose={() => setIsHistoryDrawerOpen(false)}
+                selectedPatient={selectedPatient}
+                pastVisits={pastVisits}
+                lastPrescription={lastPrescription}
+                attachments={patientAttachments}
+                historyLoading={historyLoading}
+                practiceType={practiceType}
+                config={config}
+                onRepeatLastRx={repeatLastPrescription}
+                onRepeatVisitRx={repeatVisitPrescription}
+            />
         </AuthenticatedLayout>
     );
 }
