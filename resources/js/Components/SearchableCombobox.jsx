@@ -21,8 +21,10 @@ export default function SearchableCombobox({
     badgeKey = 'type',
     allowCustom = true,
     required = false,
+    disabled = false,
 }) {
     const [isOpen, setIsOpen] = useState(false);
+    const [hasTypedFilter, setHasTypedFilter] = useState(false);
     const containerRef = useRef(null);
 
     // Helper to resolve display label from value
@@ -47,6 +49,7 @@ export default function SearchableCombobox({
         const handleClickOutside = (e) => {
             if (containerRef.current && !containerRef.current.contains(e.target)) {
                 setIsOpen(false);
+                setHasTypedFilter(false);
                 // If custom is not allowed and query does not match selected value, reset
                 if (!allowCustom) {
                     setQuery(resolveDisplayLabel(value));
@@ -57,13 +60,16 @@ export default function SearchableCombobox({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [value, allowCustom, options]);
 
-    const filteredOptions = (query.trim() === ''
+    const filteredOptions = (!hasTypedFilter || query.trim() === ''
         ? options
         : options.filter((opt) => {
             const q = query.toLowerCase();
             const textFields = [
                 opt[labelKey],
                 opt.name,
+                opt.credentials,
+                opt.specialty,
+                opt.govt_reg_no,
                 opt.abbreviation,
                 opt.common_name,
                 opt.short_name,
@@ -84,6 +90,7 @@ export default function SearchableCombobox({
     const handleInputChange = (e) => {
         const text = e.target.value;
         setQuery(text);
+        setHasTypedFilter(true);
         if (allowCustom) {
             if (onChange) onChange(text);
         }
@@ -93,6 +100,7 @@ export default function SearchableCombobox({
     const handleSelectOption = (opt) => {
         const displayText = opt[labelKey] || opt.name || '';
         setQuery(displayText);
+        setHasTypedFilter(false);
 
         if (onSelect) {
             onSelect(opt);
@@ -107,6 +115,7 @@ export default function SearchableCombobox({
 
     const handleClear = () => {
         setQuery('');
+        setHasTypedFilter(false);
         if (onSelect) onSelect(null);
         if (onChange) onChange(valueKey ? '' : '');
         setIsOpen(false);
@@ -127,11 +136,17 @@ export default function SearchableCombobox({
                     type="text"
                     id={id}
                     required={required && !value}
+                    disabled={disabled}
                     value={query}
                     onChange={handleInputChange}
-                    onFocus={() => setIsOpen(true)}
+                    onFocus={() => {
+                        if (!disabled) {
+                            setHasTypedFilter(false);
+                            setIsOpen(true);
+                        }
+                    }}
                     placeholder={placeholder}
-                    className="w-full pl-8 pr-14 rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs shadow-xs focus:border-teal-500 focus:ring-teal-500"
+                    className="w-full min-h-[42px] sm:min-h-[38px] pl-8 pr-14 rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs shadow-xs focus:border-teal-500 focus:ring-teal-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                     autoComplete="off"
                 />
 
@@ -151,8 +166,14 @@ export default function SearchableCombobox({
                     )}
                     <button
                         type="button"
-                        onClick={() => setIsOpen(!isOpen)}
-                        className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-md transition"
+                        disabled={disabled}
+                        onClick={() => {
+                            if (!disabled) {
+                                setHasTypedFilter(false);
+                                setIsOpen(!isOpen);
+                            }
+                        }}
+                        className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-md transition disabled:opacity-40"
                         title="Toggle options list"
                     >
                         <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">

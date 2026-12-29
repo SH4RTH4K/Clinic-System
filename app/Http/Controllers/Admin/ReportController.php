@@ -169,7 +169,7 @@ class ReportController extends Controller
         }
 
         $doctorsList = Doctor::query()
-            ->select(['id', 'name', 'specialty'])
+            ->select(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no'])
             ->orderBy('name')
             ->get();
 

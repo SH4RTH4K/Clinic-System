@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 
 export default function Workbench({
     doctors,
@@ -11,8 +12,11 @@ export default function Workbench({
     completedList,
     todayDate,
 }) {
-    const handleDoctorChange = (e) => {
-        router.get(route('admin.queue.workbench'), { doctor_id: e.target.value }, { preserveState: true });
+    const handleDoctorChange = (doctorId) => {
+        if (!doctorId) {
+            return;
+        }
+        router.get(route('admin.queue.workbench'), { doctor_id: doctorId }, { preserveState: true });
     };
 
     const handleCallNext = () => {
@@ -60,28 +64,27 @@ export default function Workbench({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        {doctors.length > 1 && (
-                            <div className="flex items-center gap-2">
-                                <label className="text-xs font-medium text-neutral-600">Switch Doctor:</label>
-                                <select
-                                    value={selectedDoctor?.id || ''}
+                    <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                        {doctors.length > 0 && (
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-64">
+                                <label htmlFor="workbench-doctor-select" className="text-xs font-medium text-neutral-600 shrink-0">
+                                    Doctor:
+                                </label>
+                                <DoctorCombobox
+                                    id="workbench-doctor-select"
+                                    doctors={doctors}
+                                    value={selectedDoctor?.id ? String(selectedDoctor.id) : ''}
                                     onChange={handleDoctorChange}
-                                    className="text-sm rounded-lg border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5"
-                                >
-                                    {doctors.map((doc) => (
-                                        <option key={doc.id} value={doc.id}>
-                                            {doc.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    placeholder="Search & switch doctor..."
+                                    className="w-full"
+                                />
                             </div>
                         )}
 
                         <Link
                             href={route('admin.queue.display', selectedDoctor ? { doctor_id: selectedDoctor.id } : {})}
                             target="_blank"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg text-sm font-medium border border-neutral-300 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] sm:min-h-[38px] bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg text-xs sm:text-sm font-medium border border-neutral-300 transition w-full sm:w-auto"
                         >
                             <svg className="w-4 h-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -230,7 +233,11 @@ export default function Workbench({
                                         <Link
                                             href={
                                                 currentConsultation.patient_id
-                                                    ? route('admin.visits.create', { patient_id: currentConsultation.patient_id, token_id: currentConsultation.id })
+                                                    ? route('admin.visits.create', {
+                                                        patient_id: currentConsultation.patient_id,
+                                                        token_id: currentConsultation.id,
+                                                        ...(currentConsultation.doctor_id ? { doctor_id: currentConsultation.doctor_id } : {}),
+                                                    })
                                                     : route('admin.patients.create')
                                             }
                                             className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow transition flex items-center justify-center gap-1.5"
@@ -271,9 +278,9 @@ export default function Workbench({
                     </div>
                 </div>
 
-                {/* Waiting List Queue Table */}
+                {/* Waiting List Queue Table & Mobile Cards */}
                 <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
+                    <div className="px-4 sm:px-6 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <h3 className="text-base font-bold text-neutral-900">
                                 Waiting Room Queue ({waitingList.length})
@@ -281,75 +288,126 @@ export default function Workbench({
                         </div>
                         <Link
                             href={route('admin.queue.tokens.create', selectedDoctor ? { doctor_id: selectedDoctor.id } : {})}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-[34px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
                         >
                             + Issue New Token
                         </Link>
                     </div>
 
                     {waitingList.length > 0 ? (
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-neutral-200 text-sm">
-                                <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase font-semibold">
-                                    <tr>
-                                        <th className="px-6 py-3 text-left">#</th>
-                                        <th className="px-6 py-3 text-left">Token</th>
-                                        <th className="px-6 py-3 text-left">Patient</th>
-                                        <th className="px-6 py-3 text-left">Priority</th>
-                                        <th className="px-6 py-3 text-left">Time Issued</th>
-                                        <th className="px-6 py-3 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-neutral-200">
-                                    {waitingList.map((token, index) => (
-                                        <tr key={token.id} className="hover:bg-neutral-50 transition">
-                                            <td className="px-6 py-3.5 text-neutral-400 font-mono text-xs">{index + 1}</td>
-                                            <td className="px-6 py-3.5">
-                                                <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                        <>
+                            {/* Desktop & Tablet Table */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="min-w-full divide-y divide-neutral-200 text-sm">
+                                    <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase font-semibold">
+                                        <tr>
+                                            <th className="px-6 py-3 text-left">#</th>
+                                            <th className="px-6 py-3 text-left">Token</th>
+                                            <th className="px-6 py-3 text-left">Patient</th>
+                                            <th className="px-6 py-3 text-left">Priority</th>
+                                            <th className="px-6 py-3 text-left">Time Issued</th>
+                                            <th className="px-6 py-3 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-neutral-200">
+                                        {waitingList.map((token, index) => (
+                                            <tr key={token.id} className="hover:bg-neutral-50 transition">
+                                                <td className="px-6 py-3.5 text-neutral-400 font-mono text-xs">{index + 1}</td>
+                                                <td className="px-6 py-3.5">
+                                                    <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                                                        {token.token_code}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-3.5">
+                                                    <div className="font-bold text-neutral-900">{token.patient_name}</div>
+                                                    {token.patient_phone && (
+                                                        <div className="text-xs text-neutral-500 font-mono">{token.patient_phone}</div>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-3.5">
+                                                    {token.priority === 'urgent' ? (
+                                                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-800 uppercase">
+                                                            Urgent
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-neutral-100 text-neutral-700">
+                                                            Normal
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-3.5 text-neutral-500 text-xs">
+                                                    {new Date(token.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                </td>
+                                                <td className="px-6 py-3.5 text-right space-x-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(route('admin.queue.tokens.call', token.id))}
+                                                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold transition shadow-sm"
+                                                    >
+                                                        Call
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSkip(token)}
+                                                        className="px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded text-xs font-medium transition"
+                                                    >
+                                                        Skip
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Mobile Touch Cards (< 768px) */}
+                            <div className="block md:hidden divide-y divide-neutral-200">
+                                {waitingList.map((token, index) => (
+                                    <div key={token.id} className="p-4 space-y-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-mono text-neutral-400">#{index + 1}</span>
+                                                <span className="font-mono font-bold text-xs text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
                                                     {token.token_code}
                                                 </span>
-                                            </td>
-                                            <td className="px-6 py-3.5">
-                                                <div className="font-bold text-neutral-900">{token.patient_name}</div>
-                                                {token.patient_phone && (
-                                                    <div className="text-xs text-neutral-500 font-mono">{token.patient_phone}</div>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-3.5">
-                                                {token.priority === 'urgent' ? (
-                                                    <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-800 uppercase">
+                                                {token.priority === 'urgent' && (
+                                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800 uppercase">
                                                         Urgent
                                                     </span>
-                                                ) : (
-                                                    <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-neutral-100 text-neutral-700">
-                                                        Normal
-                                                    </span>
                                                 )}
-                                            </td>
-                                            <td className="px-6 py-3.5 text-neutral-500 text-xs">
+                                            </div>
+                                            <span className="text-[11px] text-neutral-500">
                                                 {new Date(token.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                            </td>
-                                            <td className="px-6 py-3.5 text-right space-x-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => router.post(route('admin.queue.tokens.call', token.id))}
-                                                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold transition shadow-sm"
-                                                >
-                                                    Call
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSkip(token)}
-                                                    className="px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded text-xs font-medium transition"
-                                                >
-                                                    Skip
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <p className="font-bold text-sm text-neutral-900">{token.patient_name}</p>
+                                            {token.patient_phone && (
+                                                <a href={`tel:${token.patient_phone}`} className="text-xs font-mono text-emerald-700 hover:underline">
+                                                    📞 {token.patient_phone}
+                                                </a>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => router.post(route('admin.queue.tokens.call', token.id))}
+                                                className="min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                                            >
+                                                Call Patient
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSkip(token)}
+                                                className="min-h-[42px] bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold transition"
+                                            >
+                                                Skip
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
                     ) : (
                         <div className="py-12 text-center text-neutral-400">
                             <p className="text-sm font-medium">No patients currently waiting in this queue.</p>

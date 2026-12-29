@@ -161,7 +161,7 @@ class InvoiceController extends Controller
             ]);
 
         $settings = ClinicSetting::first();
-        $doctors = Doctor::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'name_bn', 'specialty', 'credentials']);
+        $doctors = Doctor::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'name_bn', 'specialty', 'credentials', 'govt_reg_no']);
 
         $patientRecentVisits = [];
         if ($selectedPatient) {

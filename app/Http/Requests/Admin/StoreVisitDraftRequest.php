@@ -17,8 +17,11 @@ class StoreVisitDraftRequest extends FormRequest
             return;
         }
 
-        unset($payload['doctor_id']);
-        $this->merge(['payload' => $payload]);
+        $isSuperAdmin = $this->user()?->is_active === true && $this->user()?->hasRole('Super Admin') === true;
+        if (! $isSuperAdmin) {
+            unset($payload['doctor_id']);
+            $this->merge(['payload' => $payload]);
+        }
     }
 
     /**
@@ -54,8 +57,9 @@ class StoreVisitDraftRequest extends FormRequest
 
         return [
             'owner_token' => ['required', 'string', 'size:64'],
-            'payload' => ['required', 'array:patient_id,visit_date,age_at_visit,age_months,age_days,patient_dob,chief_complaint,bp_symptoms_notes,diagnosis_notes,follow_up_date,status,symptoms,prescription_items,advice_items,food_restrictions'],
+            'payload' => ['required', 'array:patient_id,doctor_id,visit_date,age_at_visit,age_months,age_days,patient_dob,chief_complaint,bp_symptoms_notes,diagnosis_notes,follow_up_date,status,symptoms,prescription_items,advice_items,food_restrictions'],
             'payload.patient_id' => ['nullable', 'integer', 'exists:patients,id'],
+            'payload.doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->where('is_active', true)],
             'payload.visit_date' => ['nullable', 'date'],
             'payload.age_at_visit' => ['nullable', 'integer', 'min:0', 'max:150'],
             'payload.age_months' => ['nullable', 'integer', 'min:0', 'max:11'],

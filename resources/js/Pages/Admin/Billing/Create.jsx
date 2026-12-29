@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import PageHeader from '@/Components/PageHeader';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -970,21 +971,18 @@ export default function Create({
 
                             {/* Attending Doctor Selector */}
                             <div className="space-y-1 pt-1">
-                                <label className="block text-xs font-semibold text-slate-700">
+                                <label htmlFor="billing-attending-doctor" className="block text-xs font-semibold text-slate-700">
                                     Attending Doctor (দায়িত্বপ্রাপ্ত চিকিৎসক):
                                 </label>
-                                <select
-                                    value={selectedDoctor?.id || ''}
-                                    onChange={(e) => handleDoctorChange(e.target.value)}
-                                    className="w-full rounded-lg border-slate-300 text-xs py-1.5 focus:border-teal-500 focus:ring-teal-500 font-medium text-slate-800"
-                                >
-                                    <option value="">Select attending doctor (optional)...</option>
-                                    {doctors.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                            Dr. {d.name} ({d.specialty || 'General'})
-                                        </option>
-                                    ))}
-                                </select>
+                                <DoctorCombobox
+                                    id="billing-attending-doctor"
+                                    doctors={doctors}
+                                    value={selectedDoctor?.id ? String(selectedDoctor.id) : ''}
+                                    onChange={(val) => handleDoctorChange(val)}
+                                    allOptionLabel="General Clinic Desk (No specific doctor)"
+                                    allOptionValue=""
+                                    placeholder="Search attending doctor..."
+                                />
                             </div>
                         </div>
 

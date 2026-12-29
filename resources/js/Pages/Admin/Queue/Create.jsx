@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 
 export default function Create({
@@ -90,8 +91,10 @@ export default function Create({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const handleDoctorChange = (e) => {
-        const docId = e.target.value;
+    const handleDoctorChange = (docIdOrEvent) => {
+        const docId = typeof docIdOrEvent === 'object' && docIdOrEvent?.target
+            ? docIdOrEvent.target.value
+            : docIdOrEvent;
         const doctor = doctors.find((d) => String(d.id) === String(docId));
         const todayDay = new Date().getDay();
         const todaySchedule = doctor?.schedules?.find((s) => s.day_of_week === todayDay && s.is_active);
@@ -536,23 +539,18 @@ export default function Create({
                         <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-5 sm:p-6 space-y-5">
                             {/* Doctor Assignment with Live Waiting Count */}
                             <div>
-                                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
+                                <label htmlFor="queue-create-doctor" className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
                                     Assigned Doctor <span className="text-red-500">*</span>
                                 </label>
-                                <select
+                                <DoctorCombobox
+                                    id="queue-create-doctor"
+                                    doctors={doctors}
                                     value={data.doctor_id}
                                     onChange={handleDoctorChange}
-                                    className="w-full rounded-xl border border-neutral-300 text-sm focus:border-emerald-500 focus:ring-emerald-500 shadow-sm"
-                                >
-                                    {doctors.map((doc) => {
-                                        const count = doctorQueueCounts[doc.id] || 0;
-                                        return (
-                                            <option key={doc.id} value={doc.id}>
-                                                {doc.name} ({count} waiting today)
-                                            </option>
-                                        );
-                                    })}
-                                </select>
+                                    queueCounts={doctorQueueCounts}
+                                    required
+                                    placeholder="Search & select assigned doctor..."
+                                />
                                 {errors.doctor_id && (
                                     <p className="mt-1 text-xs text-red-600 font-medium">{errors.doctor_id}</p>
                                 )}
@@ -568,7 +566,7 @@ export default function Create({
                                     value={data.service_room}
                                     onChange={(e) => setData('service_room', e.target.value)}
                                     placeholder="e.g. Chamber 1"
-                                    className="w-full rounded-xl border border-neutral-300 text-sm focus:border-emerald-500 focus:ring-emerald-500 shadow-sm"
+                                    className="w-full min-h-[42px] sm:min-h-[38px] rounded-xl border border-neutral-300 text-sm focus:border-emerald-500 focus:ring-emerald-500 shadow-sm"
                                 />
                                 {errors.service_room && (
                                     <p className="mt-1 text-xs text-red-600 font-medium">{errors.service_room}</p>

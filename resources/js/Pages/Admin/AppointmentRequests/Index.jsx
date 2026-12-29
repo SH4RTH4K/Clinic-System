@@ -198,6 +198,11 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                     <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
                         {request.source === 'walk_in' ? 'Walk-in' : request.source === 'phone' ? 'Phone' : 'Website'}
                     </span>
+                    {request.doctor?.name && (
+                        <span className="block text-[11px] font-semibold text-teal-800 truncate max-w-36 mt-0.5">
+                            🩺 {request.doctor.name}
+                        </span>
+                    )}
                     <span className="block text-[10px] text-neutral-400 truncate max-w-32 mt-0.5">
                         {request.creator?.name || (request.source === 'website' ? 'Public portal' : 'Staff')}
                     </span>
@@ -238,6 +243,7 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                     <Link
                         href={route('admin.queue.tokens.create', {
                             appointment_request_id: request.id,
+                            doctor_id: request.doctor_id || undefined,
                             patient_id: request.converted_patient_id || request.existing_patient_match_id || '',
                             patient_name: request.name,
                             patient_phone: request.phone,
@@ -577,6 +583,9 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
 
                                     <div>
                                         <h4 className="text-sm font-bold text-neutral-900">{request.name}</h4>
+                                        {request.doctor?.name && (
+                                            <p className="text-xs font-semibold text-teal-800 mt-0.5">🩺 {request.doctor.name}</p>
+                                        )}
                                         <div className="flex items-center gap-3 text-xs text-neutral-600 mt-1">
                                             <span className="font-mono">{request.phone}</span>
                                             {request.phone && (
@@ -643,6 +652,7 @@ export default function Index({ requests, kpis = {}, filters = {} }) {
                                         <Link
                                             href={route('admin.queue.tokens.create', {
                                                 appointment_request_id: request.id,
+                                                doctor_id: request.doctor_id || undefined,
                                                 patient_id: request.converted_patient_id || request.existing_patient_match_id || '',
                                                 patient_name: request.name,
                                                 patient_phone: request.phone,

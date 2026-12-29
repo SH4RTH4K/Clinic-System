@@ -28,6 +28,7 @@ class UpdateAppointmentRequest extends FormRequest
     {
         return [
             'status' => ['required', Rule::in(['pending', 'contacted', 'scheduled', 'cancelled'])],
+            'doctor_id' => ['nullable', 'integer', 'exists:doctors,id'],
             'scheduled_date' => [
                 'nullable',
                 'required_if:status,scheduled',

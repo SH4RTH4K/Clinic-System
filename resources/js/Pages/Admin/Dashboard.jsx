@@ -675,7 +675,11 @@ export default function Dashboard({
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     {canCreateVisit && token.patient_id && (token.status === 'calling' || token.status === 'in_consultation') && (
                                                         <Link
-                                                            href={safeRoute('admin.visits.create', { patient_id: token.patient_id, token_id: token.id })}
+                                                            href={safeRoute('admin.visits.create', {
+                                                                patient_id: token.patient_id,
+                                                                token_id: token.id,
+                                                                ...(token.doctor_id ? { doctor_id: token.doctor_id } : {}),
+                                                            })}
                                                             className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 transition whitespace-nowrap"
                                                         >
                                                             + Visit

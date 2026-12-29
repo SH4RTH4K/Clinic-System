@@ -9,6 +9,7 @@ import VitalsTrackerCard from '@/Components/VitalsTrackerCard';
 import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
+import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { Head, useForm, Link } from '@inertiajs/react';
@@ -17,6 +18,9 @@ import axios from 'axios';
 
 export default function Edit({
     visit,
+    canSelectDoctor = false,
+    doctors = [],
+    initialDoctorId = null,
     symptoms = [],
     medicines = [],
     pharmaceuticals = [],
@@ -47,6 +51,7 @@ export default function Edit({
 
     const { data, setData, post, put, processing, errors, transform } = useForm({
         patient_id: visit.patient_id || '',
+        doctor_id: initialDoctorId ? String(initialDoctorId) : (visit.doctor_id ? String(visit.doctor_id) : ''),
         visit_date: visitDate,
         age_at_visit: initialAgeYears,
         age_months: initialAgeMonths,
@@ -428,6 +433,8 @@ export default function Edit({
         }
     };
 
+    const canFinalizeDraft = canFinalize && (!canSelectDoctor || Boolean(data.doctor_id));
+
     const submit = (e, statusToSet) => {
         if (e) e.preventDefault();
         const isFinalizedVisit = visit.status === 'finalized';
@@ -438,6 +445,12 @@ export default function Edit({
                 const payload = { ...formValues };
                 delete payload.status;
                 delete payload.amendment_reason;
+
+                if (canSelectDoctor) {
+                    payload.doctor_id = formValues.doctor_id ? Number(formValues.doctor_id) : null;
+                } else {
+                    delete payload.doctor_id;
+                }
 
                 return payload;
             });
@@ -451,6 +464,12 @@ export default function Edit({
 
             if (!isFinalizedVisit) {
                 delete payload.amendment_reason;
+            }
+
+            if (canSelectDoctor && !isFinalizedVisit) {
+                payload.doctor_id = formValues.doctor_id ? Number(formValues.doctor_id) : null;
+            } else {
+                delete payload.doctor_id;
             }
 
             return payload;
@@ -704,17 +723,15 @@ export default function Edit({
                                 {/* Doctor, Date, Age (5 cols) */}
                                 <div className="lg:col-span-5 space-y-3">
                                     {/* Doctor */}
-                                    <div>
-                                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-                                            Treating Doctor (চিকিৎসক)
-                                        </label>
-                                        <p className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-800">
-                                            {visit.doctor?.name || 'Not assigned'}
-                                        </p>
-                                        {!visit.doctor && (
-                                            <p className="mt-1 text-xs text-amber-700">This draft has no linked Doctor and cannot be finalized until its responsibility is reviewed.</p>
-                                        )}
-                                    </div>
+                                    <TreatingDoctorSelector
+                                        canSelectDoctor={canSelectDoctor && visit.status === 'draft'}
+                                        doctors={doctors}
+                                        value={data.doctor_id}
+                                        fallbackDoctorName={visit.doctor?.name}
+                                        error={errors.doctor_id}
+                                        onChange={(val) => setData('doctor_id', val)}
+                                        isDraft={visit.status === 'draft'}
+                                    />
 
                                     {/* Date & Date of Birth */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1563,8 +1580,8 @@ export default function Edit({
                             <button
                                 type="button"
                                 onClick={(e) => submit(e, 'finalized')}
-                                disabled={processing || (visit.status === 'draft' && !canFinalize)}
-                                title={visit.status === 'draft' && !canFinalize ? 'Requires visits.finalize permission and an active linked doctor profile.' : undefined}
+                                disabled={processing || (visit.status === 'draft' && !canFinalizeDraft)}
+                                title={visit.status === 'draft' && !canFinalize ? 'Requires visits.finalize permission and an active linked doctor profile.' : (visit.status === 'draft' && canSelectDoctor && !data.doctor_id ? 'Select an active Treating Doctor before finalizing.' : undefined)}
                                 className="px-6 py-2.5 bg-primary-700 hover:bg-primary-800 text-white font-extrabold rounded-xl text-xs shadow-sm transition focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 cursor-pointer disabled:opacity-50 flex items-center gap-2 tracking-wide"
                             >
                                 <span>✓</span>

@@ -75,7 +75,7 @@ class QueueController extends Controller
 
         $tokens = $query->orderBy('token_number', 'asc')->paginate(30)->withQueryString();
 
-        $doctors = Doctor::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'name_bn', 'credentials', 'specialty']);
+        $doctors = Doctor::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no']);
         $queueState = $queueService->getWaitingRoomState($date, $doctorId ? (int) $doctorId : null);
 
         return Inertia::render('Admin/Queue/Index', [

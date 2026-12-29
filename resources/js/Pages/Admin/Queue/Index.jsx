@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CatalogImportModal from '@/Components/CatalogImportModal';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
 
@@ -380,19 +381,18 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
 
                 {/* Filters & Upgraded Multi-Factor Search Row */}
                 <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <select
-                            value={filters?.doctor_id || ''}
-                            onChange={(e) => handleFilterChange('doctor_id', e.target.value)}
-                            className="text-xs sm:text-sm rounded-xl border-neutral-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5"
-                        >
-                            <option value="">All Doctors (সকল ডাক্তার)</option>
-                            {doctors.map((doc) => (
-                                <option key={doc.id} value={doc.id}>
-                                    {doc.name}
-                                </option>
-                            ))}
-                        </select>
+                    <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                        <div className="w-full sm:w-64">
+                            <DoctorCombobox
+                                id="queue-doctor-filter"
+                                doctors={doctors}
+                                value={filters?.doctor_id || ''}
+                                onChange={(val) => handleFilterChange('doctor_id', val)}
+                                allOptionLabel="All Doctors (সকল ডাক্তার)"
+                                allOptionValue=""
+                                placeholder="Search doctor..."
+                            />
+                        </div>
 
                         <select
                             value={filters?.status || ''}
@@ -623,6 +623,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                                     href={route('admin.visits.create', {
                                                                         patient_id: token.patient_id,
                                                                         token_id: token.id,
+                                                                        ...(token.doctor_id ? { doctor_id: token.doctor_id } : {}),
                                                                     })}
                                                                     className="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-xs inline-flex items-center gap-1"
                                                                     title="Start EHR Prescription"
@@ -788,6 +789,7 @@ export default function Index({ tokens, filters = {}, doctors = [], counters = {
                                                             href={route('admin.visits.create', {
                                                                 patient_id: token.patient_id,
                                                                 token_id: token.id,
+                                                                ...(token.doctor_id ? { doctor_id: token.doctor_id } : {}),
                                                             })}
                                                             className="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition shadow-xs text-center flex items-center justify-center gap-1.5"
                                                         >

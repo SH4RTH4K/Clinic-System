@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import PageHeader from '@/Components/PageHeader';
 
 const getLocalDateValue = (daysOffset = 0) => {
@@ -382,23 +383,19 @@ export default function Create({
 
                             {/* Doctor Selector */}
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 mb-1">
+                                <label htmlFor="appointment-create-doctor" className="block text-xs font-bold text-gray-700 mb-1">
                                     Attending Doctor (চিকিৎসক)
                                 </label>
-                                <select
+                                <DoctorCombobox
+                                    id="appointment-create-doctor"
+                                    doctors={doctors}
                                     value={selectedDoctorId}
-                                    onChange={(e) => {
-                                        setSelectedDoctorId(e.target.value);
-                                        setData('doctor_id', e.target.value);
+                                    onChange={(val) => {
+                                        setSelectedDoctorId(val);
+                                        setData('doctor_id', val);
                                     }}
-                                    className="w-full rounded-lg border-gray-300 text-xs shadow-2xs focus:ring-1 focus:ring-primary-500"
-                                >
-                                    {doctors.map((doc) => (
-                                        <option key={doc.id} value={doc.id}>
-                                            Dr. {doc.name} {doc.specialty ? `(${doc.specialty})` : ''}
-                                        </option>
-                                    ))}
-                                </select>
+                                    placeholder="Search & select Attending Doctor..."
+                                />
                             </div>
 
                             {/* Live Doctor Duty Card */}

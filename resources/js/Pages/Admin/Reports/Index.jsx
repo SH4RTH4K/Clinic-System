@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CatalogImportModal from '@/Components/CatalogImportModal';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import PageHeader from '@/Components/PageHeader';
 import StatusBadge from '@/Components/StatusBadge';
 import Pagination from '@/Components/Pagination';
@@ -268,21 +269,20 @@ export default function Index({
 
                         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                             {/* Attending Doctor Selector */}
-                            <select
-                                value={selectedDoctor}
-                                onChange={(e) => {
-                                    setSelectedDoctor(e.target.value);
-                                    applyFilters({ doctor_id: e.target.value });
-                                }}
-                                className="bg-gray-50 border border-gray-300 text-gray-700 rounded-lg text-xs py-2 px-3 focus:bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                            >
-                                <option value="all">👨‍⚕️ All Doctors</option>
-                                {doctorsList.map((doc) => (
-                                    <option key={doc.id} value={doc.id}>
-                                        Dr. {doc.name} {doc.specialty ? `(${doc.specialty})` : ''}
-                                    </option>
-                                ))}
-                            </select>
+                            <div className="w-full sm:w-64">
+                                <DoctorCombobox
+                                    id="reports-doctor-filter"
+                                    doctors={doctorsList}
+                                    value={selectedDoctor}
+                                    allOptionLabel="👨‍⚕️ All Doctors"
+                                    allOptionValue="all"
+                                    onChange={(val) => {
+                                        setSelectedDoctor(val);
+                                        applyFilters({ doctor_id: val });
+                                    }}
+                                    placeholder="Search doctor..."
+                                />
+                            </div>
 
                             {/* Status Selector */}
                             <select

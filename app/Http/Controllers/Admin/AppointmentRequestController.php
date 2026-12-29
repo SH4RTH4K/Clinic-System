@@ -33,7 +33,7 @@ class AppointmentRequestController extends Controller
         $datePreset = $request->input('date_preset', 'all');
 
         $query = AppointmentRequest::query()
-            ->with(['creator:id,name', 'handler:id,name'])
+            ->with(['creator:id,name', 'handler:id,name', 'doctor:id,name,name_bn,specialty'])
             ->latest();
 
         if ($status) {
@@ -137,7 +137,7 @@ class AppointmentRequestController extends Controller
             ])
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get(['id', 'name', 'name_bn', 'specialty', 'phone']);
+            ->get(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no', 'phone']);
 
         $recentPatients = Patient::query()
             ->latest('id')
@@ -177,6 +177,7 @@ class AppointmentRequestController extends Controller
                 'handled_by' => $scheduleImmediately ? $actor->id : null,
                 'status' => $status,
                 'converted_patient_id' => $validated['patient_id'] ?? null,
+                'doctor_id' => $validated['doctor_id'] ?? null,
             ]);
 
             $appointmentRequest->events()->create([
@@ -207,10 +208,18 @@ class AppointmentRequestController extends Controller
         $appointmentRequest->load([
             'creator:id,name',
             'handler:id,name',
+            'doctor:id,name,name_bn,credentials,specialty',
             'events.performer:id,name',
         ]);
 
+        $doctors = Doctor::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no']);
+
         return Inertia::render('Admin/AppointmentRequests/Edit', [
+            'doctors' => $doctors,
             'appointmentRequest' => [
                 'id' => $appointmentRequest->id,
                 'name' => $appointmentRequest->name,
@@ -220,6 +229,8 @@ class AppointmentRequestController extends Controller
                 'message' => $appointmentRequest->message,
                 'source' => $appointmentRequest->source,
                 'status' => $appointmentRequest->status,
+                'doctor_id' => $appointmentRequest->doctor_id,
+                'doctor_name' => $appointmentRequest->doctor?->name,
                 'scheduled_date' => $appointmentRequest->scheduled_date?->toDateString(),
                 'scheduled_time' => $this->formatTime($appointmentRequest->scheduled_time),
                 'creator_name' => $appointmentRequest->creator?->name,
@@ -265,6 +276,7 @@ class AppointmentRequestController extends Controller
 
             $lockedRequest->update([
                 'status' => $validated['status'],
+                'doctor_id' => array_key_exists('doctor_id', $validated) ? $validated['doctor_id'] : $lockedRequest->doctor_id,
                 'scheduled_date' => $nextDate,
                 'scheduled_time' => $nextTime,
                 'handled_by' => $actor->id,

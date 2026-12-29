@@ -1,6 +1,7 @@
 import CatalogImportModal from '@/Components/CatalogImportModal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import DataTable from '@/Components/DataTable';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import PageHeader from '@/Components/PageHeader';
 import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -607,31 +608,27 @@ export default function Index({
                     {showFilters && (
                         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-gray-50/80 p-3 max-w-4xl">
                             {/* Doctor Filter */}
-                            <div className="w-48">
+                            <div className="w-full sm:w-64">
                                 <label htmlFor="doctor-filter" className="block text-xs font-semibold text-gray-700 mb-1">
                                     Doctor / Physician
                                 </label>
-                                <select
+                                <DoctorCombobox
                                     id="doctor-filter"
+                                    doctors={doctors}
                                     value={data.doctor_id}
-                                    onChange={(e) => {
-                                        setData('doctor_id', e.target.value);
+                                    allOptionLabel="All Doctors"
+                                    allOptionValue=""
+                                    extraOptions={currentDoctorId ? [{ id: String(currentDoctorId), name: 'My Consultations', credentials: 'Personal filter' }] : []}
+                                    onChange={(val) => {
+                                        setData('doctor_id', val);
                                         router.get(
                                             route('admin.visits.index'),
-                                            { ...data, doctor_id: e.target.value },
+                                            { ...data, doctor_id: val },
                                             { preserveState: true }
                                         );
                                     }}
-                                    className="w-full text-sm rounded-lg border-gray-300 shadow-xs focus:border-primary-500 focus:ring-primary-500"
-                                >
-                                    <option value="">All Doctors</option>
-                                    {currentDoctorId && (
-                                        <option value={currentDoctorId}>My Consultations</option>
-                                    )}
-                                    {doctors.map((d) => (
-                                        <option key={d.id} value={d.id}>{d.name}</option>
-                                    ))}
-                                </select>
+                                    placeholder="Search doctor..."
+                                />
                             </div>
 
                             {/* Status Filter */}

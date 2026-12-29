@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import FormField from '@/Components/FormField';
 import PageHeader from '@/Components/PageHeader';
 import StatusBadge from '@/Components/StatusBadge';
@@ -32,9 +33,10 @@ const getLocalDateValue = () => {
     return `${currentDate.getFullYear()}-${month}-${day}`;
 };
 
-export default function Edit({ appointmentRequest }) {
+export default function Edit({ appointmentRequest, doctors = [] }) {
     const { data, setData, put, processing, errors } = useForm({
         status: appointmentRequest.status,
+        doctor_id: appointmentRequest.doctor_id ? String(appointmentRequest.doctor_id) : '',
         scheduled_date: appointmentRequest.scheduled_date || '',
         scheduled_time: appointmentRequest.scheduled_time || '',
         reason: '',
@@ -77,6 +79,7 @@ export default function Edit({ appointmentRequest }) {
                         <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Source</dt><dd className="mt-1 font-medium text-gray-900">{appointmentRequest.source === 'walk_in' ? 'Walk-in' : appointmentRequest.source === 'phone' ? 'Phone call' : 'Website'}</dd></div>
                         <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Requested date and time</dt><dd className="mt-1 font-medium text-gray-900">{formatSlot(appointmentRequest.preferred_date, appointmentRequest.preferred_time)}</dd></div>
                         <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Recorded by</dt><dd className="mt-1 font-medium text-gray-900">{appointmentRequest.creator_name || 'Patient / public website'}</dd></div>
+                        <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Attending Doctor</dt><dd className="mt-1 font-medium text-gray-900">{appointmentRequest.doctor_name || 'Not assigned'}</dd></div>
                         <div><dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Last handled by</dt><dd className="mt-1 font-medium text-gray-900">{appointmentRequest.handler_name || 'Not handled yet'}</dd></div>
                         {appointmentRequest.message && (
                             <div className="sm:col-span-2 lg:col-span-3">
@@ -93,7 +96,18 @@ export default function Edit({ appointmentRequest }) {
 
                 <form onSubmit={submit} className="space-y-6 rounded-lg border border-gray-200 bg-white p-5 shadow-xs sm:p-6">
                     <h2 className="text-lg font-semibold text-gray-900">Appointment scheduling</h2>
-                    <div className="grid gap-5 sm:grid-cols-3">
+                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                        <FormField id="doctor_id" label="Attending Doctor" error={errors.doctor_id}>
+                            <DoctorCombobox
+                                id="doctor_id"
+                                doctors={doctors}
+                                value={data.doctor_id}
+                                onChange={(val) => setData('doctor_id', val)}
+                                allOptionLabel="No specific doctor"
+                                allOptionValue=""
+                                placeholder="Search & select Doctor..."
+                            />
+                        </FormField>
                         <FormField id="status" label="Request status" required error={errors.status}>
                             <select
                                 id="status"

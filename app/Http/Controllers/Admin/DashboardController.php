@@ -186,6 +186,7 @@ class DashboardController extends Controller
                         'status' => $token->status,
                         'priority' => $token->priority,
                         'service_room' => $token->service_room,
+                        'doctor_id' => $token->doctor_id,
                         'doctor_name' => $token->doctor?->name,
                         'patient_id' => $access['patients'] ? $token->patient_id : null,
                         'patient_name' => $access['patients'] ? ($token->patient_name ?: $token->masked_patient_name) : $token->masked_patient_name,

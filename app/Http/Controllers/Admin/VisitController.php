@@ -115,7 +115,7 @@ class VisitController extends Controller
 
         $doctors = Doctor::query()
             ->where('is_active', true)
-            ->select(['id', 'name', 'credentials'])
+            ->select(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no'])
             ->orderBy('name')
             ->get();
 
@@ -338,9 +338,20 @@ class VisitController extends Controller
             'initialLastPrescription' => $initialLastPrescription,
             'todayWaitingQueueTokens' => $todayWaitingQueueTokens,
             'responsibleDoctor' => $responsibleDoctor?->only(['id', 'name', 'credentials']),
+            'canSelectDoctor' => $this->visitAuthorization->isSuperAdmin($user),
+            'doctors' => ($this->visitAuthorization->isSuperAdmin($user)
+                ? Doctor::query()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no'])
+                : collect())->values(),
+            'initialDoctorId' => $this->resolveInitialDoctorId($request, $user, $patient, $responsibleDoctor),
             'hasSavedDraft' => $hasSavedDraft,
             'draftOwnerToken' => VisitDraft::ownerTokenFor($user),
-            'canFinalize' => $user->can('visits.finalize') && $responsibleDoctor !== null,
+            'canFinalize' => $this->visitAuthorization->isSuperAdmin($user)
+                ? Doctor::query()->where('is_active', true)->exists()
+                : ($user->can('visits.finalize') && $responsibleDoctor !== null),
             'symptoms' => Symptom::where('is_active', true)->get(),
             'medicines' => Medicine::where('is_active', true)->get(),
             'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
@@ -358,7 +369,12 @@ class VisitController extends Controller
         $user = $request->user();
 
         DB::transaction(function () use ($validated, $user): void {
-            $doctor = $this->visitAuthorization->activeDoctor($user, true);
+            $doctor = $this->resolveVisitDoctor(
+                $user,
+                isset($validated['doctor_id']) ? (int) $validated['doctor_id'] : null,
+                null,
+                true,
+            );
             $visit = Visit::create([
                 'patient_id' => $validated['patient_id'],
                 'doctor_id' => $doctor?->id,
@@ -391,7 +407,16 @@ class VisitController extends Controller
         $validated = $request->validated();
         $user = $request->user();
         $visit = DB::transaction(function () use ($validated, $user, $visit, $request): Visit {
-            $doctor = $this->visitAuthorization->activeDoctor($user, true);
+            if ($visit !== null) {
+                $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
+            }
+
+            $doctor = $this->resolveVisitDoctor(
+                $user,
+                isset($validated['doctor_id']) ? (int) $validated['doctor_id'] : null,
+                $visit,
+                true,
+            );
             abort_unless($doctor !== null, 403, 'Finalization requires an active linked Doctor profile.');
 
             if ($visit === null) {
@@ -420,8 +445,6 @@ class VisitController extends Controller
                 ]);
 
             } else {
-                $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
-
                 abort_unless(
                     $this->visitAuthorization->canFinalizeDraft($user, $visit, $doctor),
                     403,
@@ -431,6 +454,7 @@ class VisitController extends Controller
                 $finalizedAt = now();
                 $visit->update([
                     ...$this->validatedVisitAttributes($validated),
+                    'doctor_id' => $doctor->id,
                     'status' => 'finalized',
                     'prescription_status' => 'finalized',
                     'finalized_by' => $user->id,
@@ -567,10 +591,28 @@ class VisitController extends Controller
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
         $practiceType = $settings->practice_type ?? 'homeopathy';
 
+        $isSuperAdmin = $this->visitAuthorization->isSuperAdmin($user);
+        $activeDoctors = $isSuperAdmin
+            ? Doctor::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'name_bn', 'credentials', 'specialty', 'govt_reg_no'])
+            : collect();
+
+        $initialDoctorId = $visit->doctor_id;
+        if ($isSuperAdmin && $visit->status === 'draft' && $initialDoctorId === null && $activeDoctors->count() === 1) {
+            $initialDoctorId = $activeDoctors->first()->id;
+        }
+
         return Inertia::render('Admin/Visits/Edit', [
             'visit' => $visit,
-            'canFinalize' => request()->user()->can('visits.finalize')
-                && request()->user()->doctorProfile()->where('is_active', true)->exists(),
+            'canSelectDoctor' => $isSuperAdmin && $visit->status === 'draft',
+            'doctors' => $activeDoctors->values(),
+            'initialDoctorId' => $initialDoctorId,
+            'canFinalize' => $isSuperAdmin
+                ? ($visit->doctor_id !== null || $activeDoctors->isNotEmpty())
+                : ($user->can('visits.finalize') && $user->doctorProfile()->where('is_active', true)->exists()),
             'symptoms' => Symptom::where('is_active', true)->get(),
             'medicines' => Medicine::where('is_active', true)->get(),
             'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
@@ -595,7 +637,17 @@ class VisitController extends Controller
 
         DB::transaction(function () use ($validated, $visit, $user, $isAmendment, $amendmentReason, $changedFields, $prescriptionAuthorizer): void {
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
-            $doctor = $this->visitAuthorization->activeDoctor($user, true);
+            $isSuperAdmin = $this->visitAuthorization->isSuperAdmin($user);
+            $doctor = $isSuperAdmin
+                ? $this->resolveVisitDoctor(
+                    $user,
+                    $isAmendment ? $visit->doctor_id : (isset($validated['doctor_id']) ? (int) $validated['doctor_id'] : null),
+                    $visit,
+                    true,
+                    $isAmendment,
+                )
+                : $this->visitAuthorization->activeDoctor($user, true);
+
             abort_unless(
                 $visit->status === ($isAmendment ? 'finalized' : 'draft')
                     && $this->visitAuthorization->canEditWithDoctor($user, $visit, $doctor),
@@ -613,8 +665,13 @@ class VisitController extends Controller
                     + (in_array('prescription_items', $changedFields, true) ? 1 : 0)
                 : 1;
 
+            $visitAttributes = $this->validatedVisitAttributes($validated);
+            if ($isSuperAdmin && ! $isAmendment && array_key_exists('doctor_id', $validated)) {
+                $visitAttributes['doctor_id'] = $validated['doctor_id'];
+            }
+
             $visit->update([
-                ...$this->validatedVisitAttributes($validated),
+                ...$visitAttributes,
                 'status' => $visit->status,
                 'prescription_status' => $isAmendment && in_array('prescription_items', $changedFields, true)
                     ? 'amended'
@@ -670,7 +727,9 @@ class VisitController extends Controller
             abort_unless($user->is_active, 403, 'Active accounts are required to cancel prescriptions.');
 
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
-            $doctor = $this->visitAuthorization->activeDoctor($user, true);
+            $doctor = $this->visitAuthorization->isSuperAdmin($user)
+                ? ($visit->doctor_id ? Doctor::query()->lockForUpdate()->find($visit->doctor_id) : null)
+                : $this->visitAuthorization->activeDoctor($user, true);
             abort_unless(
                 $this->visitAuthorization->canCancelPrescriptionWithDoctor($user, $visit, $doctor),
                 403,
@@ -688,7 +747,7 @@ class VisitController extends Controller
             VisitAmendment::create([
                 'visit_id' => $visit->id,
                 'amended_by' => $user->id,
-                'amended_by_doctor_id' => $doctor->id,
+                'amended_by_doctor_id' => $doctor?->id,
                 'reason' => $reason,
                 'changed_fields' => ['prescription_status'],
             ]);
@@ -931,6 +990,73 @@ class VisitController extends Controller
                 ], $visit->prescription_authorizer_snapshot ?? $visit->prescriber_snapshot, $item->pharmaceutical),
             ]);
         });
+    }
+
+    private function resolveVisitDoctor(
+        User $user,
+        ?int $requestedDoctorId = null,
+        ?Visit $existingVisit = null,
+        bool $lockForUpdate = false,
+        bool $allowInactiveExisting = false,
+    ): ?Doctor {
+        if ($this->visitAuthorization->isSuperAdmin($user)) {
+            $doctorId = $requestedDoctorId ?? $existingVisit?->doctor_id;
+            if ($doctorId === null) {
+                return null;
+            }
+
+            $query = Doctor::query()->whereKey($doctorId);
+            if (! ($allowInactiveExisting && $existingVisit?->status === 'finalized' && (int) $doctorId === (int) $existingVisit->doctor_id)) {
+                $query->where('is_active', true);
+            }
+            if ($lockForUpdate) {
+                $query->lockForUpdate();
+            }
+
+            return $query->first();
+        }
+
+        return $this->visitAuthorization->activeDoctor($user, $lockForUpdate);
+    }
+
+    private function resolveInitialDoctorId(
+        Request $request,
+        User $user,
+        ?Patient $patient,
+        ?Doctor $responsibleDoctor,
+    ): ?int {
+        if (! $this->visitAuthorization->isSuperAdmin($user)) {
+            return $responsibleDoctor?->id;
+        }
+
+        $activeIds = Doctor::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('id');
+        if ($activeIds->isEmpty()) {
+            return null;
+        }
+
+        $requestedDoctorId = $request->integer('doctor_id');
+        if ($requestedDoctorId > 0 && $activeIds->contains($requestedDoctorId)) {
+            return $requestedDoctorId;
+        }
+
+        $requestedTokenId = $request->integer('token_id');
+        if ($requestedTokenId > 0) {
+            $tokenRecordDoctorId = (int) (PatientQueueToken::query()->whereKey($requestedTokenId)->value('doctor_id') ?? 0);
+            if ($tokenRecordDoctorId > 0 && $activeIds->contains($tokenRecordDoctorId)) {
+                return $tokenRecordDoctorId;
+            }
+        }
+
+        $tokenDoctorId = (int) ($patient?->today_queue_token?->doctor_id ?? 0);
+        if ($tokenDoctorId > 0 && $activeIds->contains($tokenDoctorId)) {
+            return $tokenDoctorId;
+        }
+
+        if ($responsibleDoctor !== null && $activeIds->contains($responsibleDoctor->id)) {
+            return $responsibleDoctor->id;
+        }
+
+        return $activeIds->count() === 1 ? (int) $activeIds->first() : null;
     }
 
     /**

@@ -1,5 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CatalogImportModal from '@/Components/CatalogImportModal';
+import DoctorCombobox from '@/Components/DoctorCombobox';
 import PageHeader from '@/Components/PageHeader';
 import usePermission from '@/Components/usePermission';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -36,10 +37,13 @@ export default function CalendarIndex({
     const [mobileDate, setMobileDate] = useState(todayStr);
 
     // Doctor filter change
-    const handleDoctorFilter = (e) => {
+    const handleDoctorFilter = (valOrEvent) => {
+        const doctorId = typeof valOrEvent === 'object' && valOrEvent?.target
+            ? valOrEvent.target.value
+            : valOrEvent;
         router.get(
             route('admin.calendar.index'),
-            { ...filters, doctor_id: e.target.value },
+            { ...filters, doctor_id: doctorId },
             { preserveState: true }
         );
     };
@@ -322,20 +326,19 @@ export default function CalendarIndex({
                         </div>
 
                         {/* Search & Doctor Filter Controls */}
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
                             {/* Doctor Filter */}
-                            <select
-                                value={filters?.doctor_id || ''}
-                                onChange={handleDoctorFilter}
-                                className="text-xs font-semibold rounded-xl border-neutral-300 py-2 bg-neutral-50 focus:border-teal-500 focus:ring-teal-500"
-                            >
-                                <option value="">All Doctors (সকল ডাক্তার)</option>
-                                {doctors.map((doc) => (
-                                    <option key={doc.id} value={doc.id}>
-                                        {doc.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <div className="w-full sm:w-64">
+                                <DoctorCombobox
+                                    id="calendar-doctor-filter"
+                                    doctors={doctors}
+                                    value={filters?.doctor_id || ''}
+                                    onChange={handleDoctorFilter}
+                                    allOptionLabel="All Doctors (সকল ডাক্তার)"
+                                    allOptionValue=""
+                                    placeholder="Search doctor..."
+                                />
+                            </div>
 
                             {/* Multi-Factor Search Form */}
                             <form onSubmit={handleSearch} className="relative flex-1 sm:w-64">

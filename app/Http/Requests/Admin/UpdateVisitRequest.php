@@ -37,11 +37,19 @@ class UpdateVisitRequest extends FormRequest
             $timingKeys = ['morning', 'noon', 'afternoon', 'night', 'bedtime'];
         }
 
+        $isSuperAdmin = $this->user()?->is_active === true && $this->user()?->hasRole('Super Admin') === true;
+        $doctorIdRule = ['prohibited'];
+        if ($isSuperAdmin) {
+            $doctorIdRule = $visit->status === 'finalized'
+                ? ['nullable', 'integer', Rule::in([$visit->doctor_id])]
+                : ['nullable', 'integer', Rule::exists('doctors', 'id')->where('is_active', true)];
+        }
+
         return [
             'patient_id' => $visit->status === 'finalized'
                 ? ['required', 'integer', Rule::in([$visit->patient_id])]
                 : 'required|exists:patients,id',
-            'doctor_id' => ['prohibited'],
+            'doctor_id' => $doctorIdRule,
             'visit_date' => 'required|date|before_or_equal:today',
             'age_at_visit' => 'nullable|integer|min:0|max:150',
             'age_months' => 'nullable|integer|min:0|max:11',

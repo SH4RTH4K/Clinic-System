@@ -26,7 +26,9 @@ class VisitDraftController extends Controller
         }
 
         $payload = $savedDraft->payload;
-        unset($payload['doctor_id']);
+        if (! ($user->is_active && $user->hasRole('Super Admin'))) {
+            unset($payload['doctor_id']);
+        }
         $canViewPatients = $user->hasRole('Super Admin') || $user->can('patients.view');
         $patient = null;
 

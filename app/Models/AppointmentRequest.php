@@ -25,6 +25,7 @@ class AppointmentRequest extends Model
         'scheduled_date',
         'scheduled_time',
         'converted_patient_id',
+        'doctor_id',
     ];
 
     protected $casts = [
@@ -49,6 +50,11 @@ class AppointmentRequest extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
     }
 
     public function convertedPatient(): BelongsTo

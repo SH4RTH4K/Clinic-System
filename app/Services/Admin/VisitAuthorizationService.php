@@ -8,6 +8,11 @@ use App\Models\Visit;
 
 class VisitAuthorizationService
 {
+    public function isSuperAdmin(User $user): bool
+    {
+        return $user->is_active && $user->hasRole('Super Admin');
+    }
+
     public function activeDoctor(User $user, bool $lockForUpdate = false): ?Doctor
     {
         $query = Doctor::query()
@@ -23,7 +28,11 @@ class VisitAuthorizationService
 
     public function canEdit(User $user, Visit $visit): bool
     {
-        return $this->canEditWithDoctor($user, $visit, $this->activeDoctor($user));
+        $doctor = $this->isSuperAdmin($user) && $visit->doctor_id !== null
+            ? Doctor::query()->find($visit->doctor_id)
+            : $this->activeDoctor($user);
+
+        return $this->canEditWithDoctor($user, $visit, $doctor);
     }
 
     public function canEditWithDoctor(User $user, Visit $visit, ?Doctor $doctor): bool
@@ -36,9 +45,15 @@ class VisitAuthorizationService
             return $this->canAmendWithDoctor($user, $visit, $doctor);
         }
 
-        return $visit->status === 'draft'
-            && $user->can('visits.update')
-            && $this->ownsDraft($user, $visit, $doctor);
+        if ($visit->status !== 'draft' || ! $user->can('visits.update')) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+
+        return $this->ownsDraft($user, $visit, $doctor);
     }
 
     public function canDeleteDraft(User $user, Visit $visit, ?Doctor $doctor = null): bool
@@ -51,16 +66,27 @@ class VisitAuthorizationService
             return false;
         }
 
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+
         return $this->ownsDraft($user, $visit, $doctor ?? $this->activeDoctor($user));
     }
 
     public function canFinalizeNewVisit(User $user): bool
     {
-        return $user->is_active
-            && $user->can('clinical_records.view')
-            && $user->can('visits.create')
-            && $user->can('visits.finalize')
-            && $this->activeDoctor($user) !== null;
+        if (! $user->is_active
+            || ! $user->can('clinical_records.view')
+            || ! $user->can('visits.create')
+            || ! $user->can('visits.finalize')) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+
+        return $this->activeDoctor($user) !== null;
     }
 
     public function canFinalizeDraft(User $user, Visit $visit, ?Doctor $doctor = null): bool
@@ -74,6 +100,10 @@ class VisitAuthorizationService
             return false;
         }
 
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+
         $doctor ??= $this->activeDoctor($user);
 
         return $doctor !== null
@@ -85,7 +115,11 @@ class VisitAuthorizationService
 
     public function canAmend(User $user, Visit $visit): bool
     {
-        return $this->canAmendWithDoctor($user, $visit, $this->activeDoctor($user));
+        $doctor = $this->isSuperAdmin($user) && $visit->doctor_id !== null
+            ? Doctor::query()->find($visit->doctor_id)
+            : $this->activeDoctor($user);
+
+        return $this->canAmendWithDoctor($user, $visit, $doctor);
     }
 
     public function canAmendWithDoctor(User $user, Visit $visit, ?Doctor $doctor): bool
@@ -99,12 +133,20 @@ class VisitAuthorizationService
             return false;
         }
 
+        if ($this->isSuperAdmin($user)) {
+            return $doctor !== null && (int) $visit->doctor_id === (int) $doctor->id;
+        }
+
         return $doctor !== null && (int) $visit->doctor_id === (int) $doctor->id;
     }
 
     public function canCancelPrescription(User $user, Visit $visit): bool
     {
-        return $this->canCancelPrescriptionWithDoctor($user, $visit, $this->activeDoctor($user));
+        $doctor = $this->isSuperAdmin($user) && $visit->doctor_id !== null
+            ? Doctor::query()->find($visit->doctor_id)
+            : $this->activeDoctor($user);
+
+        return $this->canCancelPrescriptionWithDoctor($user, $visit, $doctor);
     }
 
     public function canCancelPrescriptionWithDoctor(User $user, Visit $visit, ?Doctor $doctor): bool
@@ -115,8 +157,15 @@ class VisitAuthorizationService
             || ! $user->can('visits.cancel')
             || $visit->status !== 'finalized'
             || ! in_array($visit->prescription_status, ['finalized', 'amended'], true)
-            || $visit->doctor_id === null
-            || $doctor === null
+            || $visit->doctor_id === null) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+
+        if ($doctor === null
             || ! $doctor->is_active
             || (int) $doctor->user_id !== (int) $user->id) {
             return false;

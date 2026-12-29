@@ -2513,19 +2513,22 @@ class CatalogImportExportService
 
         $events = [];
 
-        if (in_array($eventType, ['all', 'appointments'], true) && ! $doctorId) {
+        if (in_array($eventType, ['all', 'appointments'], true)) {
             $appts = AppointmentRequest::query()
+                ->with('doctor:id,name')
                 ->whereNotNull('scheduled_date')
                 ->whereDate('scheduled_date', '>=', $startDate)
                 ->whereDate('scheduled_date', '<=', $endDate)
+                ->when($doctorId, fn ($q) => $q->where('doctor_id', $doctorId))
                 ->when($search !== '', function ($q) use ($search): void {
                     $q->where(function ($sub) use ($search): void {
                         $sub->where('name', 'like', "%{$search}%")
                             ->orWhere('phone', 'like', "%{$search}%")
-                            ->orWhere('message', 'like', "%{$search}%");
+                            ->orWhere('message', 'like', "%{$search}%")
+                            ->orWhereHas('doctor', fn ($dq) => $dq->where('name', 'like', "%{$search}%"));
                     });
                 })
-                ->get(['id', 'name', 'phone', 'scheduled_date', 'scheduled_time', 'status', 'message']);
+                ->get(['id', 'name', 'phone', 'scheduled_date', 'scheduled_time', 'status', 'message', 'doctor_id']);
 
             foreach ($appts as $a) {
                 $events[] = [
@@ -2533,7 +2536,7 @@ class CatalogImportExportService
                     'row' => [
                         $a->scheduled_date?->format('Y-m-d') ?? '',
                         'Appointment',
-                        'Clinic Intake',
+                        $a->doctor?->name ?? 'Clinic Intake',
                         $a->name,
                         $a->phone,
                         $a->scheduled_time ? substr((string) $a->scheduled_time, 0, 5) : 'Flexible',

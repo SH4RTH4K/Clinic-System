@@ -9,6 +9,7 @@ import VitalsTrackerCard from '@/Components/VitalsTrackerCard';
 import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
+import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
@@ -36,6 +37,9 @@ export default function Create({
     initialLastPrescription = null,
     todayWaitingQueueTokens = [],
     responsibleDoctor = null,
+    canSelectDoctor = false,
+    doctors = [],
+    initialDoctorId = null,
     symptoms = [],
     medicines = [],
     pharmaceuticals = [],
@@ -74,6 +78,7 @@ export default function Create({
     const { data, setData, post, processing, errors, transform } = useForm({
         patient_id: patient ? patient.id : '',
         token_id: patient?.today_queue_token?.id || '',
+        doctor_id: canSelectDoctor ? (initialDoctorId ? String(initialDoctorId) : (responsibleDoctor?.id ? String(responsibleDoctor.id) : '')) : '',
         visit_date: initialVisitDate,
         age_at_visit: initialAgeYears,
         age_months: initialAgeMonths,
@@ -212,7 +217,15 @@ export default function Create({
             }
 
             const savedPayload = { ...(savedDraft.payload || {}) };
-            delete savedPayload.doctor_id;
+            if (canSelectDoctor) {
+                if (savedPayload.doctor_id !== undefined && savedPayload.doctor_id !== null && savedPayload.doctor_id !== '') {
+                    savedPayload.doctor_id = String(savedPayload.doctor_id);
+                } else {
+                    delete savedPayload.doctor_id;
+                }
+            } else {
+                delete savedPayload.doctor_id;
+            }
             setData((previous) => ({ ...previous, ...savedPayload }));
             setSelectedPatient(savedDraft.patient || null);
             setPatientQuery(savedDraft.patient
@@ -734,6 +747,8 @@ export default function Create({
         }
     };
 
+    const canFinalizeVisit = canFinalize && (!canSelectDoctor || Boolean(data.doctor_id));
+
     const submit = (e, statusToSet) => {
         if (e) e.preventDefault();
         const isFinalizing = statusToSet === 'finalized';
@@ -744,7 +759,11 @@ export default function Create({
                 redirect_to: 'show',
             };
 
-            delete payload.doctor_id;
+            if (canSelectDoctor) {
+                payload.doctor_id = formValues.doctor_id ? Number(formValues.doctor_id) : null;
+            } else {
+                delete payload.doctor_id;
+            }
 
             if (isFinalizing) {
                 delete payload.status;
@@ -988,7 +1007,11 @@ export default function Create({
                                                                 onClick={() => {
                                                                     if (token.patient) {
                                                                         selectPatient(token.patient);
-                                                                        setData((prev) => ({ ...prev, token_id: token.id }));
+                                                                        setData((prev) => ({
+                                                                            ...prev,
+                                                                            token_id: token.id,
+                                                                            ...(canSelectDoctor && token.doctor_id ? { doctor_id: String(token.doctor_id) } : {}),
+                                                                        }));
                                                                     }
                                                                 }}
                                                                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold shadow-2xs transition cursor-pointer ${
@@ -1141,17 +1164,15 @@ export default function Create({
                                 {/* Doctor, Date, Age (5 cols) */}
                                 <div className="lg:col-span-5 space-y-3">
                                     {/* Doctor */}
-                                    <div>
-                                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-                                            Treating Doctor (চিকিৎসক)
-                                        </label>
-                                        <p className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-800">
-                                            {responsibleDoctor?.name || 'Not assigned'}
-                                        </p>
-                                        {!responsibleDoctor && (
-                                            <p className="mt-1 text-xs text-amber-700">This draft has no linked Doctor and cannot be finalized until its responsibility is reviewed.</p>
-                                        )}
-                                    </div>
+                                    <TreatingDoctorSelector
+                                        canSelectDoctor={canSelectDoctor}
+                                        doctors={doctors}
+                                        value={data.doctor_id}
+                                        fallbackDoctorName={responsibleDoctor?.name}
+                                        error={errors.doctor_id}
+                                        onChange={(val) => setData('doctor_id', val)}
+                                        isDraft={true}
+                                    />
 
                                     {/* Date & Date of Birth */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1993,8 +2014,8 @@ export default function Create({
                             <button
                                 type="button"
                                 onClick={(e) => submit(e, 'finalized')}
-                                disabled={processing || !canFinalize}
-                                title={!canFinalize ? 'Requires visits.finalize permission and an active linked doctor profile.' : undefined}
+                                disabled={processing || !canFinalizeVisit}
+                                title={!canFinalize ? 'Requires visits.finalize permission and an active linked doctor profile.' : (canSelectDoctor && !data.doctor_id ? 'Select an active Treating Doctor before finalizing.' : undefined)}
                                 className="px-6 py-2.5 bg-primary-700 hover:bg-primary-800 text-white font-extrabold rounded-xl text-xs shadow-sm transition focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 tracking-wide"
                             >
                                 <span>✓</span>
