@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
+use App\Services\Admin\PatientClinicalHistoryService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -450,5 +451,36 @@ class PatientClinicalAccessTest extends TestCase
                 'manual_last_visit_date' => '2025-10-01',
                 'legacy_visits_count' => 3,
             ]);
+    }
+
+    public function test_visit_create_omits_past_visits_without_clinical_records_view_and_supports_exclude_visit_id(): void
+    {
+        $this->seedApplicationDefaults();
+        $patient = $this->patientWithClinicalHistory();
+        $pastVisit = $patient->visits()->firstOrFail();
+
+        $limitedUser = $this->userWithPermissions('Front Desk Clinician', ['patients.view', 'visits.create']);
+
+        $this->actingAs($limitedUser)
+            ->get(route('admin.visits.create', ['patient_id' => $patient->id]))
+            ->assertForbidden();
+
+        $this->actingAs($limitedUser)
+            ->getJson(route('admin.patients.clinical_history', $patient))
+            ->assertForbidden();
+
+        $servicePayload = app(PatientClinicalHistoryService::class)->buildForPatient($patient, $limitedUser);
+        $this->assertSame([], $servicePayload['past_visits']);
+        $this->assertNull($servicePayload['last_prescription']);
+        $this->assertNull($servicePayload['medical_history']);
+
+        $superAdmin = $this->userWithRole('Super Admin');
+        $this->actingAs($superAdmin)
+            ->getJson(route('admin.patients.clinical_history', [
+                'patient' => $patient->id,
+                'exclude_visit_id' => $pastVisit->id,
+            ]))
+            ->assertOk()
+            ->assertJsonCount(0, 'past_visits');
     }
 }
