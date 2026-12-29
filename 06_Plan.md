@@ -1168,6 +1168,14 @@
 - [x] **Task 77.3**: Verification, Pint, Full PHPUnit Suite, Vite Build & Multi-Screen Browser Audit
   - Expanded `VisitConsultationWorkflowTest` and `PatientClinicalAccessTest`, verified Pint, PHPUnit suites, `npm run build`, and live Desktop/Tablet/Mobile layout responsiveness, and synchronized `01_PRD.md`, `02_AppFlow.md`, `03_UI_Spec.md`, `04_TRD.md`, and `06_Plan.md`.
 
+### Phase 78: Paginated Serial Number (`SL`) Column Across Medicines & Pharmaceuticals Catalogs (`[x] COMPLETED`)
+- [x] **Task 78.1**: Shared DataTable & Pagination Range Extensions (`DataTable.jsx`, `Pagination.jsx`)
+  - Added optional `showRowNumbers`, `rowNumberStart`, and `rowNumberHeader` props to `DataTable.jsx` and `from`/`to`/`total`/`itemLabel` range summary support to `Pagination.jsx`.
+- [x] **Task 78.2**: Dual-Practice Catalog UI, Mobile `#N` Badges, Accessibility & CSV Export `SL` Parity (`Medicines/Index.jsx`, `Pharmaceuticals/Index.jsx`, `MedicineImportExportService.php`, `PharmaceuticalController.php`)
+  - Enabled continuous paginated `SL` columns on `/admin/medicines` and `/admin/pharmaceuticals`, added `#N` serial badges to mobile touch cards (`md:hidden`), added `"Showing X–Y of Z"` pagination ranges, fixed search/filter `id`/`aria-label` accessibility across both catalogs, fixed mobile keynote `line-clamp-2` padding alignment on `/admin/medicines` and mobile filter wrapping + `44px` touch buttons on `/admin/pharmaceuticals`, and prepended `SL` (`1..N`) to both catalog CSV exports while preserving re-import round-trip compatibility.
+- [x] **Task 78.3**: Verification, Pint, PHPUnit Suites, Vite Build & Multi-Screen Audit (`MedicineWorkstationTest.php`, `PharmaceuticalCatalogTest.php`)
+  - Added paginated offset (`from: 16` on page 2), CSV `SL` export, and exported-CSV re-import tolerance tests in `MedicineWorkstationTest.php` and `PharmaceuticalCatalogTest.php`, ran Pint, targeted & full PHPUnit suites, `npm run build`, and verified Desktop (`1440×900`), Tablet (`768×1024`), and Mobile (`375×812`) rendering on `/admin/medicines`.
+
 
 
 

@@ -316,8 +316,8 @@ flowchart TD
     User([Doctor / Pharmacist / Admin]) --> OpenCatalog["Navigate to /admin/medicines"]
     OpenCatalog --> ViewMode{"Device Viewport"}
     
-    ViewMode -- "Mobile (< 768px)" --> MobileView["Render Mobile Medicine Touch Cards<br/>• Remedy Latin & Bengali Name<br/>• Potency Badge with Scale Color Code<br/>• Form Icon (💧 Drops, ⚪ Pills, 🧪 Liquid)<br/>• Real-Time Batch Stock Badge<br/>• Touch-friendly Edit & Deactivate Buttons"]
-    ViewMode -- "Desktop (>= 768px)" --> DesktopView["Render Clinical Pharmacopoeia Grid<br/>• Debounced Instant Search Bar (300ms)<br/>• Potency Scale Pill Strip (CH, LM, X, MT)<br/>• Formulation & Stock Status Filters<br/>• Per-Page Selector (15, 25, 50, 100)<br/>• CSV Export & + New Medicine Action"]
+    ViewMode -- "Mobile (< 768px)" --> MobileView["Render Mobile Medicine Touch Cards<br/>• Paginated #SL Badge + Remedy Latin & Bengali Name<br/>• Potency Badge with Scale Color Code<br/>• Form Icon (💧 Drops, ⚪ Pills, 🧪 Liquid)<br/>• Real-Time Batch Stock Badge<br/>• Touch-friendly Edit & Deactivate Buttons"]
+    ViewMode -- "Desktop (>= 768px)" --> DesktopView["Render Clinical Pharmacopoeia Grid<br/>• Leading SL Column + Showing X–Y of Z Pagination<br/>• Debounced Instant Search Bar (300ms)<br/>• Potency Scale Pill Strip (CH, LM, X, MT)<br/>• Formulation & Stock Status Filters<br/>• Per-Page Selector (15, 25, 50, 100)<br/>• CSV Export (with SL) & + New Medicine Action"]
     
     DesktopView --> SearchOrFilter["Apply Search & Filter Criteria"]
     MobileView --> SearchOrFilter
@@ -353,8 +353,8 @@ flowchart TD
     User([Doctor / Pharmacist / Admin]) --> OpenPharma["Navigate to /admin/pharmaceuticals"]
     OpenPharma --> ViewMode{"Device Viewport"}
     
-    ViewMode -- "Mobile (< 768px)" --> MobileView["Render Mobile Pharmaceutical Touch Cards<br/>• Brand Name + Strength Title<br/>• Generic Formulation Subtitle<br/>• Dosage Form Icon (💊 Tablet, 🧪 Syrup, 💉 Injection)<br/>• Real-Time Batch Inventory Stock Badge<br/>• Touch-Friendly Edit, Inventory & Deactivate Buttons"]
-    ViewMode -- "Desktop (>= 768px)" --> DesktopView["Render Clinical Formulary Workstation<br/>• Debounced Instant Search (300ms)<br/>• Dosage Form Pill Strip (Tablet, Syrup, Capsule, etc.)<br/>• Status & Stock Level Filters<br/>• Per-Page Selector (15, 25, 50, 100)<br/>• CSV Export & + Add Pharmaceutical Action"]
+    ViewMode -- "Mobile (< 768px)" --> MobileView["Render Mobile Pharmaceutical Touch Cards<br/>• Paginated #SL Badge + Brand Name + Strength Title<br/>• Generic Formulation Subtitle<br/>• Dosage Form Icon (💊 Tablet, 🧪 Syrup, 💉 Injection)<br/>• Real-Time Batch Inventory Stock Badge<br/>• Touch-Friendly Edit, Inventory & Deactivate Buttons"]
+    ViewMode -- "Desktop (>= 768px)" --> DesktopView["Render Clinical Formulary Workstation<br/>• Leading SL Column + Showing X–Y of Z Pagination<br/>• Debounced Instant Search (300ms)<br/>• Dosage Form Pill Strip (Tablet, Syrup, Capsule, etc.)<br/>• Status & Stock Level Filters<br/>• Per-Page Selector (15, 25, 50, 100)<br/>• CSV Export (with SL) & + Add Pharmaceutical Action"]
     
     DesktopView --> SearchOrFilter["Apply Search & Filter Criteria"]
     MobileView --> SearchOrFilter
