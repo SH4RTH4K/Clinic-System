@@ -6,6 +6,7 @@ import {
     formatTimingLabels,
     isItemRepeatable,
 } from '@/Utils/clinicalHistoryHelpers';
+import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
 export default function PreviousTreatmentHistoryPanel({
     selectedPatient = null,
@@ -462,8 +463,10 @@ export default function PreviousTreatmentHistoryPanel({
                                                         {mealLabel && (
                                                             <span>• {mealLabel}</span>
                                                         )}
-                                                        {pi.duration_days && (
-                                                            <span>• {pi.duration_days} days</span>
+                                                        {formatDurationDisplay(pi, config, { bilingual: true }) && (
+                                                            <span className="font-semibold text-teal-800">
+                                                                • {formatDurationDisplay(pi, config, { bilingual: true })}
+                                                            </span>
                                                         )}
                                                     </div>
 

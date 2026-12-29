@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CancelPrescriptionRequest;
 use App\Http\Requests\Admin\FinalizeVisitRequest;
 use App\Http\Requests\Admin\ImportCatalogFileRequest;
+use App\Http\Requests\Admin\StoreSymptomMedicineMapRequest;
+use App\Http\Requests\Admin\StoreSymptomRequest;
 use App\Http\Requests\Admin\StoreVisitRequest;
 use App\Http\Requests\Admin\SymptomMedicineSuggestionRequest;
+use App\Http\Requests\Admin\UpdateSymptomRequest;
 use App\Http\Requests\Admin\UpdateVisitRequest;
 use App\Models\AdviceItem;
 use App\Models\ClinicSetting;
@@ -21,6 +24,7 @@ use App\Models\PatientVital;
 use App\Models\Pharmaceutical;
 use App\Models\PrescriptionItem;
 use App\Models\Symptom;
+use App\Models\SymptomMedicineMap;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitAmendment;
@@ -33,10 +37,13 @@ use App\Services\Admin\VisitAuthorizationService;
 use App\Services\CommunicationService;
 use App\Services\InventoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -325,7 +332,7 @@ class VisitController extends Controller
             'canFinalize' => $this->visitAuthorization->isSuperAdmin($user)
                 ? Doctor::query()->where('is_active', true)->exists()
                 : ($user->can('visits.finalize') && $responsibleDoctor !== null),
-            'symptoms' => Symptom::where('is_active', true)->get(),
+            'symptoms' => $this->consultationSymptoms(),
             'medicines' => Medicine::where('is_active', true)->get(),
             'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
             'labInvestigations' => LabInvestigation::where('is_active', true)->get(),
@@ -535,11 +542,15 @@ class VisitController extends Controller
 
         $this->clinicalAccessAudit->visitDetailViewed($request, $request->user(), $visit);
 
+        $settings = ClinicSetting::first();
+        $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+
         return Inertia::render('Admin/Visits/Show', [
             'visit' => $visit,
             'prescriptionHistory' => $prescriptionHistory,
             'canCancelPrescription' => $this->visitAuthorization->canCancelPrescription($request->user(), $visit),
-            'practiceType' => ClinicSetting::first()?->practice_type ?? 'homeopathy',
+            'practiceType' => $settings?->practice_type ?? 'homeopathy',
+            'prescriptionConfig' => $prescriptionConfig,
         ]);
     }
 
@@ -607,7 +618,7 @@ class VisitController extends Controller
             'canFinalize' => $isSuperAdmin
                 ? ($visit->doctor_id !== null || $activeDoctors->isNotEmpty())
                 : ($user->can('visits.finalize') && $user->doctorProfile()->where('is_active', true)->exists()),
-            'symptoms' => Symptom::where('is_active', true)->get(),
+            'symptoms' => $this->consultationSymptoms($visit->symptoms->pluck('id')->all()),
             'medicines' => Medicine::where('is_active', true)->get(),
             'pharmaceuticals' => Pharmaceutical::where('is_active', true)->orderBy('brand_name')->get(),
             'labInvestigations' => LabInvestigation::where('is_active', true)->get(),
@@ -883,6 +894,10 @@ class VisitController extends Controller
             ->get()
             ->keyBy('id');
 
+        $settings = ClinicSetting::first();
+        $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+        $hasDurationColumns = Schema::hasColumns('prescription_items', ['duration_mode', 'duration_label']);
+
         foreach ($validated['prescription_items'] as $index => $item) {
             $isPharma = ($item['item_type'] ?? '') === 'pharmaceutical' || ! empty($item['pharmaceutical_id']) || ! empty($item['brand_name']);
             $medicine = ! empty($item['medicine_id']) ? $medicines->get($item['medicine_id']) : null;
@@ -892,8 +907,9 @@ class VisitController extends Controller
             $genericName = $item['generic_name'] ?? $pharma?->generic_name;
             $strength = $item['strength'] ?? $pharma?->strength;
             $dosageForm = $item['dosage_form'] ?? $pharma?->dosage_form;
+            $duration = $this->normalizeItemDuration($item, $prescriptionConfig);
 
-            PrescriptionItem::create([
+            $createPayload = [
                 'visit_id' => $visit->id,
                 'prescription_version' => $prescriptionVersion,
                 'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
@@ -909,7 +925,7 @@ class VisitController extends Controller
                 'dose_qty' => $item['dose_qty'],
                 'dose_unit' => $item['dose_unit'],
                 'dilution_note' => $item['dilution_note'] ?? 'with half a cup of water',
-                'duration_days' => $item['duration_days'] ?? null,
+                'duration_days' => $duration['duration_days'],
                 'prescription_snapshot' => $this->buildPrescriptionSnapshot($medicine, [
                     ...$item,
                     'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
@@ -918,9 +934,19 @@ class VisitController extends Controller
                     'strength' => $strength,
                     'dosage_form' => $dosageForm,
                     'dilution_note' => $item['dilution_note'] ?? 'with half a cup of water',
-                    'duration_days' => $item['duration_days'] ?? null,
+                    'duration_days' => $duration['duration_days'],
+                    'duration_mode' => $duration['duration_mode'],
+                    'duration_label' => $duration['duration_label'],
+                    'duration_label_bn' => $duration['duration_label_bn'],
                 ], $authorizerSnapshot, $pharma),
-            ]);
+            ];
+
+            if ($hasDurationColumns) {
+                $createPayload['duration_mode'] = $duration['duration_mode'];
+                $createPayload['duration_label'] = $duration['duration_label'];
+            }
+
+            PrescriptionItem::create($createPayload);
         }
     }
 
@@ -961,13 +987,69 @@ class VisitController extends Controller
                 'dose_unit' => $directions['dose_unit'] ?? null,
                 'dilution_note' => $directions['dilution_note'] ?? null,
                 'duration_days' => $directions['duration_days'] ?? null,
+                'duration_mode' => $directions['duration_mode'] ?? null,
+                'duration_label' => $directions['duration_label'] ?? null,
+                'duration_label_bn' => $directions['duration_label_bn'] ?? null,
             ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @param  array<string, mixed>  $prescriptionConfig
+     * @return array{duration_days: ?int, duration_mode: ?string, duration_label: ?string, duration_label_bn: ?string}
+     */
+    private function normalizeItemDuration(array $item, array $prescriptionConfig): array
+    {
+        $rawMode = isset($item['duration_mode']) && $item['duration_mode'] !== '' ? (string) $item['duration_mode'] : null;
+        $rawDays = isset($item['duration_days']) && $item['duration_days'] !== '' ? (int) $item['duration_days'] : null;
+
+        if ($rawMode === 'continue') {
+            $labelEn = trim((string) ($item['duration_label'] ?? ''));
+            if ($labelEn === '') {
+                $labelEn = (string) ($prescriptionConfig['continue_label_en'] ?? 'Continue');
+            }
+
+            return [
+                'duration_days' => null,
+                'duration_mode' => 'continue',
+                'duration_label' => $labelEn,
+                'duration_label_bn' => (string) ($prescriptionConfig['continue_label_bn'] ?? 'চলবে'),
+            ];
+        }
+
+        if ($rawDays !== null) {
+            return [
+                'duration_days' => $rawDays,
+                'duration_mode' => 'days',
+                'duration_label' => null,
+                'duration_label_bn' => null,
+            ];
+        }
+
+        return [
+            'duration_days' => null,
+            'duration_mode' => $rawMode === 'days' ? 'days' : null,
+            'duration_label' => null,
+            'duration_label_bn' => null,
         ];
     }
 
     private function snapshotActivePrescriptionItems(Visit $visit): void
     {
-        $visit->prescriptionItems()->with(['medicine', 'pharmaceutical'])->get()->each(function (PrescriptionItem $item) use ($visit): void {
+        $settings = ClinicSetting::first();
+        $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+
+        $visit->prescriptionItems()->with(['medicine', 'pharmaceutical'])->get()->each(function (PrescriptionItem $item) use ($visit, $prescriptionConfig): void {
+            $existingDirections = is_array($item->prescription_snapshot['directions'] ?? null)
+                ? $item->prescription_snapshot['directions']
+                : [];
+            $duration = $this->normalizeItemDuration([
+                'duration_days' => $item->duration_days ?? ($existingDirections['duration_days'] ?? null),
+                'duration_mode' => $item->duration_mode ?? ($existingDirections['duration_mode'] ?? null),
+                'duration_label' => $item->duration_label ?? ($existingDirections['duration_label'] ?? null),
+            ], $prescriptionConfig);
+
             $item->update([
                 'prescription_snapshot' => $this->buildPrescriptionSnapshot($item->medicine, [
                     'item_type' => $item->item_type,
@@ -980,7 +1062,10 @@ class VisitController extends Controller
                     'dose_qty' => $item->dose_qty,
                     'dose_unit' => $item->dose_unit,
                     'dilution_note' => $item->dilution_note,
-                    'duration_days' => $item->duration_days,
+                    'duration_days' => $duration['duration_days'],
+                    'duration_mode' => $duration['duration_mode'],
+                    'duration_label' => $duration['duration_label'],
+                    'duration_label_bn' => $duration['duration_label_bn'] ?? ($existingDirections['duration_label_bn'] ?? null),
                 ], $visit->prescription_authorizer_snapshot ?? $visit->prescriber_snapshot, $item->pharmaceutical),
             ]);
         });
@@ -1138,10 +1223,13 @@ class VisitController extends Controller
         }
 
         if (array_key_exists('prescription_items', $validated)) {
-            $normalizeItem = static function (array $row): array {
+            $settings = ClinicSetting::first();
+            $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
+            $normalizeItem = function (array $row) use ($prescriptionConfig): array {
                 $isPharma = ($row['item_type'] ?? '') === 'pharmaceutical'
                     || ! empty($row['pharmaceutical_id'])
                     || ! empty($row['brand_name']);
+                $duration = $this->normalizeItemDuration($row, $prescriptionConfig);
 
                 return [
                     'item_type' => $isPharma ? 'pharmaceutical' : 'remedy',
@@ -1156,25 +1244,35 @@ class VisitController extends Controller
                     'dose_qty' => (string) ($row['dose_qty'] ?? ''),
                     'dose_unit' => $row['dose_unit'] ?? '',
                     'dilution_note' => $row['dilution_note'] ?? 'with half a cup of water',
-                    'duration_days' => isset($row['duration_days']) && $row['duration_days'] !== '' ? (int) $row['duration_days'] : null,
+                    'duration_days' => $duration['duration_days'],
+                    'duration_mode' => $duration['duration_mode'],
+                    'duration_label' => $duration['duration_label'],
                 ];
             };
 
-            $before = $visit->prescriptionItems()->orderBy('sort_order')->get()->map(fn (PrescriptionItem $item): array => $normalizeItem([
-                'item_type' => $item->item_type,
-                'medicine_id' => $item->medicine_id,
-                'pharmaceutical_id' => $item->pharmaceutical_id,
-                'brand_name' => $item->brand_name,
-                'generic_name' => $item->generic_name,
-                'strength' => $item->strength,
-                'dosage_form' => $item->dosage_form,
-                'timing' => $item->timing,
-                'before_after' => $item->before_after,
-                'dose_qty' => $item->dose_qty,
-                'dose_unit' => $item->dose_unit,
-                'dilution_note' => $item->dilution_note,
-                'duration_days' => $item->duration_days,
-            ]))->values()->all();
+            $before = $visit->prescriptionItems()->orderBy('sort_order')->get()->map(function (PrescriptionItem $item) use ($normalizeItem): array {
+                $existingDirections = is_array($item->prescription_snapshot['directions'] ?? null)
+                    ? $item->prescription_snapshot['directions']
+                    : [];
+
+                return $normalizeItem([
+                    'item_type' => $item->item_type,
+                    'medicine_id' => $item->medicine_id,
+                    'pharmaceutical_id' => $item->pharmaceutical_id,
+                    'brand_name' => $item->brand_name,
+                    'generic_name' => $item->generic_name,
+                    'strength' => $item->strength,
+                    'dosage_form' => $item->dosage_form,
+                    'timing' => $item->timing,
+                    'before_after' => $item->before_after,
+                    'dose_qty' => $item->dose_qty,
+                    'dose_unit' => $item->dose_unit,
+                    'dilution_note' => $item->dilution_note,
+                    'duration_days' => $item->duration_days,
+                    'duration_mode' => $item->duration_mode ?? ($existingDirections['duration_mode'] ?? null),
+                    'duration_label' => $item->duration_label ?? ($existingDirections['duration_label'] ?? null),
+                ]);
+            })->values()->all();
 
             $after = collect($validated['prescription_items'])
                 ->map(fn (array $item): array => $normalizeItem($item))
@@ -1220,16 +1318,23 @@ class VisitController extends Controller
         $medicineIds = $suggestions->pluck('medicine_id');
         $medicines = Medicine::whereIn('id', $medicineIds)->where('is_active', true)->get()->keyBy('id');
 
+        $matchedDetailsSelect = [
+            'symptom_medicine_map.medicine_id',
+            'symptom_medicine_map.symptom_id',
+            'symptom_medicine_map.priority',
+            'symptom_medicine_map.note',
+            'symptoms.code as symptom_code',
+            'symptoms.name_en as symptom_name',
+            'symptoms.name_bn as symptom_name_bn',
+            'symptoms.modalities as symptom_modalities',
+        ];
+        if (Symptom::hasRepertoryColumns()) {
+            $matchedDetailsSelect[] = 'symptoms.rubric_path as symptom_rubric_path';
+        }
+
         $matchedDetails = DB::table('symptom_medicine_map')
             ->join('symptoms', 'symptoms.id', '=', 'symptom_medicine_map.symptom_id')
-            ->select(
-                'symptom_medicine_map.medicine_id',
-                'symptom_medicine_map.symptom_id',
-                'symptom_medicine_map.priority',
-                'symptom_medicine_map.note',
-                'symptoms.code as symptom_code',
-                'symptoms.name_en as symptom_name'
-            )
+            ->select($matchedDetailsSelect)
             ->whereIn('symptom_medicine_map.medicine_id', $medicineIds)
             ->whereIn('symptom_medicine_map.symptom_id', $symptomIds)
             ->where('symptom_medicine_map.review_status', 'approved')
@@ -1244,6 +1349,9 @@ class VisitController extends Controller
                 'symptom_id' => (int) $row->symptom_id,
                 'symptom_code' => $row->symptom_code,
                 'symptom_name' => $row->symptom_name,
+                'symptom_name_bn' => $row->symptom_name_bn ?? null,
+                'symptom_rubric_path' => $row->symptom_rubric_path ?? null,
+                'symptom_modalities' => $row->symptom_modalities ?? null,
                 'grade' => (int) $row->priority,
                 'note' => $row->note,
             ])->values()->all();
@@ -1323,26 +1431,9 @@ class VisitController extends Controller
 
         $isPrePrinted = request()->boolean('pre_printed');
 
-        $logoBase64 = null;
-        if (! empty($settings?->logo_path) && Storage::disk('public')->exists($settings->logo_path)) {
-            $logoContent = Storage::disk('public')->get($settings->logo_path);
-            $mime = Storage::disk('public')->mimeType($settings->logo_path);
-            $logoBase64 = 'data:'.$mime.';base64,'.base64_encode($logoContent);
-        }
-
-        $signatureBase64 = null;
-        if (! empty($visit->doctor?->signature_path) && Storage::disk('public')->exists($visit->doctor->signature_path)) {
-            $sigContent = Storage::disk('public')->get($visit->doctor->signature_path);
-            $mime = Storage::disk('public')->mimeType($visit->doctor->signature_path);
-            $signatureBase64 = 'data:'.$mime.';base64,'.base64_encode($sigContent);
-        }
-
-        $sealBase64 = null;
-        if (! empty($visit->doctor?->seal_path) && Storage::disk('public')->exists($visit->doctor->seal_path)) {
-            $sealContent = Storage::disk('public')->get($visit->doctor->seal_path);
-            $mime = Storage::disk('public')->mimeType($visit->doctor->seal_path);
-            $sealBase64 = 'data:'.$mime.';base64,'.base64_encode($sealContent);
-        }
+        $logoBase64 = ClinicSetting::publicImageDataUri($settings?->logo_path);
+        $signatureBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->signature_path);
+        $sealBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->seal_path);
 
         $pdf = Pdf::loadView('pdf.prescription', [
             'visit' => $visit,
@@ -1405,5 +1496,213 @@ class VisitController extends Controller
         }
 
         return $response;
+    }
+
+    /**
+     * Load active consultation rubrics with approved remedy counts while preserving selected IDs on edits.
+     *
+     * @param  array<int, int>  $preservedSymptomIds
+     */
+    private function consultationSymptoms(array $preservedSymptomIds = []): EloquentCollection
+    {
+        return Symptom::query()
+            ->where(function ($query) use ($preservedSymptomIds): void {
+                $query->where('is_active', true);
+                if ($preservedSymptomIds !== []) {
+                    $query->orWhereIn('id', $preservedSymptomIds);
+                }
+            })
+            ->withCount([
+                'symptomMedicineMaps as approved_medicines_count' => fn ($query) => $query
+                    ->where('review_status', 'approved')
+                    ->where('is_approved', true)
+                    ->whereNull('deleted_at')
+                    ->whereHas('medicine', fn ($medicineQuery) => $medicineQuery->where('is_active', true)),
+            ])
+            ->orderBy('category')
+            ->orderBy('code')
+            ->orderBy('name_en')
+            ->get();
+    }
+
+    /**
+     * Inspect full repertory rubric metadata and ranked Grade 4->1 mapped remedies prior to selection.
+     */
+    public function symptomDetails(Request $request, Symptom $symptom): JsonResponse
+    {
+        $approvedMaps = SymptomMedicineMap::query()
+            ->with('medicine')
+            ->where('symptom_id', $symptom->id)
+            ->where('review_status', 'approved')
+            ->where('is_approved', true)
+            ->whereNull('deleted_at')
+            ->whereHas('medicine', fn ($query) => $query->where('is_active', true))
+            ->orderByDesc('priority')
+            ->orderBy('id')
+            ->get();
+
+        $mappedRemedies = $approvedMaps->map(function (SymptomMedicineMap $map) use ($symptom): array {
+            $medicine = $map->medicine;
+
+            return [
+                'id' => $map->id,
+                'medicine_id' => $map->medicine_id,
+                'medicine_name' => $medicine?->name,
+                'abbreviation' => $medicine?->abbreviation,
+                'common_name' => $medicine?->common_name,
+                'potency' => $medicine?->potency,
+                'kingdom' => $medicine?->kingdom,
+                'family' => $medicine?->family,
+                'miasm' => $medicine?->miasm,
+                'thermal_state' => $medicine?->thermal_state,
+                'keynotes' => $medicine?->keynotes,
+                'relationships' => $medicine?->relationships,
+                'stock_qty' => (int) ($medicine?->stock_qty ?? 0),
+                'grade' => (int) $map->priority,
+                'note' => $map->note,
+                'source_title' => $map->source_title,
+                'source_author' => $map->source_author,
+                'source_edition' => $map->source_edition,
+                'source_page' => $map->source_page,
+                'reference_match_count' => 1,
+                'cumulative_grade' => (int) $map->priority,
+                'best_priority' => (int) $map->priority,
+                'matched_symptoms' => [
+                    [
+                        'symptom_id' => $symptom->id,
+                        'symptom_code' => $symptom->code,
+                        'symptom_name' => $symptom->name_en,
+                        'symptom_name_bn' => $symptom->name_bn,
+                        'symptom_rubric_path' => $symptom->rubric_path ?? null,
+                        'symptom_modalities' => $symptom->modalities,
+                        'grade' => (int) $map->priority,
+                        'note' => $map->note,
+                    ],
+                ],
+            ];
+        })->values()->all();
+
+        $user = $request->user();
+        $canViewPendingMaps = $user && (
+            $user->hasRole('Super Admin')
+            || $user->canAny([
+                'symptom_medicine_map.view',
+                'symptom_medicine_map.create',
+                'symptom_medicine_map.update',
+                'symptom_medicine_map.review',
+            ])
+        );
+
+        $pendingMappings = [];
+        if ($canViewPendingMaps) {
+            $pendingMappings = SymptomMedicineMap::query()
+                ->with('medicine:id,name,abbreviation,potency')
+                ->where('symptom_id', $symptom->id)
+                ->whereIn('review_status', ['draft', 'pending_review', 'legacy_unreviewed', 'rejected'])
+                ->whereNull('deleted_at')
+                ->whereHas('medicine', fn ($query) => $query->where('is_active', true))
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn (SymptomMedicineMap $map): array => [
+                    'id' => $map->id,
+                    'medicine_id' => $map->medicine_id,
+                    'medicine_name' => $map->medicine?->name,
+                    'abbreviation' => $map->medicine?->abbreviation,
+                    'potency' => $map->medicine?->potency,
+                    'grade' => (int) $map->priority,
+                    'review_status' => $map->review_status,
+                    'note' => $map->note,
+                    'source_title' => $map->source_title,
+                ])
+                ->values()
+                ->all();
+        }
+
+        return response()->json([
+            'symptom' => [
+                ...$symptom->toArray(),
+                'approved_medicines_count' => count($mappedRemedies),
+            ],
+            'mapped_remedies' => $mappedRemedies,
+            'pending_mappings' => $pendingMappings,
+        ]);
+    }
+
+    /**
+     * Create a new rubric inline from consultation workflow without losing visit draft state.
+     */
+    public function storeQuickSymptom(StoreSymptomRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        if (! Symptom::hasRepertoryColumns()) {
+            unset($validated['rubric_path'], $validated['repertory_source'], $validated['cross_references']);
+        }
+        $validated['is_active'] = (bool) ($validated['is_active'] ?? true);
+
+        $symptom = Symptom::create($validated);
+
+        return response()->json([
+            'message' => 'Repertory rubric added to catalog.',
+            'symptom' => [
+                ...$symptom->toArray(),
+                'approved_medicines_count' => 0,
+            ],
+        ], 201);
+    }
+
+    /**
+     * Update an existing rubric inline from consultation workflow without interrupting the visit form.
+     */
+    public function updateQuickSymptom(UpdateSymptomRequest $request, Symptom $symptom): JsonResponse
+    {
+        $validated = $request->validated();
+        if (! Symptom::hasRepertoryColumns()) {
+            unset($validated['rubric_path'], $validated['repertory_source'], $validated['cross_references']);
+        }
+
+        $symptom->update($validated);
+        $fresh = $symptom->fresh();
+        $approvedCount = $fresh->symptomMedicineMaps()
+            ->where('review_status', 'approved')
+            ->where('is_approved', true)
+            ->whereNull('deleted_at')
+            ->whereHas('medicine', fn ($query) => $query->where('is_active', true))
+            ->count();
+
+        return response()->json([
+            'message' => 'Repertory rubric updated.',
+            'symptom' => [
+                ...$fresh->toArray(),
+                'approved_medicines_count' => $approvedCount,
+            ],
+        ]);
+    }
+
+    /**
+     * Propose a new remedy mapping inline from consultation while preserving draft-review governance.
+     */
+    public function storeQuickSymptomMap(StoreSymptomMedicineMapRequest $request): JsonResponse
+    {
+        $mapping = SymptomMedicineMap::create([
+            ...$request->validated(),
+            'created_by' => $request->user()->id,
+            'is_approved' => false,
+            'review_status' => 'draft',
+        ])->load('medicine:id,name,abbreviation,potency');
+
+        return response()->json([
+            'message' => 'Mapping queued as Draft (awaiting clinical review before appearing in RADAR CDSS).',
+            'mapping' => [
+                'id' => $mapping->id,
+                'medicine_id' => $mapping->medicine_id,
+                'medicine_name' => $mapping->medicine?->name,
+                'abbreviation' => $mapping->medicine?->abbreviation,
+                'potency' => $mapping->medicine?->potency,
+                'grade' => (int) $mapping->priority,
+                'review_status' => $mapping->review_status,
+                'note' => $mapping->note,
+                'source_title' => $mapping->source_title,
+            ],
+        ], 201);
     }
 }

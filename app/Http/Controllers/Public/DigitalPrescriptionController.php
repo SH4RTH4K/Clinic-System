@@ -7,7 +7,6 @@ use App\Models\ClinicSetting;
 use App\Models\Visit;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,6 +35,7 @@ class DigitalPrescriptionController extends Controller
 
         $settings = ClinicSetting::first();
         $practiceType = $settings->practice_type ?? 'homeopathy';
+        $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
 
         return Inertia::render('Public/DigitalPrescription', [
             'visit' => $visit,
@@ -48,6 +48,7 @@ class DigitalPrescriptionController extends Controller
                 'logo_path' => $settings?->logo_path,
                 'practice_type' => $practiceType,
             ],
+            'prescriptionConfig' => $prescriptionConfig,
             'token' => $token,
         ]);
     }
@@ -77,26 +78,9 @@ class DigitalPrescriptionController extends Controller
         $practiceType = $settings->practice_type ?? 'homeopathy';
         $prescriptionConfig = $settings ? $settings->getPrescriptionConfig() : ClinicSetting::defaultPrescriptionConfig();
 
-        $logoBase64 = null;
-        if (! empty($settings?->logo_path) && Storage::disk('public')->exists($settings->logo_path)) {
-            $logoContent = Storage::disk('public')->get($settings->logo_path);
-            $mime = Storage::disk('public')->mimeType($settings->logo_path);
-            $logoBase64 = 'data:'.$mime.';base64,'.base64_encode($logoContent);
-        }
-
-        $signatureBase64 = null;
-        if (! empty($visit->doctor?->signature_path) && Storage::disk('public')->exists($visit->doctor->signature_path)) {
-            $sigContent = Storage::disk('public')->get($visit->doctor->signature_path);
-            $mime = Storage::disk('public')->mimeType($visit->doctor->signature_path);
-            $signatureBase64 = 'data:'.$mime.';base64,'.base64_encode($sigContent);
-        }
-
-        $sealBase64 = null;
-        if (! empty($visit->doctor?->seal_path) && Storage::disk('public')->exists($visit->doctor->seal_path)) {
-            $sealContent = Storage::disk('public')->get($visit->doctor->seal_path);
-            $mime = Storage::disk('public')->mimeType($visit->doctor->seal_path);
-            $sealBase64 = 'data:'.$mime.';base64,'.base64_encode($sealContent);
-        }
+        $logoBase64 = ClinicSetting::publicImageDataUri($settings?->logo_path);
+        $signatureBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->signature_path);
+        $sealBase64 = ClinicSetting::publicImageDataUri($visit->doctor?->seal_path);
 
         $pdf = Pdf::loadView('pdf.prescription', [
             'visit' => $visit,

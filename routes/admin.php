@@ -243,9 +243,19 @@ Route::middleware(['auth', 'permission:clinical_records.view', 'permission:visit
     ->name('visits.cancel_prescription');
 Route::middleware(['auth', 'clinical_record_access:visits.view'])->group(function () {
     Route::get('visits/suggestions', [VisitController::class, 'suggestions'])->name('visits.suggestions');
+    Route::get('visits/symptoms/{symptom}', [VisitController::class, 'symptomDetails'])->name('visits.symptom_details');
     Route::get('visits/export', [VisitController::class, 'export'])->name('visits.export');
     Route::resource('visits', VisitController::class)->only(['index', 'show']);
 });
+Route::middleware(['auth', 'permission:clinical_records.view', 'permission:symptoms.create'])
+    ->post('visits/symptoms', [VisitController::class, 'storeQuickSymptom'])
+    ->name('visits.symptoms.store');
+Route::middleware(['auth', 'permission:clinical_records.view', 'permission:symptoms.update'])
+    ->put('visits/symptoms/{symptom}', [VisitController::class, 'updateQuickSymptom'])
+    ->name('visits.symptoms.update');
+Route::middleware(['auth', 'permission:clinical_records.view', 'permission:symptom_medicine_map.create'])
+    ->post('visits/symptom-maps', [VisitController::class, 'storeQuickSymptomMap'])
+    ->name('visits.symptom_maps.store');
 Route::middleware(['auth', 'clinical_record_access:visits.export'])
     ->get('visits/{visit}/pdf', [VisitController::class, 'pdf'])
     ->name('visits.pdf')

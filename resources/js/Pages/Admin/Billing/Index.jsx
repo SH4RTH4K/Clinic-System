@@ -3,6 +3,7 @@ import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import Pagination from '@/Components/Pagination';
 import usePermission from '@/Components/usePermission';
+import { formatBillingDate } from '@/Utils/billingFormatters';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -631,7 +632,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
-                                                    <div className="font-medium text-slate-900">{inv.invoice_date || 'N/A'}</div>
+                                                    <div className="font-medium text-slate-900">{formatBillingDate(inv.invoice_date)}</div>
                                                     <div className="text-[10px] text-slate-400 mt-0.5 flex flex-wrap gap-1">
                                                         {inv.payments?.length > 0
                                                             ? inv.payments.map((p) => (
@@ -825,7 +826,7 @@ export default function Index({ invoices = { data: [] }, filters = {}, metrics =
                                         </div>
                                         <div className="text-xs text-slate-600 flex items-center justify-between pt-1">
                                             <span>Doctor: <strong>{inv.visit?.doctor?.name || 'Chamber Desk'}</strong></span>
-                                            <span className="text-slate-400 font-mono text-[11px]">{inv.invoice_date}</span>
+                                            <span className="text-slate-400 font-mono text-[11px]">{formatBillingDate(inv.invoice_date)}</span>
                                         </div>
                                     </div>
 

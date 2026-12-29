@@ -6,6 +6,7 @@ use App\Models\ClinicSetting;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdatePrescriptionOptionsRequest extends FormRequest
 {
@@ -65,9 +66,33 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
             'duration_presets' => ['nullable', 'array'],
             'duration_presets.*' => ['required', 'integer', 'min:1', 'max:365', 'distinct:strict'],
             'default_duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'default_duration_mode' => ['nullable', 'string', Rule::in(['days', 'continue'])],
+            'allow_continue_duration' => ['nullable', 'boolean'],
+            'continue_label_en' => ['nullable', 'string', 'max:60'],
+            'continue_label_bn' => ['nullable', 'string', 'max:60'],
             'default_dose_qty' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
             'default_dose_unit' => $defaultDoseUnitRules,
         ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $allowContinue = $this->has('allow_continue_duration')
+                ? $this->boolean('allow_continue_duration')
+                : true;
+            $defaultMode = $this->input('default_duration_mode', 'days');
+
+            if ($defaultMode === 'continue' && ! $allowContinue) {
+                $validator->errors()->add(
+                    'default_duration_mode',
+                    'Enable the Continue / Ongoing duration option before setting it as the clinic baseline default.'
+                );
+            }
+        }];
     }
 
     /**

@@ -196,6 +196,11 @@ class PatientClinicalHistoryService
      */
     private function formatPrescriptionItem(PrescriptionItem $item): array
     {
+        $directions = is_array($item->prescription_snapshot['directions'] ?? null)
+            ? $item->prescription_snapshot['directions']
+            : [];
+        $durationMode = $item->duration_mode ?? ($directions['duration_mode'] ?? ($item->duration_days ? 'days' : null));
+
         return [
             'id' => $item->id,
             'item_type' => $item->item_type ?? ($item->pharmaceutical_id ? 'pharmaceutical' : 'remedy'),
@@ -227,7 +232,11 @@ class PatientClinicalHistoryService
             'dose_qty' => $item->dose_qty,
             'dose_unit' => $item->dose_unit,
             'dilution_note' => $item->dilution_note,
-            'duration_days' => $item->duration_days,
+            'duration_days' => $durationMode === 'continue'
+                ? null
+                : ($directions['duration_days'] ?? $item->duration_days),
+            'duration_mode' => $durationMode,
+            'duration_label' => $item->duration_label ?? ($directions['duration_label'] ?? null),
         ];
     }
 

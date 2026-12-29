@@ -1,8 +1,10 @@
 import React from 'react';
 import { Head } from '@inertiajs/react';
 import { normalizeMultiGeneralValue } from '@/Components/PhysicalGeneralsCard';
+import { formatMealRelationLabel, formatTimingLabels } from '@/Utils/clinicalHistoryHelpers';
+import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
-export default function DigitalPrescription({ visit, clinic, token }) {
+export default function DigitalPrescription({ visit, clinic, prescriptionConfig = null, token }) {
     const patient = visit.patient;
     const doctor = visit.doctor;
     const vitals = visit.vital;
@@ -235,20 +237,40 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                         {items.length > 0 ? (
                             <div className="space-y-4">
                                 {items.map((item, idx) => {
-                                    const isPharma = item.item_type === 'pharmaceutical';
+                                    const snapshot = item.prescription_snapshot || {};
+                                    const directions = snapshot.directions || {};
+                                    const isPharma = (snapshot.item_type || item.item_type) === 'pharmaceutical'
+                                        || Boolean(item.pharmaceutical_id)
+                                        || Boolean(snapshot.brand_name)
+                                        || Boolean(item.brand_name);
                                     const name = isPharma
-                                        ? (item.pharmaceutical?.brand_name || 'Medicine')
-                                        : (item.medicine?.name || 'Remedy');
-                                    const generic = item.pharmaceutical?.generic_name;
-                                    const potency = item.medicine?.potency || item.potency_name;
-                                    const form = item.pharmaceutical?.form || item.form || '';
-                                    const strength = item.pharmaceutical?.strength || '';
+                                        ? (snapshot.brand_name || item.brand_name || item.pharmaceutical?.brand_name || 'Medicine')
+                                        : (snapshot.medicine_name || item.medicine?.name || 'Remedy');
+                                    const generic = snapshot.generic_name || item.generic_name || item.pharmaceutical?.generic_name;
+                                    const potency = snapshot.potency || item.medicine?.potency || item.potency_name;
+                                    const form = snapshot.dosage_form || snapshot.formulation || item.dosage_form || item.pharmaceutical?.form || item.form || '';
+                                    const strength = snapshot.strength || item.strength || item.pharmaceutical?.strength || '';
+                                    const timingRaw = directions.timing ?? item.timing;
+                                    const timingDisplay = Array.isArray(timingRaw)
+                                        ? formatTimingLabels(timingRaw, prescriptionConfig || {})
+                                        : (timingRaw || '');
+                                    const mealRaw = directions.before_after || item.before_after || item.meal_relation || '';
+                                    const mealDisplay = mealRaw
+                                        ? formatMealRelationLabel(mealRaw, prescriptionConfig || {})
+                                        : '';
+                                    const doseQtyRaw = directions.dose_qty ?? item.dose_qty;
+                                    const doseQtyDisplay = doseQtyRaw !== undefined && doseQtyRaw !== null && String(doseQtyRaw) !== ''
+                                        ? String(doseQtyRaw).replace(/\.00$/, '')
+                                        : '';
+                                    const doseUnitDisplay = directions.dose_unit || item.dose_unit || '';
+                                    const dilutionNote = directions.dilution_note ?? item.dilution_note ?? item.dilution_instruction ?? '';
+                                    const durationText = formatDurationDisplay(item, prescriptionConfig, { bilingual: true });
 
                                     return (
                                         <div key={item.id || idx} className="p-4 rounded-xl bg-neutral-50/70 border border-neutral-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                             <div className="space-y-1">
-                                                <div className="flex items-baseline gap-2">
-                                                    <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center">
+                                                <div className="flex flex-wrap items-baseline gap-2">
+                                                    <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
                                                         {idx + 1}
                                                     </span>
                                                     <span className="text-base font-bold text-neutral-900">{name}</span>
@@ -272,11 +294,16 @@ export default function DigitalPrescription({ visit, clinic, token }) {
                                                 )}
 
                                                 {/* Dosage & Timing directions */}
-                                                <div className="pl-7 text-xs text-neutral-700 font-medium space-x-2">
-                                                    {item.timing && <span className="font-bold text-emerald-800">{item.timing}</span>}
-                                                    {item.meal_relation && <span>• {item.meal_relation}</span>}
-                                                    {item.dilution_instruction && <span className="text-neutral-600">({item.dilution_instruction})</span>}
-                                                    {item.duration_days && <span className="text-neutral-500 font-mono">— {item.duration_days} days</span>}
+                                                <div className="pl-7 text-xs text-neutral-700 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                    {doseQtyDisplay && (
+                                                        <span className="font-semibold text-neutral-900">
+                                                            {doseQtyDisplay} {doseUnitDisplay}
+                                                        </span>
+                                                    )}
+                                                    {timingDisplay && <span className="font-bold text-emerald-800">{doseQtyDisplay ? '• ' : ''}{timingDisplay}</span>}
+                                                    {mealDisplay && <span>• {mealDisplay}</span>}
+                                                    {dilutionNote && <span className="text-neutral-600">({dilutionNote})</span>}
+                                                    {durationText && <span className="text-neutral-600 font-semibold">— {durationText}</span>}
                                                 </div>
                                             </div>
 

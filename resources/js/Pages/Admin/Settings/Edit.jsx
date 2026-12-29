@@ -312,7 +312,7 @@ function VisitingHoursBuilder({ schedule, onScheduleChange, canUpdate }) {
     );
 }
 
-export default function Edit({ settings, kpis = {}, logoUrl = null, faviconUrl = null }) {
+export default function Edit({ settings, kpis = {}, prePrintedTopMarginMm = 38, logoUrl = null, faviconUrl = null }) {
     const can = usePermission();
     const canUpdate = can('clinic_settings.update');
     const canViewPrescriptionOptions = can('prescription_options.view');
@@ -344,6 +344,7 @@ export default function Edit({ settings, kpis = {}, logoUrl = null, faviconUrl =
         auto_deduct_inventory: Boolean(settings?.auto_deduct_inventory),
         default_consultation_fee: settings?.default_consultation_fee ?? 500,
         invoice_footer_note: settings?.invoice_footer_note || '',
+        pre_printed_top_margin_mm: prePrintedTopMarginMm ?? settings?.prescription_config?.pre_printed_top_margin_mm ?? 38,
         footer_text: settings?.footer_text || '',
         developer_name: settings?.developer_name || '',
         developer_link: settings?.developer_link || '',
@@ -913,6 +914,32 @@ export default function Edit({ settings, kpis = {}, logoUrl = null, faviconUrl =
                                         <p className="mt-2 text-[11px] text-gray-400">Recommended: Square format (32x32, 64x64). ICO, PNG, or SVG. Max: 1 MB.</p>
                                     </div>
                                 </div>
+
+                                <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                        <label htmlFor="pre-printed-top-margin-mm" className="block text-sm font-semibold text-gray-800">
+                                            Pre-Printed Pad Top Header Clearance (mm)
+                                        </label>
+                                        <p className="text-xs text-gray-500 mt-0.5">
+                                            Top blank space reserved when printing in Pre-Printed Pad Mode (<code>?pre_printed=1</code>). Allowed: 10–90 mm (Default: 38 mm).
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <input
+                                            id="pre-printed-top-margin-mm"
+                                            name="pre_printed_top_margin_mm"
+                                            type="number"
+                                            min="10"
+                                            max="90"
+                                            disabled={!canUpdate}
+                                            value={data.pre_printed_top_margin_mm}
+                                            onChange={(e) => setData('pre_printed_top_margin_mm', e.target.value)}
+                                            className="w-24 rounded-md border-gray-300 text-sm text-center font-mono shadow-xs focus:border-primary-500 focus:ring-primary-500"
+                                        />
+                                        <span className="text-xs font-semibold text-gray-600">mm</span>
+                                    </div>
+                                </div>
+                                {errors.pre_printed_top_margin_mm && <p className="mt-1 text-xs text-red-600">{errors.pre_printed_top_margin_mm}</p>}
                             </div>
                         )}
 

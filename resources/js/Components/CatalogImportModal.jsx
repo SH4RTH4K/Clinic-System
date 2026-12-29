@@ -178,7 +178,7 @@ export default function CatalogImportModal({
 
                     {/* File Dropzone */}
                     <div>
-                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                        <label htmlFor="catalog-import-file" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                             Select File (.csv, .json) <span className="text-rose-500">*</span>
                         </label>
                         <div
@@ -199,6 +199,9 @@ export default function CatalogImportModal({
                         >
                             <input
                                 ref={fileInputRef}
+                                id="catalog-import-file"
+                                name="catalog_import_file"
+                                aria-label="Select CSV or JSON file to import"
                                 type="file"
                                 accept={accept}
                                 className="hidden"
@@ -242,13 +245,13 @@ export default function CatalogImportModal({
                     {!hideStrategy && (
                         <div>
                             <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
-                                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                                <span id="deduplication-strategy-heading" className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
                                     Deduplication Strategy <span className="text-rose-500">*</span>
-                                </label>
+                                </span>
                                 <span className="text-[11px] text-gray-500">Match key: {matchKeyLabel}</span>
                             </div>
 
-                            <div className="space-y-2">
+                            <div role="radiogroup" aria-labelledby="deduplication-strategy-heading" className="space-y-2">
                                 {strategies.map((item) => (
                                     <label
                                         key={item.key}
@@ -259,6 +262,7 @@ export default function CatalogImportModal({
                                         }`}
                                     >
                                         <input
+                                            id={`duplicate-strategy-${item.key}`}
                                             type="radio"
                                             name="duplicate_strategy"
                                             value={item.key}

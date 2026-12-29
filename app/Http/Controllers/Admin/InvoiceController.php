@@ -278,18 +278,9 @@ class InvoiceController extends Controller
             'createdBy:id,name',
         ]);
 
-        $settings = ClinicSetting::first();
-
         return Inertia::render('Admin/Billing/Show', [
             'invoice' => $invoice,
-            'clinic' => [
-                'name' => $settings?->clinic_name_en ?? 'RemediQ Health',
-                'name_bn' => $settings?->clinic_name_bn ?? '',
-                'phone' => $settings?->phone ?? '',
-                'address' => $settings?->address ?? '',
-                'logo_url' => $settings?->logo_path ? route('clinic.logo') : null,
-                'footer_note' => $settings?->invoice_footer_note ?? 'Thank you for choosing us for your healthcare.',
-            ],
+            'clinic' => $this->buildClinicPrintMeta(),
         ]);
     }
 
@@ -357,54 +348,56 @@ class InvoiceController extends Controller
 
     public function print(Invoice $invoice)
     {
-        $invoice->load([
-            'patient',
-            'visit.doctor',
-            'items',
-            'payments.receivedBy',
-            'createdBy:id,name',
-        ]);
-
-        $settings = ClinicSetting::first();
-
-        return Inertia::render('Admin/Billing/Print', [
-            'invoice' => $invoice,
-            'clinic' => [
-                'name' => $settings?->clinic_name_en ?? 'RemediQ Health',
-                'name_bn' => $settings?->clinic_name_bn ?? '',
-                'phone' => $settings?->phone ?? '',
-                'address' => $settings?->address ?? '',
-                'logo_url' => $settings?->logo_path ? route('clinic.logo') : null,
-                'footer_note' => $settings?->invoice_footer_note ?? 'Thank you for choosing us for your healthcare.',
-            ],
-            'mode' => 'standard',
-        ]);
+        return Inertia::render('Admin/Billing/Print', $this->buildPrintReceiptProps($invoice, 'standard'));
     }
 
     public function posReceipt(Invoice $invoice)
     {
+        return Inertia::render('Admin/Billing/Print', $this->buildPrintReceiptProps($invoice, 'thermal_pos'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicPrintMeta(?string $defaultFooter = null): array
+    {
+        $settings = ClinicSetting::first();
+
+        return [
+            'name' => $settings?->clinic_name_en ?: 'RemediQ Health',
+            'name_bn' => $settings?->clinic_name_bn ?: '',
+            'phone' => $settings?->phone ?: '',
+            'address' => $settings?->address ?: '',
+            'address_bn' => $settings?->address_bn ?: '',
+            'bkash_number' => $settings?->bkash_number ?: '',
+            'logo_url' => $settings?->logo_path ? route('clinic.logo') : null,
+            'footer_note' => filled($settings?->invoice_footer_note)
+                ? (string) $settings->invoice_footer_note
+                : ($defaultFooter ?? 'Thank you for choosing us for your healthcare.'),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPrintReceiptProps(Invoice $invoice, string $mode): array
+    {
         $invoice->load([
             'patient',
             'visit.doctor',
-            'items',
+            'items.medicineBatch',
             'payments.receivedBy',
             'createdBy:id,name',
         ]);
 
-        $settings = ClinicSetting::first();
-
-        return Inertia::render('Admin/Billing/Print', [
+        return [
             'invoice' => $invoice,
-            'clinic' => [
-                'name' => $settings?->clinic_name_en ?? 'RemediQ Health',
-                'name_bn' => $settings?->clinic_name_bn ?? '',
-                'phone' => $settings?->phone ?? '',
-                'address' => $settings?->address ?? '',
-                'logo_url' => $settings?->logo_path ? route('clinic.logo') : null,
-                'footer_note' => $settings?->invoice_footer_note ?? 'Get well soon!',
-            ],
-            'mode' => 'thermal_pos',
-        ]);
+            'clinic' => $this->buildClinicPrintMeta(
+                $mode === 'thermal_pos' ? 'Get well soon!' : 'Thank you for choosing us for your healthcare.'
+            ),
+            'cashierName' => $invoice->createdBy?->name ?: 'Staff',
+            'mode' => $mode,
+        ];
     }
 
     public function cashRegister(Request $request, BillingService $billingService)

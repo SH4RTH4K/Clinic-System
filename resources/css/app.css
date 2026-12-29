@@ -28,3 +28,9 @@
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
 }
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}

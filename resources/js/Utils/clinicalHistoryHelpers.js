@@ -1,3 +1,5 @@
+import { getContinueDurationLabels, isContinueDuration } from '@/Utils/prescriptionDuration';
+
 export function getDefaultTimingKeys(config = {}) {
     if (Array.isArray(config?.timing_options) && config.timing_options.length > 0) {
         return [
@@ -61,6 +63,8 @@ export function mapPrescriptionItemsForDraft(items = [], { practiceType = 'homeo
 
     return filterRepeatableItemsByPracticeType(items, practiceType).map((item) => {
         const isPharma = item.item_type === 'pharmaceutical' || (!item.medicine_id && Boolean(item.pharmaceutical_id || item.brand_name));
+        const continueMode = isContinueDuration(item);
+        const continueLabels = getContinueDurationLabels(config, item);
 
         return {
             item_type: isPharma ? 'pharmaceutical' : 'remedy',
@@ -76,7 +80,9 @@ export function mapPrescriptionItemsForDraft(items = [], { practiceType = 'homeo
             dose_qty: item.dose_qty || (isPharma ? 1 : 5),
             dose_unit: item.dose_unit || (isPharma ? 'piece' : 'drops'),
             dilution_note: item.dilution_note || '',
-            duration_days: item.duration_days || (isPharma ? 5 : 7),
+            duration_days: continueMode ? null : (item.duration_days || (isPharma ? 5 : 7)),
+            duration_mode: continueMode ? 'continue' : 'days',
+            duration_label: continueMode ? continueLabels.en : null,
         };
     });
 }

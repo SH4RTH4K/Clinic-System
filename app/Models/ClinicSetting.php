@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -434,8 +435,13 @@ class ClinicSetting extends Model
             ],
             'duration_presets' => [3, 5, 7, 10, 14, 15, 21, 30],
             'default_duration_days' => 7,
+            'default_duration_mode' => 'days',
+            'allow_continue_duration' => true,
+            'continue_label_en' => 'Continue',
+            'continue_label_bn' => 'চলবে',
             'default_dose_qty' => 5,
             'default_dose_unit' => 'drops',
+            'pre_printed_top_margin_mm' => 38,
         ];
     }
 
@@ -460,9 +466,34 @@ class ClinicSetting extends Model
             'dilution_instructions' => ! empty($stored['dilution_instructions']) ? $stored['dilution_instructions'] : $defaults['dilution_instructions'],
             'duration_presets' => ! empty($stored['duration_presets']) ? $stored['duration_presets'] : $defaults['duration_presets'],
             'default_duration_days' => $stored['default_duration_days'] ?? $defaults['default_duration_days'],
+            'default_duration_mode' => in_array(($stored['default_duration_mode'] ?? null), ['days', 'continue'], true)
+                ? $stored['default_duration_mode']
+                : $defaults['default_duration_mode'],
+            'allow_continue_duration' => array_key_exists('allow_continue_duration', $stored)
+                ? (bool) $stored['allow_continue_duration']
+                : $defaults['allow_continue_duration'],
+            'continue_label_en' => filled($stored['continue_label_en'] ?? null)
+                ? (string) $stored['continue_label_en']
+                : $defaults['continue_label_en'],
+            'continue_label_bn' => array_key_exists('continue_label_bn', $stored)
+                ? (string) ($stored['continue_label_bn'] ?? '')
+                : $defaults['continue_label_bn'],
             'default_dose_qty' => $stored['default_dose_qty'] ?? $defaults['default_dose_qty'],
             'default_dose_unit' => $stored['default_dose_unit'] ?? $defaults['default_dose_unit'],
+            'pre_printed_top_margin_mm' => max(10, min(90, (int) ($stored['pre_printed_top_margin_mm'] ?? $defaults['pre_printed_top_margin_mm']))),
         ];
+    }
+
+    public static function publicImageDataUri(?string $path): ?string
+    {
+        if (empty($path) || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        $content = Storage::disk('public')->get($path);
+        $mime = Storage::disk('public')->mimeType($path) ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode($content);
     }
 
     /**

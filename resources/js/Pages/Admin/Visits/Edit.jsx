@@ -10,11 +10,13 @@ import ClinicalAssessmentSection from '@/Components/ClinicalAssessmentSection';
 import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
+import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
 import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
 import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
+import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
@@ -325,12 +327,26 @@ export default function Edit({
     };
     // ─────────────────────────────────────────────────────────────────────────
 
+    const [liveSymptoms, setLiveSymptoms] = useState(symptoms || []);
     const [suggestions, setSuggestions] = useState([]);
     const [pendingRepertorySuggestion, setPendingRepertorySuggestion] = useState(null);
     const [showSymptomsSection, setShowSymptomsSection] = useState(true);
     const [showLabSection, setShowLabSection] = useState(
         practiceType !== 'homeopathy' || (visit.lab_investigations?.length ?? 0) > 0
     );
+
+    useEffect(() => {
+        setLiveSymptoms(symptoms || []);
+    }, [symptoms]);
+
+    const handleSymptomSaved = (savedSymptom, isNew) => {
+        if (!savedSymptom) return;
+        setLiveSymptoms((prev) => (
+            isNew
+                ? [savedSymptom, ...prev]
+                : prev.map((s) => (Number(s.id) === Number(savedSymptom.id) ? { ...s, ...savedSymptom } : s))
+        ));
+    };
 
     useEffect(() => {
         if (data.symptoms.length > 0) {
@@ -359,10 +375,18 @@ export default function Edit({
     const addPrescriptionRow = (medicine_id = '', reviewedDetails = null) => {
         const defaultDoseQty = config?.default_dose_qty ?? 5;
         const defaultDoseUnit = config?.default_dose_unit || (config?.dose_units?.[0]?.key ?? 'drops');
-        const defaultDuration = config?.default_duration_days ?? 7;
+        const defaultDuration = resolveDefaultDurationProps(config, 7);
         const defaultTiming = (config?.timing_options && config.timing_options.length > 0)
             ? [config.timing_options[0].key, config.timing_options[config.timing_options.length - 1].key]
             : ['morning', 'night'];
+
+        const nextDurationMode = reviewedDetails?.duration_mode ?? defaultDuration.duration_mode;
+        const nextDurationDays = nextDurationMode === 'continue'
+            ? null
+            : (reviewedDetails?.duration_days ?? defaultDuration.duration_days);
+        const nextDurationLabel = nextDurationMode === 'continue'
+            ? (reviewedDetails?.duration_label ?? defaultDuration.duration_label ?? config?.continue_label_en ?? 'Continue')
+            : null;
 
         setData('prescription_items', [
             ...data.prescription_items,
@@ -374,12 +398,15 @@ export default function Edit({
                 dose_qty: reviewedDetails?.dose_qty ?? defaultDoseQty,
                 dose_unit: reviewedDetails?.dose_unit ?? defaultDoseUnit,
                 dilution_note: reviewedDetails?.dilution_note ?? config?.dilution_instructions?.[0] ?? 'with half a cup of water',
-                duration_days: reviewedDetails?.duration_days ?? defaultDuration,
+                duration_days: nextDurationDays,
+                duration_mode: nextDurationMode,
+                duration_label: nextDurationLabel,
             },
         ]);
     };
 
     const addPharmaceuticalRow = (pharma = null) => {
+        const defaultDuration = resolveDefaultDurationProps(config, 5);
         const defaultTiming = (config?.timing_options && config.timing_options.length > 0)
             ? [config.timing_options[0].key, config.timing_options[config.timing_options.length - 1].key]
             : ['morning', 'night'];
@@ -398,7 +425,9 @@ export default function Edit({
                 dose_qty: 1,
                 dose_unit: 'piece',
                 dilution_note: '',
-                duration_days: 5,
+                duration_days: defaultDuration.duration_days,
+                duration_mode: defaultDuration.duration_mode,
+                duration_label: defaultDuration.duration_label,
             },
         ]);
     };
@@ -1052,7 +1081,8 @@ export default function Edit({
                     ════════════════════════════════════════════════════════════════ */}
                     {!isAllopathyOnly && (
                         <HomeopathicRepertorySection
-                            symptoms={symptoms}
+                            symptoms={liveSymptoms}
+                            medicines={medicines}
                             selectedSymptomIds={data.symptoms}
                             onToggleSymptom={(symptomId, checked) => {
                                 if (checked && data.symptoms.length < 20) {
@@ -1062,6 +1092,7 @@ export default function Edit({
                                 }
                             }}
                             onClearSymptoms={() => setData('symptoms', [])}
+                            onSymptomSaved={handleSymptomSaved}
                             suggestions={suggestions}
                             onReviewSuggestion={setPendingRepertorySuggestion}
                             showSection={showSymptomsSection}
@@ -1263,23 +1294,18 @@ export default function Edit({
                                                     </div>
 
                                                     {/* Column 4: Duration */}
-                                                    <div className="space-y-1.5">
-                                                        <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
-                                                            Duration (দিন)
-                                                        </span>
-                                                        <div className="flex items-center gap-2">
-                                                            <input
-                                                                type="number"
-                                                                min="1"
-                                                                max="365"
-                                                                value={item.duration_days ?? 5}
-                                                                onChange={(e) => updatePrescriptionRow(idx, 'duration_days', e.target.value)}
-                                                                className="w-20 rounded-lg border-gray-300 text-xs font-bold text-center py-1.5 bg-white"
-                                                                placeholder="5"
-                                                            />
-                                                            <span className="text-gray-600 font-semibold text-xs">days (দিন)</span>
-                                                        </div>
-                                                    </div>
+                                                    <PrescriptionDurationControl
+                                                        inputId={`rx-duration-days-${idx}`}
+                                                        inputName={`prescription_items_${idx}_duration_days`}
+                                                        durationDays={item.duration_days}
+                                                        durationMode={item.duration_mode ?? item.prescription_snapshot?.directions?.duration_mode ?? (item.duration_days ? 'days' : null)}
+                                                        durationLabel={item.duration_label ?? item.prescription_snapshot?.directions?.duration_label}
+                                                        config={config}
+                                                        fallbackDays={5}
+                                                        onChange={(fields) => updatePrescriptionRowFields(idx, fields)}
+                                                        error={errors[`prescription_items.${idx}.duration_days`]}
+                                                        modeError={errors[`prescription_items.${idx}.duration_mode`]}
+                                                    />
                                                 </div>
                                             </div>
                                         );
@@ -1497,53 +1523,18 @@ export default function Edit({
                                             </div>
 
                                             {/* Column 4: Duration */}
-                                            <div className="space-y-1.5">
-                                                <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
-                                                    Duration (মেয়াদ)
-                                                </span>
-                                                <div className="flex items-center gap-2">
-                                                    <input
-                                                        type="number"
-                                                        min="1"
-                                                        max="365"
-                                                        value={item.duration_days}
-                                                        onChange={(e) =>
-                                                            updatePrescriptionRow(idx, 'duration_days', e.target.value)
-                                                        }
-                                                        className="w-20 rounded-lg border-gray-300 text-xs font-bold text-center py-1.5 bg-white"
-                                                        placeholder="7"
-                                                    />
-                                                    <span className="text-gray-600 font-semibold text-xs">days (দিন)</span>
-                                                </div>
-
-                                                {/* Quick duration presets chips */}
-                                                {config?.duration_presets && config.duration_presets.length > 0 && (
-                                                    <div className="flex flex-wrap gap-1 pt-0.5">
-                                                        {config.duration_presets.map((d) => {
-                                                            const isSelected = parseInt(item.duration_days, 10) === d;
-                                                            return (
-                                                                <button
-                                                                    key={d}
-                                                                    type="button"
-                                                                    onClick={() => updatePrescriptionRow(idx, 'duration_days', d)}
-                                                                    className={`px-2 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                                                                        isSelected
-                                                                            ? 'bg-primary-700 text-white shadow-xs'
-                                                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-200'
-                                                                    }`}
-                                                                >
-                                                                    {d}d
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                )}
-                                                {errors[`prescription_items.${idx}.duration_days`] && (
-                                                    <p className="text-xs text-red-600 font-semibold mt-1">
-                                                        {errors[`prescription_items.${idx}.duration_days`]}
-                                                    </p>
-                                                )}
-                                            </div>
+                                            <PrescriptionDurationControl
+                                                inputId={`rx-duration-days-${idx}`}
+                                                inputName={`prescription_items_${idx}_duration_days`}
+                                                durationDays={item.duration_days}
+                                                durationMode={item.duration_mode ?? item.prescription_snapshot?.directions?.duration_mode ?? (item.duration_days ? 'days' : null)}
+                                                durationLabel={item.duration_label ?? item.prescription_snapshot?.directions?.duration_label}
+                                                config={config}
+                                                fallbackDays={7}
+                                                onChange={(fields) => updatePrescriptionRowFields(idx, fields)}
+                                                error={errors[`prescription_items.${idx}.duration_days`]}
+                                                modeError={errors[`prescription_items.${idx}.duration_mode`]}
+                                            />
                                         </div>
                                     </div>
                                 );

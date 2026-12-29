@@ -30,6 +30,10 @@ class PrescriptionOptionController extends Controller
             'total_instructions' => count($config['dilution_instructions'] ?? []),
             'total_duration_presets' => count($config['duration_presets'] ?? []),
             'default_duration_days' => $config['default_duration_days'] ?? 7,
+            'default_duration_mode' => $config['default_duration_mode'] ?? 'days',
+            'allow_continue_duration' => (bool) ($config['allow_continue_duration'] ?? true),
+            'continue_label_en' => $config['continue_label_en'] ?? 'Continue',
+            'continue_label_bn' => $config['continue_label_bn'] ?? 'চলবে',
             'default_dose_unit' => $config['default_dose_unit'] ?? 'drops',
         ];
 
@@ -44,7 +48,17 @@ class PrescriptionOptionController extends Controller
     {
         $settings = ClinicSetting::first();
         $existingConfig = $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig();
-        $validated = array_replace($existingConfig, $request->validated());
+        $validatedInput = $request->validated();
+        if (($validatedInput['default_duration_mode'] ?? null) === 'continue' && ! array_key_exists('default_duration_days', $validatedInput)) {
+            $validatedInput['default_duration_days'] = $existingConfig['default_duration_days'] ?? 7;
+        }
+        if (array_key_exists('default_duration_days', $validatedInput) && $validatedInput['default_duration_days'] === null) {
+            $validatedInput['default_duration_days'] = $existingConfig['default_duration_days'] ?? 7;
+        }
+        if (array_key_exists('continue_label_en', $validatedInput) && blank($validatedInput['continue_label_en'])) {
+            $validatedInput['continue_label_en'] = 'Continue';
+        }
+        $validated = array_replace($existingConfig, $validatedInput);
         $requiredPermissions = $this->permissionsForChanges($existingConfig, $validated);
 
         foreach ($requiredPermissions as $permission) {
@@ -105,6 +119,9 @@ class PrescriptionOptionController extends Controller
             $rows[] = ['duration_preset', (string) $days, '', ''];
         }
         $rows[] = ['baseline_default', 'default_duration_days', (string) ($config['default_duration_days'] ?? 7), ''];
+        $rows[] = ['baseline_default', 'default_duration_mode', (string) ($config['default_duration_mode'] ?? 'days'), ''];
+        $rows[] = ['baseline_default', 'allow_continue_duration', ! empty($config['allow_continue_duration']) ? '1' : '0', ''];
+        $rows[] = ['baseline_default', 'continue_label', (string) ($config['continue_label_en'] ?? 'Continue'), (string) ($config['continue_label_bn'] ?? 'চলবে')];
         $rows[] = ['baseline_default', 'default_dose_qty', (string) ($config['default_dose_qty'] ?? 5), ''];
         $rows[] = ['baseline_default', 'default_dose_unit', (string) ($config['default_dose_unit'] ?? 'drops'), ''];
 
@@ -159,7 +176,10 @@ class PrescriptionOptionController extends Controller
             [$mergedConfig, $added, $updated, $skipped] = $this->mergeTabularRows($existingConfig, $rows, $strategy);
         }
 
-        // Ensure baseline default dose unit stays valid against merged units
+        // Ensure baseline default dose unit stays valid against merged units and continue mode stays consistent
+        if (! ($mergedConfig['allow_continue_duration'] ?? true)) {
+            $mergedConfig['default_duration_mode'] = 'days';
+        }
         $validUnitKeys = collect($mergedConfig['dose_units'] ?? [])->pluck('key')->filter()->all();
         if (! in_array($mergedConfig['default_dose_unit'] ?? '', $validUnitKeys, true)) {
             $mergedConfig['default_dose_unit'] = $validUnitKeys[0] ?? 'drops';
@@ -204,7 +224,14 @@ class PrescriptionOptionController extends Controller
             || isset($decoded['dose_units'])
             || isset($decoded['meal_relations'])
             || isset($decoded['dilution_instructions'])
-            || isset($decoded['duration_presets']);
+            || isset($decoded['duration_presets'])
+            || array_key_exists('default_duration_days', $decoded)
+            || array_key_exists('default_duration_mode', $decoded)
+            || array_key_exists('allow_continue_duration', $decoded)
+            || array_key_exists('continue_label_en', $decoded)
+            || array_key_exists('continue_label_bn', $decoded)
+            || array_key_exists('default_dose_qty', $decoded)
+            || array_key_exists('default_dose_unit', $decoded);
     }
 
     /**
@@ -339,7 +366,7 @@ class PrescriptionOptionController extends Controller
         $merged['duration_presets'] = $existingDurations;
 
         if ($strategy === 'update') {
-            foreach (['default_duration_days', 'default_dose_qty', 'default_dose_unit'] as $defaultField) {
+            foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit'] as $defaultField) {
                 if (array_key_exists($defaultField, $incomingConfig) && $incomingConfig[$defaultField] !== null) {
                     if (($merged[$defaultField] ?? null) !== $incomingConfig[$defaultField]) {
                         $merged[$defaultField] = $incomingConfig[$defaultField];
@@ -493,6 +520,21 @@ class PrescriptionOptionController extends Controller
                     $merged['default_duration_days'] = $val;
                     $updated++;
                 }
+            } elseif ($defaultKey === 'default_duration_mode' && in_array(strtolower($defaultVal), ['days', 'continue'], true)) {
+                $merged['default_duration_mode'] = strtolower($defaultVal);
+                $updated++;
+            } elseif ($defaultKey === 'allow_continue_duration') {
+                $merged['allow_continue_duration'] = in_array(strtolower($defaultVal), ['1', 'true', 'yes', 'on'], true);
+                $updated++;
+            } elseif ($defaultKey === 'continue_label') {
+                if ($defaultVal !== '') {
+                    $merged['continue_label_en'] = $defaultVal;
+                }
+                $bnVal = trim((string) ($row['label_bn'] ?? ''));
+                if ($bnVal !== '') {
+                    $merged['continue_label_bn'] = $bnVal;
+                }
+                $updated++;
             } elseif ($defaultKey === 'default_dose_qty') {
                 $val = (float) $defaultVal;
                 if ($val >= 0.1 && $val <= 100) {
@@ -563,7 +605,7 @@ class PrescriptionOptionController extends Controller
             }
         }
 
-        foreach (['default_duration_days', 'default_dose_qty', 'default_dose_unit'] as $field) {
+        foreach (['default_duration_days', 'default_duration_mode', 'allow_continue_duration', 'continue_label_en', 'continue_label_bn', 'default_dose_qty', 'default_dose_unit'] as $field) {
             if (Arr::get($existingConfig, $field) !== Arr::get($updatedConfig, $field)) {
                 $requiredPermissions[] = 'prescription_options.update';
             }

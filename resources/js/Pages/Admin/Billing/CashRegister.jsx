@@ -1,4 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { formatBillingDate } from '@/Utils/billingFormatters';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -301,7 +302,7 @@ export default function CashRegister({ report = {}, filters = {} }) {
                                             </Link>
                                             {p.transaction_reference && <span className="font-mono text-gray-500">Ref: {p.transaction_reference}</span>}
                                         </div>
-                                        <span>{p.payment_date} · {p.received_by?.name || 'Staff'}</span>
+                                        <span>{formatBillingDate(p.payment_date)} · {p.received_by?.name || 'Staff'}</span>
                                     </div>
                                 </div>
                             ))
@@ -337,7 +338,7 @@ export default function CashRegister({ report = {}, filters = {} }) {
                                             <td className="px-5 py-3 font-mono font-bold text-gray-900 whitespace-nowrap">
                                                 {p.payment_number}
                                             </td>
-                                            <td className="px-5 py-3 text-gray-600 whitespace-nowrap">{p.payment_date}</td>
+                                            <td className="px-5 py-3 text-gray-600 whitespace-nowrap">{formatBillingDate(p.payment_date)}</td>
                                             <td className="px-5 py-3 font-medium text-gray-900">
                                                 {p.invoice?.patient?.name || 'Walk-in'}
                                             </td>

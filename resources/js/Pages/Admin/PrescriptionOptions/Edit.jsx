@@ -63,6 +63,10 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
             total_instructions: currentConfig.dilution_instructions?.length ?? kpis.total_instructions ?? 0,
             total_duration_presets: currentConfig.duration_presets?.length ?? kpis.total_duration_presets ?? 0,
             default_duration_days: currentConfig.default_duration_days ?? kpis.default_duration_days ?? 7,
+            default_duration_mode: (currentConfig.allow_continue_duration !== false && (currentConfig.default_duration_mode ?? kpis.default_duration_mode) === 'continue') ? 'continue' : 'days',
+            allow_continue_duration: currentConfig.allow_continue_duration !== undefined ? Boolean(currentConfig.allow_continue_duration) : true,
+            continue_label_en: currentConfig.continue_label_en || 'Continue',
+            continue_label_bn: currentConfig.continue_label_bn || 'চলবে',
             default_dose_unit: defaultUnitKey,
             default_dose_unit_display: defaultUnitDisplay,
         };
@@ -84,7 +88,11 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
     const [simTiming, setSimTiming] = useState(currentConfig.timing_options?.[0]?.key || 'morning');
     const [simMeal, setSimMeal] = useState(currentConfig.meal_relations?.[0]?.key || 'before');
     const [simDilution, setSimDilution] = useState(currentConfig.dilution_instructions?.[0] || '');
-    const [simDuration, setSimDuration] = useState(currentConfig.default_duration_days ?? 7);
+    const [simDuration, setSimDuration] = useState(
+        currentConfig.allow_continue_duration !== false && currentConfig.default_duration_mode === 'continue'
+            ? 'continue'
+            : (currentConfig.default_duration_days ?? 7),
+    );
 
     // Keep simulator selections valid if options are edited/removed live
     useEffect(() => {
@@ -106,7 +114,10 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
         if (instructions.length > 0 && !instructions.includes(simDilution)) {
             setSimDilution(instructions[0]);
         }
-    }, [currentConfig, simDoseUnit, simTiming, simMeal, simDilution]);
+        if (simDuration === 'continue' && currentConfig.allow_continue_duration === false) {
+            setSimDuration(currentConfig.default_duration_days ?? 7);
+        }
+    }, [currentConfig, simDoseUnit, simTiming, simMeal, simDilution, simDuration]);
 
     const switchDualSimulatorMode = (nextMode) => {
         setSimPreviewMode(nextMode);
@@ -223,7 +234,10 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                     <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-2xs flex flex-col justify-between col-span-2 lg:col-span-1">
                         <div className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider">Baseline Defaults</div>
                         <div className="text-base sm:text-lg font-bold text-amber-950 mt-1 break-words">
-                            {stats.default_duration_days} Days &bull; {stats.default_dose_unit_display}
+                            {stats.default_duration_mode === 'continue'
+                                ? `${stats.continue_label_en} (${stats.continue_label_bn})`
+                                : `${stats.default_duration_days || 7} Days`}
+                            {' '}&bull; {stats.default_dose_unit_display}
                         </div>
                         <div className="text-[11px] text-amber-800 mt-0.5">ডিফল্ট পরামর্শ ও মাত্রা</div>
                     </div>
@@ -398,7 +412,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                         key={d}
                                         type="button"
                                         onClick={() => setSimDuration(d)}
-                                        className={`min-h-[44px] lg:min-h-[30px] px-3 py-1 rounded text-xs font-semibold border transition cursor-pointer ${
+                                        className={`min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-0 px-3 py-1 rounded text-xs font-semibold border transition cursor-pointer ${
                                             simDuration === d
                                                 ? 'bg-teal-700 text-white border-teal-700'
                                                 : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'
@@ -407,6 +421,19 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                         {d}d
                                     </button>
                                 ))}
+                                {currentConfig.allow_continue_duration !== false && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSimDuration('continue')}
+                                        className={`min-h-[44px] lg:min-h-[30px] px-3 py-1 rounded text-xs font-semibold border transition cursor-pointer ${
+                                            simDuration === 'continue'
+                                                ? 'bg-teal-700 text-white border-teal-700'
+                                                : 'bg-teal-50/70 text-teal-900 border-teal-300 hover:bg-teal-100'
+                                        }`}
+                                    >
+                                        ♾️ {currentConfig.continue_label_en || 'Continue'} ({currentConfig.continue_label_bn || 'চলবে'})
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -436,7 +463,11 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                     </>
                                 )}
                                 {' '}
-                                <span className="text-emerald-900 font-semibold">({simDuration} দিন)</span>
+                                <span className="text-emerald-900 font-semibold">
+                                    ({simDuration === 'continue'
+                                        ? (currentConfig.continue_label_bn || currentConfig.continue_label_en || 'চলবে')
+                                        : `${simDuration} দিন`})
+                                </span>
                             </div>
                         </div>
 
@@ -458,7 +489,11 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                     </>
                                 )}
                                 {' '}
-                                <span className="font-bold text-teal-900">({simDuration} Days)</span>
+                                <span className="font-bold text-teal-900">
+                                    ({simDuration === 'continue'
+                                        ? (currentConfig.continue_label_en || 'Continue')
+                                        : `${simDuration} Days`})
+                                </span>
                             </div>
                         </div>
                     </div>

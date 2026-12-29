@@ -117,6 +117,8 @@ class UpdateVisitRequest extends FormRequest
             'prescription_items.*.dose_unit' => 'required|string|max:50',
             'prescription_items.*.dilution_note' => 'nullable|string|max:255',
             'prescription_items.*.duration_days' => 'nullable|integer|min:1|max:365',
+            'prescription_items.*.duration_mode' => 'nullable|string|in:days,continue',
+            'prescription_items.*.duration_label' => 'nullable|string|max:100',
         ];
     }
 }

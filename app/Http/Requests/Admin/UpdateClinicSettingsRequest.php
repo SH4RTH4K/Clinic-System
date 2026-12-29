@@ -33,6 +33,7 @@ class UpdateClinicSettingsRequest extends FormRequest
             'auto_deduct_inventory' => ['nullable', 'boolean'],
             'default_consultation_fee' => ['nullable', 'numeric', 'min:0'],
             'invoice_footer_note' => ['nullable', 'string', 'max:500'],
+            'pre_printed_top_margin_mm' => ['nullable', 'integer', 'min:10', 'max:90'],
             'prescription_header_image' => ['nullable', 'string'],
             'footer_text' => ['nullable', 'string', 'max:255'],
             'about_text' => ['nullable', 'string', 'max:5000'],

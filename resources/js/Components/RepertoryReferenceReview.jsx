@@ -1,4 +1,6 @@
 import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
+import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
 import { useEffect, useMemo, useState } from 'react';
 
 const GRADE_BADGES = {
@@ -34,8 +36,6 @@ const FALLBACK_MEAL_RELATIONS = [
     { key: '1_hr_after', label_en: '1 hour after meal', label_bn: 'খাবারের ১ ঘন্টা পরে' },
 ];
 
-const FALLBACK_DURATION_PRESETS = [3, 5, 7, 10, 14, 15, 21, 30];
-
 export default function RepertoryReferenceReview({
     suggestion,
     medicines = [],
@@ -69,11 +69,6 @@ export default function RepertoryReferenceReview({
         [config]
     );
 
-    const durationPresets = useMemo(
-        () => (config?.duration_presets?.length ? config.duration_presets : FALLBACK_DURATION_PRESETS),
-        [config]
-    );
-
     const initialTiming = timingOptions.length > 0 ? [timingOptions[0].key] : [];
     const defaultMealKey = mealRelations.some((rel) => rel.key === 'after')
         ? 'after'
@@ -93,10 +88,13 @@ export default function RepertoryReferenceReview({
     const [medicineId, setMedicineId] = useState(String(suggestion?.medicine_id ?? ''));
     const [doseQty, setDoseQty] = useState(config?.default_dose_qty ?? 5);
     const [doseUnit, setDoseUnit] = useState(config?.default_dose_unit || doseUnits[0].key);
+    const initialDuration = resolveDefaultDurationProps(config, 7);
     const [timing, setTiming] = useState(initialTiming);
     const [beforeAfter, setBeforeAfter] = useState(defaultMealKey);
     const [dilutionNote, setDilutionNote] = useState(initialDilutionNote);
-    const [durationDays, setDurationDays] = useState(config?.default_duration_days ?? 7);
+    const [durationDays, setDurationDays] = useState(initialDuration.duration_days ?? '');
+    const [durationMode, setDurationMode] = useState(initialDuration.duration_mode);
+    const [durationLabel, setDurationLabel] = useState(initialDuration.duration_label || '');
     const [isVerified, setIsVerified] = useState(false);
     const [showRubricDetails, setShowRubricDetails] = useState(true);
 
@@ -113,15 +111,18 @@ export default function RepertoryReferenceReview({
 
     const numericDose = Number(doseQty);
     const isDoseValid = String(doseQty).trim() !== '' && Number.isFinite(numericDose) && numericDose >= 0.1 && numericDose <= 100;
+    const isContinueSelected = durationMode === 'continue';
     const numericDuration = Number(durationDays);
-    const isDurationValid = String(durationDays).trim() !== '' && Number.isInteger(numericDuration) && numericDuration >= 1 && numericDuration <= 365;
+    const isDurationValid = isContinueSelected
+        ? config?.allow_continue_duration !== false
+        : (String(durationDays).trim() !== '' && Number.isInteger(numericDuration) && numericDuration >= 1 && numericDuration <= 365);
     const isInstructionValid = String(dilutionNote ?? '').length <= 255;
 
     const validationBlockers = useMemo(() => {
         const list = [];
         if (!selectedMedicine) list.push('Select an active homeopathic remedy.');
         if (!isDoseValid) list.push('Dose quantity must be between 0.1 and 100.');
-        if (!isDurationValid) list.push('Duration must be an integer between 1 and 365 days.');
+        if (!isDurationValid) list.push('Duration must be an integer between 1 and 365 days, or set to Continue.');
         if (timing.length === 0) list.push('Select at least one timing slot.');
         if (!beforeAfter) list.push('Select a meal relation.');
         if (!isInstructionValid) list.push('Administration instruction must be 255 characters or fewer.');
@@ -184,7 +185,9 @@ export default function RepertoryReferenceReview({
             timing,
             before_after: beforeAfter,
             dilution_note: String(dilutionNote ?? '').slice(0, 255),
-            duration_days: numericDuration,
+            duration_days: isContinueSelected ? null : numericDuration,
+            duration_mode: isContinueSelected ? 'continue' : 'days',
+            duration_label: isContinueSelected ? (durationLabel || config?.continue_label_en || 'Continue') : null,
         });
     };
 
@@ -378,46 +381,25 @@ export default function RepertoryReferenceReview({
                         </div>
 
                         <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
-                            <label className="block text-xs sm:text-sm font-bold text-slate-800">
-                                Duration in days (মেয়াদ - দিন) <span className="text-red-500">*</span>
-                            </label>
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="365"
-                                    step="1"
-                                    value={durationDays}
-                                    onChange={(event) => updateAndResetVerification(setDurationDays)(event.target.value)}
-                                    className={`w-24 rounded-lg text-sm font-bold text-center ${
-                                        isDurationValid ? 'border-slate-300' : 'border-red-400 bg-red-50/40'
-                                    }`}
-                                />
-                                <span className="text-xs font-semibold text-slate-600">days (দিন)</span>
-                            </div>
-                            {durationPresets.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                    {durationPresets.map((days) => {
-                                        const isSelected = Number(durationDays) === Number(days);
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={days}
-                                                onClick={() => updateAndResetVerification(setDurationDays)(days)}
-                                                className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                                                    isSelected
-                                                        ? 'bg-primary-700 text-white shadow-xs'
-                                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
-                                                }`}
-                                            >
-                                                {days}d
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                            <PrescriptionDurationControl
+                                inputId="repertory-review-duration"
+                                inputName="repertory_review_duration"
+                                durationDays={durationDays}
+                                durationMode={durationMode}
+                                durationLabel={durationLabel}
+                                config={config}
+                                fallbackDays={7}
+                                inputWidthClass="w-24"
+                                onChange={(fields) => {
+                                    setDurationDays(fields.duration_days ?? '');
+                                    setDurationMode(fields.duration_mode);
+                                    setDurationLabel(fields.duration_label || '');
+                                    setIsVerified(false);
+                                }}
+                                error={!isDurationValid ? 'Select 1–365 days or Continue.' : null}
+                            />
                             <p className="text-[11px] text-slate-500">
-                                Shown from clinic defaults; clinician must verify or change it (1–365).
+                                Shown from clinic defaults; clinician must verify fixed days (1–365) or select Continue.
                             </p>
                         </div>
                     </div>

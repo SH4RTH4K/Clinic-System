@@ -6,6 +6,7 @@ import {
     formatTimingLabels,
     isItemRepeatable,
 } from '@/Utils/clinicalHistoryHelpers';
+import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
 export default function ClinicalHistoryDrawer({
     isOpen = false,
@@ -260,6 +261,7 @@ export default function ClinicalHistoryDrawer({
                                                             const potency = pi.medicine_potency || pi.medicine?.potency;
                                                             const timingLabel = formatTimingLabels(pi.timing, config);
                                                             const mealLabel = formatMealRelationLabel(pi.before_after, config);
+                                                            const durationText = formatDurationDisplay(pi, config, { bilingual: true });
 
                                                             return (
                                                                 <li key={pi.id || piIdx}>
@@ -273,7 +275,7 @@ export default function ClinicalHistoryDrawer({
                                                                     {pi.dose_qty ? ` — ${pi.dose_qty} ${pi.dose_unit || ''}` : ''}
                                                                     {timingLabel ? ` · ${timingLabel}` : ''}
                                                                     {mealLabel ? ` · ${mealLabel}` : ''}
-                                                                    {pi.duration_days ? ` · ${pi.duration_days} days` : ''}
+                                                                    {durationText ? ` · ${durationText}` : ''}
                                                                 </li>
                                                             );
                                                         })}

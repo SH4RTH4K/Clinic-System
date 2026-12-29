@@ -1,5 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import usePermission from '@/Components/usePermission';
+import { computeDiscountValue, formatBillingDate, resolveCashierName } from '@/Utils/billingFormatters';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -80,7 +81,7 @@ export default function Show({ invoice, clinic = {} }) {
                                 </span>
                             </div>
                             <p className="text-xs text-gray-500">
-                                Invoiced on {invoice.invoice_date} · Created by {invoice.created_by?.name || 'Staff'}
+                                Invoiced on {formatBillingDate(invoice.invoice_date)} · Created by {resolveCashierName(invoice)}
                             </p>
                         </div>
                     </div>
@@ -265,8 +266,14 @@ export default function Show({ invoice, clinic = {} }) {
                                 </div>
                                 {Number(invoice.discount_amount) > 0 && (
                                     <div className="flex items-center justify-between text-rose-600">
-                                        <span>Discount ({invoice.discount_type === 'percentage' ? `${invoice.discount_amount}%` : 'Fixed'}):</span>
-                                        <span className="font-semibold font-mono">-৳{Number(invoice.discount_amount).toFixed(2)}</span>
+                                        <span>Discount ({invoice.discount_type === 'percentage' ? `${Number(invoice.discount_amount)}%` : 'Fixed'}):</span>
+                                        <span className="font-semibold font-mono">-৳{computeDiscountValue(invoice).toFixed(2)}</span>
+                                    </div>
+                                )}
+                                {Number(invoice.tax_amount) > 0 && (
+                                    <div className="flex items-center justify-between text-gray-600">
+                                        <span>Tax / VAT:</span>
+                                        <span className="font-semibold font-mono">+৳{Number(invoice.tax_amount).toFixed(2)}</span>
                                     </div>
                                 )}
                                 <div className="pt-2 border-t flex items-center justify-between text-sm font-bold text-gray-900">
@@ -325,7 +332,7 @@ export default function Show({ invoice, clinic = {} }) {
                                     <tr key={p.id} className="hover:bg-gray-50/60 transition">
                                         <td className="px-5 py-3 text-center text-gray-400 font-mono">{idx + 1}</td>
                                         <td className="px-5 py-3 font-mono font-bold text-gray-900">{p.payment_number}</td>
-                                        <td className="px-5 py-3 text-gray-600">{p.payment_date}</td>
+                                        <td className="px-5 py-3 text-gray-600">{formatBillingDate(p.payment_date)}</td>
                                         <td className="px-5 py-3">
                                             <span className="capitalize font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
                                                 {p.payment_method}

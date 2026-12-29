@@ -63,20 +63,34 @@ export default function PrescriptionConfigModal({
         ],
         duration_presets: [3, 5, 7, 10, 14, 15, 21, 30],
         default_duration_days: 7,
+        default_duration_mode: 'days',
+        allow_continue_duration: true,
+        continue_label_en: 'Continue',
+        continue_label_bn: 'চলবে',
         default_dose_qty: 5,
         default_dose_unit: 'drops',
     };
 
-    const normalizeIncomingConfig = (incoming) => ({
-        timing_options: incoming?.timing_options || defaultConfig.timing_options,
-        dose_units: incoming?.dose_units || defaultConfig.dose_units,
-        meal_relations: incoming?.meal_relations || defaultConfig.meal_relations,
-        dilution_instructions: incoming?.dilution_instructions || defaultConfig.dilution_instructions,
-        duration_presets: incoming?.duration_presets || defaultConfig.duration_presets,
-        default_duration_days: incoming?.default_duration_days ?? defaultConfig.default_duration_days,
-        default_dose_qty: incoming?.default_dose_qty ?? defaultConfig.default_dose_qty,
-        default_dose_unit: incoming?.default_dose_unit || defaultConfig.default_dose_unit,
-    });
+    const normalizeIncomingConfig = (incoming) => {
+        const allowContinue = incoming?.allow_continue_duration !== undefined
+            ? Boolean(incoming.allow_continue_duration)
+            : defaultConfig.allow_continue_duration;
+
+        return {
+            timing_options: incoming?.timing_options || defaultConfig.timing_options,
+            dose_units: incoming?.dose_units || defaultConfig.dose_units,
+            meal_relations: incoming?.meal_relations || defaultConfig.meal_relations,
+            dilution_instructions: incoming?.dilution_instructions || defaultConfig.dilution_instructions,
+            duration_presets: incoming?.duration_presets || defaultConfig.duration_presets,
+            default_duration_days: incoming?.default_duration_days ?? defaultConfig.default_duration_days,
+            default_duration_mode: allowContinue && incoming?.default_duration_mode === 'continue' ? 'continue' : 'days',
+            allow_continue_duration: allowContinue,
+            continue_label_en: incoming?.continue_label_en || defaultConfig.continue_label_en,
+            continue_label_bn: incoming?.continue_label_bn ?? defaultConfig.continue_label_bn,
+            default_dose_qty: incoming?.default_dose_qty ?? defaultConfig.default_dose_qty,
+            default_dose_unit: incoming?.default_dose_unit || defaultConfig.default_dose_unit,
+        };
+    };
 
     const [config, setConfig] = useState(() => normalizeIncomingConfig(initialConfig));
 
@@ -681,12 +695,36 @@ export default function PrescriptionConfigModal({
     const saveConfiguration = () => {
         if (!canSave) return;
 
-        const durDays = Number(config.default_duration_days);
-        if (!Number.isInteger(durDays) || durDays < 1 || durDays > 365) {
+        const isContinueDefault = config.default_duration_mode === 'continue';
+        if (isContinueDefault && !config.allow_continue_duration) {
+            setErrorMsg('Enable the "Continue / Ongoing" option before setting it as the baseline default.');
+            setActiveTab('duration');
+            return;
+        }
+
+        const continueLabelEn = (config.continue_label_en || '').trim();
+        if (config.allow_continue_duration && !continueLabelEn) {
+            setErrorMsg('Please enter an English label for Continue / Ongoing duration (e.g. Continue).');
+            setActiveTab('duration');
+            return;
+        }
+
+        const rawDurDays = Number(config.default_duration_days);
+        const hasValidDurDays = Number.isInteger(rawDurDays) && rawDurDays >= 1 && rawDurDays <= 365;
+        if (!isContinueDefault && !hasValidDurDays) {
             setErrorMsg('Default duration must be a whole number between 1 and 365 days.');
             setActiveTab('duration');
             return;
         }
+
+        const payload = {
+            ...config,
+            default_duration_days: hasValidDurDays ? rawDurDays : 7,
+            default_duration_mode: isContinueDefault && config.allow_continue_duration ? 'continue' : 'days',
+            allow_continue_duration: Boolean(config.allow_continue_duration),
+            continue_label_en: continueLabelEn || 'Continue',
+            continue_label_bn: (config.continue_label_bn || '').trim() || 'চলবে',
+        };
 
         const doseQty = Number(config.default_dose_qty);
         if (Number.isNaN(doseQty) || doseQty < 0.1 || doseQty > 100) {
@@ -710,11 +748,11 @@ export default function PrescriptionConfigModal({
             : route('admin.settings.prescription_config');
 
         axios
-            .put(targetRoute, config)
+            .put(targetRoute, payload)
             .then((res) => {
                 setSaving(false);
                 setSavedNotice(true);
-                const updated = res.data?.prescription_config || config;
+                const updated = res.data?.prescription_config || payload;
                 onConfigSaved(updated);
                 setTimeout(() => {
                     setSavedNotice(false);
@@ -1940,8 +1978,114 @@ export default function PrescriptionConfigModal({
                         </button>
                     </div>
 
+                    {/* Open-Ended / Continuous Duration Option */}
+                    <div className="border-t border-gray-200 pt-4 space-y-3">
+                        <div className="bg-teal-50/50 border border-teal-200 rounded-lg p-3.5 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <label htmlFor="allow-continue-duration" className="flex items-start gap-2.5 cursor-pointer select-none">
+                                    <input
+                                        id="allow-continue-duration"
+                                        name="allow_continue_duration"
+                                        type="checkbox"
+                                        checked={Boolean(config.allow_continue_duration)}
+                                        disabled={!canUpdate}
+                                        onChange={(e) => {
+                                            const enabled = e.target.checked;
+                                            updateConfigState({
+                                                ...config,
+                                                allow_continue_duration: enabled,
+                                                default_duration_mode: enabled ? config.default_duration_mode : 'days',
+                                            });
+                                        }}
+                                        className="mt-0.5 rounded border-gray-300 text-teal-700 focus:ring-teal-500"
+                                    />
+                                    <div>
+                                        <span className="block text-xs font-bold text-gray-900">
+                                            Enable &quot;Continue / Ongoing&quot; Duration Option (চলবে / সীমাহীন মেয়াদ)
+                                        </span>
+                                        <span className="block text-[11px] text-gray-600 mt-0.5">
+                                            Allows clinicians in Homeopathy &amp; Allopathy modes to prescribe ongoing medications without a fixed day limit.
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            {config.allow_continue_duration && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                    <div>
+                                        <label htmlFor="continue-label-en" className="block text-xs font-semibold text-gray-800 mb-1">
+                                            English Label (ইংরেজি নাম)
+                                        </label>
+                                        <input
+                                            id="continue-label-en"
+                                            name="continue_label_en"
+                                            type="text"
+                                            maxLength={60}
+                                            value={config.continue_label_en ?? 'Continue'}
+                                            disabled={!canUpdate}
+                                            onChange={(e) => updateConfigState({ ...config, continue_label_en: e.target.value })}
+                                            placeholder="e.g. Continue"
+                                            className="w-full rounded text-xs border-gray-300"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="continue-label-bn" className="block text-xs font-semibold text-gray-800 mb-1">
+                                            Bengali Label (বাংলা নাম)
+                                        </label>
+                                        <input
+                                            id="continue-label-bn"
+                                            name="continue_label_bn"
+                                            type="text"
+                                            maxLength={60}
+                                            value={config.continue_label_bn ?? 'চলবে'}
+                                            disabled={!canUpdate}
+                                            onChange={(e) => updateConfigState({ ...config, continue_label_bn: e.target.value })}
+                                            placeholder="e.g. চলবে / পরবর্তী সাক্ষাৎ পর্যন্ত"
+                                            className="w-full rounded text-xs border-gray-300 font-bengali"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
                     {/* Baseline Defaults */}
-                    <div className="border-t border-gray-200 pt-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    <div className="border-t border-gray-200 pt-4 space-y-3">
+                        {config.allow_continue_duration && (
+                            <div>
+                                <span className="block text-xs font-semibold text-gray-800 mb-1.5">
+                                    Baseline Default Duration Mode (নতুন ওষুধের ডিফল্ট মেয়াদ)
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={!canUpdate}
+                                        onClick={() => updateConfigState({ ...config, default_duration_mode: 'days' })}
+                                        className={`min-h-[44px] lg:min-h-[36px] px-3 py-2 rounded-lg border text-left text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                            config.default_duration_mode !== 'continue'
+                                                ? 'bg-teal-50 border-teal-600 text-teal-950 ring-1 ring-teal-500'
+                                                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        📅 Fixed Days ({config.default_duration_days || 7} Days)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={!canUpdate}
+                                        onClick={() => updateConfigState({ ...config, default_duration_mode: 'continue' })}
+                                        className={`min-h-[44px] lg:min-h-[36px] px-3 py-2 rounded-lg border text-left text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                            config.default_duration_mode === 'continue'
+                                                ? 'bg-teal-50 border-teal-600 text-teal-950 ring-1 ring-teal-500'
+                                                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        ♾️ {config.continue_label_en || 'Continue'} ({config.continue_label_bn || 'চলবে'})
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                         <div>
                             <label htmlFor="default-duration-days" className="block text-xs font-semibold text-gray-800 mb-1">
                                 Default Duration (Days)
@@ -1963,7 +2107,11 @@ export default function PrescriptionConfigModal({
                                 }}
                                 className="w-full rounded text-xs border-gray-300 text-center font-mono"
                             />
-                            <p className="mt-1 text-[11px] text-gray-600">Allowed: 1 to 365 whole days</p>
+                            <p className="mt-1 text-[11px] text-gray-600">
+                                {config.default_duration_mode === 'continue'
+                                    ? 'Fallback fixed days when doctor switches to numeric mode'
+                                    : 'Allowed: 1 to 365 whole days'}
+                            </p>
                         </div>
                         <div>
                             <label htmlFor="default-dose-qty" className="block text-xs font-semibold text-gray-800 mb-1">
@@ -2008,6 +2156,7 @@ export default function PrescriptionConfigModal({
                                 ))}
                             </select>
                             <p className="mt-1 text-[11px] text-gray-600">Pre-selected when adding new Rx items</p>
+                        </div>
                         </div>
                     </div>
                 </div>

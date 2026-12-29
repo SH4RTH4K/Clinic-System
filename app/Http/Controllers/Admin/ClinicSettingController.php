@@ -47,11 +47,13 @@ class ClinicSettingController extends Controller
             'schedule_mode' => $scheduleMode,
             'active_days_count' => $activeDaysCount,
             'bkash_number' => $settings?->bkash_number ?? null,
+            'pre_printed_top_margin_mm' => ($settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig())['pre_printed_top_margin_mm'] ?? 38,
         ];
 
         return Inertia::render('Admin/Settings/Edit', [
             'settings' => $settings,
             'kpis' => $kpis,
+            'prePrintedTopMarginMm' => $kpis['pre_printed_top_margin_mm'],
             'logoUrl' => $settings?->logo_path ? route('clinic.logo') : null,
             'faviconUrl' => $settings?->favicon_path ? route('clinic.favicon') : null,
         ]);
@@ -181,6 +183,13 @@ class ClinicSettingController extends Controller
             $validated['favicon_path'] = $request->file('favicon')->store('branding', 'public');
         }
         unset($validated['favicon'], $validated['remove_favicon']);
+
+        if (array_key_exists('pre_printed_top_margin_mm', $validated) && $validated['pre_printed_top_margin_mm'] !== null) {
+            $prescriptionConfig = $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig();
+            $prescriptionConfig['pre_printed_top_margin_mm'] = max(10, min(90, (int) $validated['pre_printed_top_margin_mm']));
+            $validated['prescription_config'] = $prescriptionConfig;
+        }
+        unset($validated['pre_printed_top_margin_mm']);
 
         if ($settings) {
             $settings->update($validated);
