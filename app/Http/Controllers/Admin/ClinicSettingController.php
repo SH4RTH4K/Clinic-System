@@ -150,6 +150,10 @@ class ClinicSettingController extends Controller
         $validated = $request->validated();
         $settings = ClinicSetting::first();
 
+        if (array_key_exists('visiting_hours_schedule', $validated) && is_array($validated['visiting_hours_schedule'])) {
+            $validated['visiting_hours_schedule'] = ClinicSetting::normalizeVisitingHoursSchedule($validated['visiting_hours_schedule']);
+        }
+
         // Handle Clinic Logo upload / removal
         if ($request->boolean('remove_logo')) {
             if ($settings?->logo_path) {

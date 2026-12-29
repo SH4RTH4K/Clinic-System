@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\LogOptions;
@@ -10,6 +11,21 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class ClinicSetting extends Model
 {
     use HasFactory, LogsActivity;
+
+    /**
+     * Canonical weekday display order starting Saturday.
+     *
+     * @var list<string>
+     */
+    public const array VISITING_DAYS = [
+        'Saturday',
+        'Sunday',
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+    ];
 
     protected $guarded = [];
 
@@ -472,6 +488,171 @@ class ClinicSetting extends Model
                 'whatsapp_prescription' => "Dear {patient_name},\n\nHere is your Digital Prescription from {clinic_name} prescribed by {doctor_name} on {date}:\n👉 View & Download: {prescription_url}\n\nFor any query, contact our clinic at {phone}.\n\n— {clinic_name}",
             ],
         ];
+    }
+
+    /**
+     * Normalize stored visiting hours JSON (supporting both legacy and mode/days formats).
+     *
+     * @param  array<mixed>|null  $scheduleRaw
+     * @return array{mode: string, days: array<string, list<array{from: string, to: string}>>}
+     */
+    public static function normalizeVisitingHoursSchedule(?array $scheduleRaw): array
+    {
+        $days = array_fill_keys(self::VISITING_DAYS, []);
+
+        if (empty($scheduleRaw)) {
+            return [
+                'mode' => 'no_hours',
+                'days' => $days,
+            ];
+        }
+
+        // Legacy list-of-day-rows format
+        if (isset($scheduleRaw[0]) && is_array($scheduleRaw[0]) && array_key_exists('day', $scheduleRaw[0])) {
+            foreach ($scheduleRaw as $row) {
+                $day = $row['day'] ?? null;
+                if (! is_string($day) || ! array_key_exists($day, $days)) {
+                    continue;
+                }
+
+                $isClosed = (isset($row['open']) && ! $row['open']) || ! empty($row['is_closed']);
+                if ($isClosed) {
+                    $days[$day] = [];
+
+                    continue;
+                }
+
+                $slots = [];
+                if (! empty($row['morning_from']) && ! empty($row['morning_to'])) {
+                    $slots[] = ['from' => (string) $row['morning_from'], 'to' => (string) $row['morning_to']];
+                }
+                if (! empty($row['evening_from']) && ! empty($row['evening_to'])) {
+                    $slots[] = ['from' => (string) $row['evening_from'], 'to' => (string) $row['evening_to']];
+                }
+                $days[$day] = $slots;
+            }
+
+            return [
+                'mode' => 'selected_hours',
+                'days' => $days,
+            ];
+        }
+
+        $allowedModes = ['no_hours', 'always_open', 'permanently_closed', 'temporarily_closed', 'selected_hours'];
+        $rawMode = $scheduleRaw['mode'] ?? 'no_hours';
+        $mode = in_array($rawMode, $allowedModes, true) ? $rawMode : 'no_hours';
+
+        $rawDays = is_array($scheduleRaw['days'] ?? null) ? $scheduleRaw['days'] : [];
+        foreach (self::VISITING_DAYS as $day) {
+            $rawSlots = $rawDays[$day] ?? [];
+            if (! is_array($rawSlots)) {
+                continue;
+            }
+
+            $validSlots = [];
+            foreach ($rawSlots as $slot) {
+                if (! is_array($slot)) {
+                    continue;
+                }
+                $from = trim((string) ($slot['from'] ?? ''));
+                $to = trim((string) ($slot['to'] ?? ''));
+                if ($from !== '' && $to !== '') {
+                    $validSlots[] = ['from' => $from, 'to' => $to];
+                }
+            }
+            $days[$day] = $validSlots;
+        }
+
+        return [
+            'mode' => $mode,
+            'days' => $days,
+        ];
+    }
+
+    /**
+     * Get this clinic setting's normalized visiting hours schedule.
+     *
+     * @return array{mode: string, days: array<string, list<array{from: string, to: string}>>}
+     */
+    public function normalizedVisitingHoursSchedule(): array
+    {
+        return self::normalizeVisitingHoursSchedule($this->visiting_hours_schedule);
+    }
+
+    /**
+     * Format a human-readable visiting hours summary from the structured schedule.
+     */
+    public function formatVisitingHoursSummary(string $locale = 'en'): ?string
+    {
+        $schedule = $this->normalizedVisitingHoursSchedule();
+        $mode = $schedule['mode'];
+        $isBn = $locale === 'bn';
+
+        return match ($mode) {
+            'always_open' => $isBn ? 'সর্বদা খোলা (২৪ ঘণ্টা)' : 'Always Open (24/7)',
+            'permanently_closed' => $isBn ? 'স্থায়ীভাবে বন্ধ' : 'Permanently Closed',
+            'temporarily_closed' => $isBn ? 'সাময়িকভাবে বন্ধ' : 'Temporarily Closed',
+            'selected_hours' => $this->formatSelectedDaysSummary($schedule['days'], $isBn),
+            default => null,
+        };
+    }
+
+    /**
+     * Group consecutive days with matching hours into concise summary lines.
+     *
+     * @param  array<string, list<array{from: string, to: string}>>  $days
+     */
+    private function formatSelectedDaysSummary(array $days, bool $isBn): string
+    {
+        $dayLabelsBn = [
+            'Saturday' => 'শনিবার',
+            'Sunday' => 'রবিবার',
+            'Monday' => 'সোমবার',
+            'Tuesday' => 'মঙ্গলবার',
+            'Wednesday' => 'বুধবার',
+            'Thursday' => 'বৃহস্পতিবার',
+            'Friday' => 'শুক্রবার',
+        ];
+
+        $formatTime = static function (string $time): string {
+            try {
+                return Carbon::parse($time)->format('g:i A');
+            } catch (\Throwable) {
+                return $time;
+            }
+        };
+
+        $groups = [];
+        foreach (self::VISITING_DAYS as $day) {
+            $slots = $days[$day] ?? [];
+            $signature = empty($slots)
+                ? 'CLOSED'
+                : collect($slots)
+                    ->map(fn (array $slot): string => $formatTime($slot['from']).' - '.$formatTime($slot['to']))
+                    ->implode(', ');
+
+            $lastIndex = count($groups) - 1;
+            if ($lastIndex >= 0 && $groups[$lastIndex]['signature'] === $signature) {
+                $groups[$lastIndex]['end'] = $day;
+            } else {
+                $groups[] = [
+                    'start' => $day,
+                    'end' => $day,
+                    'signature' => $signature,
+                ];
+            }
+        }
+
+        return collect($groups)->map(function (array $group) use ($dayLabelsBn, $isBn): string {
+            $startLabel = $isBn ? ($dayLabelsBn[$group['start']] ?? $group['start']) : $group['start'];
+            $endLabel = $isBn ? ($dayLabelsBn[$group['end']] ?? $group['end']) : $group['end'];
+            $dayRange = $group['start'] === $group['end'] ? $startLabel : "{$startLabel} - {$endLabel}";
+            $hoursText = $group['signature'] === 'CLOSED'
+                ? ($isBn ? 'বন্ধ' : 'Closed')
+                : $group['signature'];
+
+            return "{$dayRange}: {$hoursText}";
+        })->implode("\n");
     }
 
     /**

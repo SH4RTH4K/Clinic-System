@@ -217,34 +217,9 @@
     </section>
 
     @php
-        $scheduleRaw = $settings->visiting_hours_schedule ?? [];
-        $isOldFormat = isset($scheduleRaw[0]) && isset($scheduleRaw[0]['day']);
-
-        if ($isOldFormat) {
-            $hoursMode = 'selected_hours';
-            $hoursDays = [];
-
-            foreach ($scheduleRaw as $row) {
-                $slots = [];
-
-                if (!empty($row['morning_from']) && !empty($row['morning_to'])) {
-                    $slots[] = ['from' => $row['morning_from'], 'to' => $row['morning_to']];
-                }
-
-                if (!empty($row['evening_from']) && !empty($row['evening_to'])) {
-                    $slots[] = ['from' => $row['evening_from'], 'to' => $row['evening_to']];
-                }
-
-                if (isset($row['open']) && !$row['open']) {
-                    $slots = [];
-                }
-
-                $hoursDays[$row['day']] = $slots;
-            }
-        } else {
-            $hoursMode = $scheduleRaw['mode'] ?? 'no_hours';
-            $hoursDays = $scheduleRaw['days'] ?? [];
-        }
+        $normalizedSchedule = $settings?->normalizedVisitingHoursSchedule() ?? ['mode' => 'no_hours', 'days' => []];
+        $hoursMode = $normalizedSchedule['mode'];
+        $hoursDays = $normalizedSchedule['days'];
     @endphp
 
     @if($hoursMode !== 'no_hours')

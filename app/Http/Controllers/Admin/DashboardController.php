@@ -531,9 +531,11 @@ class DashboardController extends Controller
     private function buildClinicStatus(?ClinicSetting $clinicSetting, Carbon $today): array
     {
         $dayName = $today->format('l');
-        $schedule = $clinicSetting?->visiting_hours_schedule;
-        $mode = is_array($schedule) ? ($schedule['mode'] ?? 'selected_hours') : null;
-        $todayHoursText = $clinicSetting?->visiting_hours ?: 'Schedule not configured';
+        $schedule = $clinicSetting?->normalizedVisitingHoursSchedule();
+        $mode = is_array($schedule) ? ($schedule['mode'] ?? 'no_hours') : 'no_hours';
+        $todayHoursText = filled($clinicSetting?->visiting_hours)
+            ? $clinicSetting->visiting_hours
+            : 'Schedule not configured';
         $isOpenToday = true;
 
         if ($mode === 'always_open') {
@@ -546,29 +548,11 @@ class DashboardController extends Controller
             $slots = $schedule['days'][$dayName] ?? [];
             if (is_array($slots) && count($slots) > 0) {
                 $todayHoursText = collect($slots)
-                    ->filter(fn ($slot) => is_array($slot) && ! empty($slot['from']) && ! empty($slot['to']))
-                    ->map(fn (array $slot) => "{$slot['from']} – {$slot['to']}")
+                    ->map(fn (array $slot): string => "{$slot['from']} – {$slot['to']}")
                     ->implode(', ') ?: $todayHoursText;
             } else {
                 $todayHoursText = "Closed on {$dayName}";
                 $isOpenToday = false;
-            }
-        } elseif (is_array($schedule) && isset($schedule[0]['day'])) {
-            $matched = collect($schedule)->firstWhere('day', $dayName);
-            if (is_array($matched)) {
-                $parts = [];
-                if (! empty($matched['morning_from']) && ! empty($matched['morning_to'])) {
-                    $parts[] = "{$matched['morning_from']} – {$matched['morning_to']}";
-                }
-                if (! empty($matched['evening_from']) && ! empty($matched['evening_to'])) {
-                    $parts[] = "{$matched['evening_from']} – {$matched['evening_to']}";
-                }
-                if ($parts !== []) {
-                    $todayHoursText = implode(', ', $parts);
-                } elseif (! empty($matched['is_closed'])) {
-                    $todayHoursText = "Closed on {$dayName}";
-                    $isOpenToday = false;
-                }
             }
         }
 

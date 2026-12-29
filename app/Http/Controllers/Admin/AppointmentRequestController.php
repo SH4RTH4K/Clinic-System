@@ -149,7 +149,9 @@ class AppointmentRequestController extends Controller
         return Inertia::render('Admin/AppointmentRequests/Create', [
             'doctors' => $doctors,
             'recentPatients' => $recentPatients,
-            'clinicVisitingHours' => $settings?->visiting_hours,
+            'clinicVisitingHours' => filled($settings?->visiting_hours)
+                ? $settings->visiting_hours
+                : $settings?->formatVisitingHoursSummary('en'),
         ]);
     }
 

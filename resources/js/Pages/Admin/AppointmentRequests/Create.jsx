@@ -425,7 +425,7 @@ export default function Create({
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div className="text-[11px] text-gray-500 italic bg-white p-2 rounded border border-gray-200">
+                                            <div className="whitespace-pre-line text-[11px] text-gray-500 italic bg-white p-2 rounded border border-gray-200">
                                                 {clinicVisitingHours || 'Daily OPD: 09:00 AM - 02:00 PM & 05:00 PM - 09:00 PM'}
                                             </div>
                                         )}

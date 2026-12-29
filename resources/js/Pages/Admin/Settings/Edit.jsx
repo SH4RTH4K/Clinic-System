@@ -38,6 +38,44 @@ const InputField = ({ label, value, onChange, type = 'text', placeholder = '', f
     </div>
 );
 
+function formatTime12h(timeStr) {
+    if (!timeStr) return '';
+    const [rawH, rawM] = timeStr.split(':');
+    const h = Number(rawH);
+    const m = Number(rawM ?? 0);
+    if (Number.isNaN(h) || Number.isNaN(m)) return timeStr;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+function summarizeScheduleText(schedule) {
+    const mode = schedule?.mode || 'no_hours';
+    if (mode === 'always_open') return 'Always Open (24/7)';
+    if (mode === 'permanently_closed') return 'Permanently Closed';
+    if (mode === 'temporarily_closed') return 'Temporarily Closed';
+    if (mode !== 'selected_hours') return '';
+
+    const daysObj = schedule?.days || {};
+    const groups = [];
+    DAYS.forEach((day) => {
+        const slots = (daysObj[day] || []).filter((s) => s?.from && s?.to);
+        const sig = slots.length === 0
+            ? 'Closed'
+            : slots.map((s) => `${formatTime12h(s.from)} - ${formatTime12h(s.to)}`).join(', ');
+        const prev = groups[groups.length - 1];
+        if (prev && prev.sig === sig) {
+            prev.end = day;
+        } else {
+            groups.push({ start: day, end: day, sig });
+        }
+    });
+
+    return groups
+        .map((g) => `${g.start === g.end ? g.start : `${g.start} - ${g.end}`}: ${g.sig}`)
+        .join('\n');
+}
+
 function isOldFormat(saved) {
     return Array.isArray(saved) && saved.length > 0 && saved[0].day !== undefined;
 }
@@ -905,13 +943,30 @@ export default function Edit({ settings, kpis = {}, logoUrl = null, faviconUrl =
                                         onChange={(event) => setData('phone', event.target.value)}
                                         highlighted={matchesSearch('Phone') || matchesSearch(data.phone)}
                                     />
-                                    <InputField
-                                        label="Visiting Hours Text (Short Summary)"
-                                        value={data.visiting_hours}
-                                        onChange={(event) => setData('visiting_hours', event.target.value)}
-                                        placeholder="e.g. Daily 9:00 AM - 9:00 PM (Fri Closed)"
-                                        highlighted={matchesSearch('Visiting Hours') || matchesSearch(data.visiting_hours)}
-                                    />
+                                    <div className={`${matchesSearch('Visiting Hours') || matchesSearch(data.visiting_hours) ? 'p-2 rounded-lg bg-emerald-50/40 ring-1 ring-emerald-400' : ''}`}>
+                                        <div className="mb-1 flex items-center justify-between gap-2">
+                                            <label htmlFor="clinic-visiting-hours-text" className="block text-sm font-medium text-gray-700">
+                                                Visiting Hours Note (Optional Summary)
+                                            </label>
+                                            {canUpdate && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setData('visiting_hours', summarizeScheduleText(data.visiting_hours_schedule))}
+                                                    className="text-[11px] font-semibold text-primary-700 hover:text-primary-800 hover:underline"
+                                                >
+                                                    ↻ Sync from Weekly Schedule
+                                                </button>
+                                            )}
+                                        </div>
+                                        <textarea
+                                            id="clinic-visiting-hours-text"
+                                            rows={2}
+                                            value={data.visiting_hours}
+                                            onChange={(event) => setData('visiting_hours', event.target.value)}
+                                            placeholder="Optional note. Leave blank to auto-display Section 6 Weekly Schedule on Contact & Intake pages."
+                                            className="w-full rounded-md border-gray-300 text-sm shadow-xs focus:border-primary-500 focus:ring-primary-500"
+                                        />
+                                    </div>
                                     <InputField
                                         label="Physical Chamber Address"
                                         value={data.address}
