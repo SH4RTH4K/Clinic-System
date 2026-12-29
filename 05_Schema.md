@@ -249,6 +249,10 @@ CREATE TABLE `prescription_items` (
   `dosage_form` varchar(50) NULL,
   `frequency` varchar(100) NULL,
   `duration` varchar(100) NULL,
+  `duration_mode` varchar(20) NULL,
+  `duration_label` varchar(100) NULL,
+  `is_secret_formula` tinyint(1) NOT NULL DEFAULT '0',
+  `formula_label` varchar(120) NULL,
   `instructions_en` text NULL,
   `instructions_bn` text NULL,
   `order_column` int NOT NULL DEFAULT '0',
@@ -708,7 +712,8 @@ CREATE TABLE `visit_food_restriction` (
 
 - **`appointment_requests.doctor_id`** (`2026_12_29_004720_add_doctor_id_to_appointment_requests_table`): Nullable `bigint unsigned` foreign key referencing `doctors(id)` with `ON DELETE SET NULL`, linking intake bookings and scheduled appointments cleanly to Doctors across Triage, Queue Token issuance, Visual Calendar filtering, and CSV export.
 - **`prescription_items.duration_mode` & `prescription_items.duration_label`** (`2026_12_29_173422_add_duration_mode_to_prescription_items_table`): Nullable `varchar(20)` (`days` | `continue`) and nullable `varchar(100)` label columns placed after `duration_days`, distinguishing intentional continuous/open-ended (`Continue / চলবে`) prescriptions (where `duration_days` is stored as `NULL`) from historical omitted durations while mirroring frozen directions inside `prescription_snapshot['directions']`.
-- **`clinic_settings.prescription_config` JSON Extensions**: Stores `default_duration_mode` (`'days' | 'continue'`, default `'days'`), `allow_continue_duration` (boolean, default `true`), `continue_label_en` (default `'Continue'`), `continue_label_bn` (default `'চলবে'`), and `pre_printed_top_margin_mm` (`10–90` integer, default `38`) alongside existing `timing_options`, `dose_units`, `meal_relations`, `dilution_instructions`, `duration_presets`, `default_duration_days`, `default_dose_qty`, and `default_dose_unit`.
+- **`prescription_items.is_secret_formula` & `prescription_items.formula_label`** (`2026_12_29_191918_add_disclosure_fields_to_prescription_items_table`): Default-`0` `tinyint(1)` (`boolean`) and nullable `varchar(120)` custom chamber code / bottle label placed after `duration_label`. Enables clean representation of concealed Homeopathic remedies (`item_type = 'remedy'`) across printed PDFs, Digital Rx (`/rx/{token}`), and POS invoices while keeping real `medicine_id` in EHR/Inventory and strictly locking Allopathic items (`item_type = 'pharmaceutical'`) to `is_secret_formula = false, formula_label = null`.
+- **`clinic_settings.prescription_config` JSON Extensions**: Stores `default_duration_mode` (`'days' | 'continue'`, default `'days'`), `allow_continue_duration` (boolean, default `true`), `continue_label_en` (default `'Continue'`), `continue_label_bn` (default `'চলবে'`), `pre_printed_top_margin_mm` (`10–90` integer, default `38`), `homeo_print_mode` (`'per_item_mention' | 'per_item_secret' | 'always_hide_homeo' | 'always_mention_homeo'`, default `'per_item_mention'`), `secret_display_style` (`'smart_form' | 'coded_prefix' | 'dosage_only'`, default `'smart_form'`), `secret_formula_label_en` (default `'Homoeo Rx'`), `secret_formula_label_bn` (default `''`), `hide_secret_formula_potency` (boolean, default `true`), `amendment_reason_min_length` (`0–500` integer, default `10`), `amendment_reason_max_length` (`20–5000` integer, default `2000`), `dilution_instruction_aliases` (`array<string, string>`, default `[]`), and `print_font_sizes` (`prescription_pdf`, `invoice_a4`, `pos_80mm` section font scales in `px`) alongside existing `timing_options`, `dose_units`, `meal_relations`, `dilution_instructions`, `duration_presets`, `default_duration_days`, `default_dose_qty`, and `default_dose_unit`.
 
 All 13 roadmap phases (and subsequent operational hardening through Phase 86) have been implemented and validated against production constraints. Every active table includes:
 - Foreign key constraints with appropriate cascade/nullify rules.

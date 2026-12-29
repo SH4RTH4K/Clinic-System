@@ -1016,17 +1016,37 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Settings["Admin / Super Admin on /admin/settings"] --> PadCfg["Set pre_printed_top_margin_mm (10..90mm), bkash_number, footer_note"]
+    Settings["Admin / Super Admin on /admin/settings"] --> PadCfg["Set pre_printed_top_margin_mm (10..90mm), bkash_number, footer_note, & Section Print Fonts (?section=print_fonts)"]
+    PadCfg --> PrintStudio["PrintTypographyStudio: Tune 8 Rx PDF sections, 6 A4 Invoice sections, & 5 POS 80mm sections + 1-Click Presets & Preview"]
     VisitShow["Visits/Show (/admin/visits/{id})"] --> PrintMode{"PDF Mode"}
     PrintMode -- "Official PDF (/pdf)" --> DompdfStd["@page 9mm + Header + Status Banner + Flowing Columns -> 0 Blank Pages"]
     PrintMode -- "Pre-Printed (?pre_printed=1)" --> DompdfPre["@page top=pre_printed_top_margin_mm, Omitted Box Status, Footer Auth"]
-    DompdfStd & DompdfPre --> Fonts["BanglaFont normal+bold + DejaVu Sans Rx/Symbols + Trimmed Qty"]
+    DompdfStd & DompdfPre & PrintStudio --> Fonts["FreeSans OTL BN + DejaVu Sans Rx/Symbols + Configured Section px Sizes + Trimmed Qty"]
 
     Billing["Billing Index / Show / Create"] --> ReceiptMode{"Receipt Format"}
     ReceiptMode -- "Standard (/print)" --> PrintComp["Admin/Billing/Print.jsx + billingFormatters.js"]
     ReceiptMode -- "Thermal POS (/pos-receipt)" --> PrintComp
-    PrintComp --> PrintOut["print:hidden + @page (80mm vs A4), DD/MM/YYYY Dates, Cashier, Split Payments, % Discount, bKash & Clinic Footer"]
+    PrintComp --> PrintOut["print:hidden + Customize Fonts CTA + @page (80mm vs A4), Section Font px Scales, DD/MM/YYYY Dates, Cashier, Split Payments, % Discount, bKash & Clinic Footer"]
 ```
+
+---
+
+## 24. Smart Prescription Medicine Disclosure Flow (Chamber Coding vs. Allopathy) (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Policy["/admin/prescription-options Tab 4: homeo_print_mode + secret_display_style (smart_form/coded_prefix/dosage_only) + hide_secret_formula_potency"] --> Consult["Consultation Builders (Create / Edit / RepertoryReview)"]
+    Consult --> RowCheck{"Item Type?"}
+    RowCheck -- "Pharmaceutical / Allopathy" --> LockVisible["Always Mentioned Safety Lock (is_secret_formula=false, formula_label=null)"]
+    RowCheck -- "Homeopathic Remedy" --> ToggleSecret["Per-Item Disclose Remedy vs Chamber Code (Auto Smart Form, Bottle #1, Rx-01...)"]
+
+    ToggleSecret & LockVisible --> SaveEHR["Save Real medicine_id + Disclosure Flags in prescription_items & snapshot"]
+    SaveEHR --> ClinicianView["Visits/Show, History Drawer & InventoryService Always Keep True Remedy + Print Badge"]
+    SaveEHR --> PrintSelect["Visits/Show Print Bar: Auto Policy | Hide Homeo Names | Mention All"]
+    PrintSelect --> PdfRender["VisitController::pdf + prescription.blade.php -> Smart Form / Prefix / Dosage-Only Rendering (No Mixed/Secret Text)"]
+    SaveEHR --> PublicSafe["/rx/{token}, /rx/{token}/pdf & BillingService -> Server-Side Masking (Blocks ?homeo_visibility=show)"]
+```
+
 
 
 
