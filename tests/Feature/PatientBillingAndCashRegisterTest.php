@@ -473,4 +473,51 @@ class PatientBillingAndCashRegisterTest extends TestCase
                 ->where('clinic.address', 'Bogura')
             );
     }
+
+    public function test_invoice_print_and_pos_receipt_receive_configured_section_print_fonts(): void
+    {
+        $setting = ClinicSetting::firstOrFail();
+        $config = ClinicSetting::defaultPrescriptionConfig();
+        $config['print_font_sizes'] = ClinicSetting::normalizePrintFontSizes([
+            'invoice_a4' => [
+                'header_title_px' => 25,
+                'items_table_px' => 14.5,
+                'totals_summary_px' => 16,
+            ],
+            'pos_80mm' => [
+                'header_px' => 17,
+                'items_px' => 13,
+                'totals_px' => 14.5,
+            ],
+        ]);
+        $setting->update(['prescription_config' => $config]);
+
+        $invoice = Invoice::factory()->create([
+            'patient_id' => $this->patient->id,
+            'invoice_number' => 'INV-FONT-2026',
+            'created_by' => $this->receptionist->id,
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->get(route('admin.invoices.print', $invoice->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Billing/Print')
+                ->where('mode', 'standard')
+                ->where('printFonts.invoice_a4.header_title_px', 25)
+                ->where('printFonts.invoice_a4.items_table_px', 14.5)
+                ->where('printFonts.invoice_a4.totals_summary_px', 16)
+            );
+
+        $this->actingAs($this->receptionist)
+            ->get(route('admin.invoices.pos_receipt', $invoice->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Billing/Print')
+                ->where('mode', 'thermal_pos')
+                ->where('printFonts.pos_80mm.header_px', 17)
+                ->where('printFonts.pos_80mm.items_px', 13)
+                ->where('printFonts.pos_80mm.totals_px', 14.5)
+            );
+    }
 }

@@ -8,10 +8,11 @@ use App\Models\Doctor;
 use App\Models\FoodRestriction;
 use App\Models\Medicine;
 use App\Models\Patient;
+use App\Models\Pharmaceutical;
 use App\Models\PrescriptionItem;
 use App\Models\User;
 use App\Models\Visit;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Pdf\PdfRendererService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -415,24 +416,202 @@ class ClinicBrandingTest extends TestCase
                 $this->assertStringContainsString('<div class="document-status"', $html);
             }
 
-            $dompdf = Pdf::loadHTML($html)->getDomPDF();
-            $dompdf->render();
-            $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
+            $rendered = app(PdfRendererService::class)->renderHtml($html, [
+                'format' => 'A4',
+                'margin_left' => 11,
+                'margin_right' => 11,
+                'margin_top' => $isPrePrinted ? 45 : 9,
+                'margin_bottom' => 10,
+            ]);
 
-            $fonts = [];
-            foreach ($dompdf->getCanvas()->get_cpdf()->objects as $obj) {
-                if (($obj['t'] ?? '') === 'font') {
-                    $fonts[] = $obj['info']['name'] ?? ($obj['info']['BaseFont'] ?? '');
-                }
-            }
-            $this->assertFalse(
-                collect($fonts)->contains(fn (string $f): bool => str_contains(strtolower($f), 'helvetica')),
-                'Expected Bengali headings not to fall back to Helvetica.'
-            );
-            $this->assertTrue(
-                collect($fonts)->contains(fn (string $f): bool => str_contains(strtolower($f), 'banglafont_bold')),
-                'Expected bold Bengali font face to be registered.'
-            );
+            $this->assertSame(1, $rendered['pages']);
+            $this->assertStringStartsWith('%PDF-', $rendered['bytes']);
+            $this->assertMatchesRegularExpression('/\/BaseFont\s+\/[A-Z0-9+]+FreeSans\b/', $rendered['bytes']);
+            $this->assertMatchesRegularExpression('/\/BaseFont\s+\/[A-Z0-9+]+DejaVuSans/', $rendered['bytes']);
+            $this->assertDoesNotMatchRegularExpression('/\/BaseFont\s+\/[A-Z0-9+]*Helvetica/i', $rendered['bytes']);
         }
+    }
+
+    public function test_prescription_pdf_renders_complete_clinical_data_and_cleans_dangling_complaint_template(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('Super Admin');
+
+        $settings = ClinicSetting::create([
+            'clinic_name_en' => 'JB Homeo Hall',
+            'clinic_name_bn' => 'জে বি হোমিও হল',
+            'doctor_name' => 'Dr. Fazlul Karim',
+            'doctor_credentials' => 'D.H.M.S (B.H.B)',
+            'phone' => '01754-064487',
+            'address' => 'Sutrapur, Bogura',
+            'practice_type' => 'integrative_dual',
+        ]);
+
+        $patient = Patient::factory()->create([
+            'name' => 'Test Patient',
+            'gender' => 'male',
+            'blood_group' => 'B+',
+            'phone' => '01718784114',
+        ]);
+
+        $doctor = Doctor::create([
+            'name' => 'Dr. Fazlul Karim',
+            'name_bn' => 'ডাঃ মোঃ ফজলুল করিম',
+            'credentials' => 'D.H.M.S (B.H.B), Dhaka',
+            'credentials_bn' => 'ডি.এইচ.এম.এস (বি.এইচ.বি) ঢাকা',
+            'specialty' => 'Chronic disease care',
+            'specialty_bn' => 'দীর্ঘস্থায়ী রোগের চিকিৎসা',
+            'govt_reg_no' => '23941',
+            'is_active' => true,
+        ]);
+
+        $visit = Visit::factory()->finalized()->create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => '2026-12-29',
+            'chief_complaint' => "[Known Allergies / এলার্জি]: Cold\n\n[Chief Complaints / বর্তমান প্রধান লক্ষণ]:",
+            'final_diagnosis' => 'Allergic Rhinitis',
+            'provisional_diagnosis' => 'Sinus Congestion',
+            'diagnosis_notes' => 'Psora-Sycosis; seasonal trigger with morning sneezing.',
+            'physical_generals' => [
+                'thermal_state' => 'chilly',
+                'food_cravings' => ['Warm drinks', 'Sweets'],
+                'food_aversions' => ['Sour foods'],
+            ],
+            'finalized_at' => now(),
+            'finalized_by' => $admin->id,
+            'patient_snapshot' => [
+                'patient_id' => $patient->id,
+                'patient_identifier' => 'A-2026-000001',
+                'name' => $patient->name,
+                'gender' => 'male',
+                'blood_group' => 'B+',
+                'phone' => '01718784114',
+            ],
+            'prescription_authorizer_snapshot' => [
+                'doctor_id' => $doctor->id,
+                'doctor_name' => $doctor->name,
+                'doctor_name_bn' => $doctor->name_bn,
+                'credentials' => $doctor->credentials,
+                'credentials_bn' => $doctor->credentials_bn,
+                'specialty' => $doctor->specialty,
+                'specialty_bn' => $doctor->specialty_bn,
+                'registration_number' => $doctor->govt_reg_no,
+                'authorized_by_user_id' => $admin->id,
+                'authorized_by_name' => $admin->name,
+                'authorized_at' => now()->toISOString(),
+            ],
+        ]);
+
+        $medicine = Medicine::create(['name' => 'Agnus Castus', 'potency' => '30C', 'form' => 'drops']);
+        $pharma = Pharmaceutical::create([
+            'brand_name' => 'Napa',
+            'generic_name' => 'Paracetamol',
+            'strength' => '500mg',
+            'dosage_form' => 'Tablet',
+            'is_active' => true,
+        ]);
+
+        PrescriptionItem::create([
+            'visit_id' => $visit->id,
+            'item_type' => 'remedy',
+            'medicine_id' => $medicine->id,
+            'timing' => ['morning', 'night'],
+            'before_after' => 'before',
+            'dose_qty' => 5,
+            'dose_unit' => 'drops',
+            'dilution_note' => 'with half a cup of water',
+            'duration_mode' => 'continue',
+            'duration_label' => 'Continue',
+            'prescription_version' => 1,
+            'prescription_snapshot' => [
+                'item_type' => 'remedy',
+                'medicine_id' => $medicine->id,
+                'medicine_name' => $medicine->name,
+                'potency' => '30C',
+                'formulation' => 'drops',
+                'authorizer' => ['authorized_by_user_id' => $admin->id, 'authorized_at' => now()->toISOString()],
+                'provenance' => ['kind' => 'prescriber_authorized_capture', 'status' => 'captured_at_authorization'],
+                'directions' => [
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'before',
+                    'dose_qty' => 5,
+                    'dose_unit' => 'drops',
+                    'dilution_note' => 'with half a cup of water',
+                    'duration_mode' => 'continue',
+                    'duration_label' => 'Continue',
+                    'duration_label_bn' => 'চলবে',
+                ],
+            ],
+        ]);
+
+        PrescriptionItem::create([
+            'visit_id' => $visit->id,
+            'item_type' => 'pharmaceutical',
+            'pharmaceutical_id' => $pharma->id,
+            'brand_name' => 'Napa',
+            'generic_name' => 'Paracetamol',
+            'strength' => '500mg',
+            'dosage_form' => 'Tablet',
+            'timing' => ['morning', 'night'],
+            'before_after' => 'after',
+            'dose_qty' => 1,
+            'dose_unit' => 'tablets',
+            'dilution_note' => 'SOS for fever',
+            'duration_days' => 5,
+            'duration_mode' => 'days',
+            'prescription_version' => 1,
+            'prescription_snapshot' => [
+                'item_type' => 'pharmaceutical',
+                'pharmaceutical_id' => $pharma->id,
+                'brand_name' => 'Napa',
+                'generic_name' => 'Paracetamol',
+                'strength' => '500mg',
+                'dosage_form' => 'Tablet',
+                'authorizer' => ['authorized_by_user_id' => $admin->id, 'authorized_at' => now()->toISOString()],
+                'provenance' => ['kind' => 'prescriber_authorized_capture', 'status' => 'captured_at_authorization'],
+                'directions' => [
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'after',
+                    'dose_qty' => 1,
+                    'dose_unit' => 'tablets',
+                    'dilution_note' => 'SOS for fever',
+                    'duration_days' => 5,
+                    'duration_mode' => 'days',
+                ],
+            ],
+        ]);
+
+        $visit->load(['patient', 'doctor', 'prescriptionItems.medicine', 'prescriptionItems.pharmaceutical']);
+        $config = ClinicSetting::defaultPrescriptionConfig();
+
+        $html = view('pdf.prescription', [
+            'visit' => $visit,
+            'vital' => null,
+            'settings' => $settings,
+            'practiceType' => 'integrative_dual',
+            'prescriptionConfig' => $config,
+            'isPrePrinted' => false,
+            'logoBase64' => null,
+            'signatureBase64' => null,
+            'sealBase64' => null,
+        ])->render();
+
+        $this->assertStringContainsString('[Known Allergies / এলার্জি]: Cold', $html);
+        $this->assertStringNotContainsString('[Chief Complaints / বর্তমান প্রধান লক্ষণ]:', $html);
+        $this->assertStringContainsString('Blood:</strong> B+', $html);
+        $this->assertStringContainsString('Chronic disease care', $html);
+        $this->assertStringContainsString('দীর্ঘস্থায়ী রোগের চিকিৎসা', $html);
+        $this->assertStringContainsString('জে বি হোমিও হল', $html);
+        $this->assertStringContainsString('Psora-Sycosis; seasonal trigger with morning sneezing.', $html);
+        $this->assertStringContainsString('Warm drinks, Sweets', $html);
+        $this->assertStringContainsString('Sour foods', $html);
+        $this->assertStringContainsString('1 ট্যাবলেট', $html);
+        $this->assertStringContainsString('SOS for fever', $html);
+        $this->assertStringNotContainsString('((', $html);
+
+        $rendered = app(PdfRendererService::class)->renderHtml($html);
+        $this->assertGreaterThanOrEqual(1, $rendered['pages']);
+        $this->assertStringStartsWith('%PDF-', $rendered['bytes']);
     }
 }

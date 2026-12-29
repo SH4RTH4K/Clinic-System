@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClinicSetting;
 use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\Patient;
@@ -32,6 +33,7 @@ class VisitFinalizationAuthorizationTest extends TestCase
         foreach ([
             'visits.view', 'visits.create', 'visits.update', 'visits.delete', 'visits.amend', 'visits.finalize', 'clinical_records.view',
             'doctors.create', 'doctors.update',
+            'clinic_settings.view', 'clinic_settings.update', 'prescription_options.update',
         ] as $permissionName) {
             Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
         }
@@ -945,6 +947,116 @@ class VisitFinalizationAuthorizationTest extends TestCase
             'visit_id' => $visit->id,
             'amended_by' => $admin->id,
             'reason' => 'Post-departure clinical correction.',
+        ]);
+    }
+
+    public function test_amendment_reason_text_length_is_configurable_across_settings_prescription_options_and_visit_updates(): void
+    {
+        ClinicSetting::create([
+            'clinic_name_en' => 'Configurable Audit Clinic',
+            'phone' => '01700000000',
+            'address' => 'Dhaka',
+            'patient_no_series' => 'A',
+            'patient_no_next' => 1,
+            'doctor_name' => 'Dr. Audit',
+            'doctor_credentials' => 'DHMS',
+            'practice_type' => 'homeopathy',
+        ]);
+
+        $admin = $this->userWithPermissions('Super Admin', ['clinic_settings.view', 'clinic_settings.update', 'prescription_options.update', 'visits.amend']);
+        $doctorUser = $this->userWithPermissions('Doctor', ['visits.view', 'visits.update', 'visits.amend']);
+        $doctor = $this->doctorProfile('Dr. Amend Config', $doctorUser);
+        $patient = Patient::factory()->create();
+        $visit = Visit::factory()->finalized()->create(['patient_id' => $patient->id, 'doctor_id' => $doctor->id]);
+
+        // Rejects max < min via Clinic Settings
+        $this->actingAs($admin)
+            ->post(route('admin.settings.update'), [
+                '_method' => 'put',
+                'clinic_name_en' => 'Configurable Audit Clinic',
+                'phone' => '01700000000',
+                'address' => 'Dhaka',
+                'practice_type' => 'homeopathy',
+                'amendment_reason_min_length' => 30,
+                'amendment_reason_max_length' => 25,
+            ])
+            ->assertSessionHasErrors('amendment_reason_max_length');
+
+        // Configure min = 3, max = 25 via Clinic Settings
+        $this->actingAs($admin)
+            ->post(route('admin.settings.update'), [
+                '_method' => 'put',
+                'clinic_name_en' => 'Configurable Audit Clinic',
+                'phone' => '01700000000',
+                'address' => 'Dhaka',
+                'practice_type' => 'homeopathy',
+                'amendment_reason_min_length' => 3,
+                'amendment_reason_max_length' => 25,
+            ])
+            ->assertRedirect(route('admin.settings.edit'))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($doctorUser)
+            ->get(route('admin.visits.edit', $visit))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('prescriptionConfig.amendment_reason_min_length', 3)
+                ->where('prescriptionConfig.amendment_reason_max_length', 25)
+            );
+
+        // 2 characters fails min:3
+        $this->actingAs($doctorUser)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'chief_complaint' => 'Updated note 1',
+                'amendment_reason' => 'No',
+            ]))
+            ->assertSessionHasErrors('amendment_reason');
+
+        // > 25 characters fails max:25
+        $this->actingAs($doctorUser)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'chief_complaint' => 'Updated note 1',
+                'amendment_reason' => str_repeat('a', 26),
+            ]))
+            ->assertSessionHasErrors('amendment_reason');
+
+        // Exactly 3 characters succeeds under configured min:3
+        $this->actingAs($doctorUser)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'chief_complaint' => 'Updated note 1',
+                'amendment_reason' => 'Fix',
+            ]))
+            ->assertRedirect(route('admin.visits.show', $visit->id));
+
+        $this->assertDatabaseHas('visit_amendments', [
+            'visit_id' => $visit->id,
+            'reason' => 'Fix',
+        ]);
+
+        // Update via Prescription Options to min = 0 (optional) and verify blank amendment succeeds without SQL null error
+        $this->actingAs($admin)
+            ->putJson(route('admin.prescription_options.update'), [
+                'amendment_reason_min_length' => 0,
+                'amendment_reason_max_length' => 100,
+            ])
+            ->assertOk()
+            ->assertJsonPath('prescription_config.amendment_reason_min_length', 0)
+            ->assertJsonPath('prescription_config.amendment_reason_max_length', 100);
+
+        $this->actingAs($doctorUser)
+            ->put(route('admin.visits.update', $visit), $this->visitPayload($patient, [
+                'status' => 'finalized',
+                'chief_complaint' => 'Updated note optional reason',
+                'amendment_reason' => '',
+            ]))
+            ->assertRedirect(route('admin.visits.show', $visit->id));
+
+        $this->assertDatabaseHas('visit_amendments', [
+            'visit_id' => $visit->id,
+            'reason' => '',
         ]);
     }
 
