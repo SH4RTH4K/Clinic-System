@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ClinicSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
@@ -76,8 +77,31 @@ class PrescriptionOptionsWorkstationTest extends TestCase
                 ->has('config.dilution_instructions')
                 ->has('config.duration_presets')
                 ->has('kpis')
+                ->where('practiceType', 'homeopathy')
                 ->where('kpis.default_dose_unit', 'drops')
                 ->where('kpis.default_duration_days', 7)
+            );
+    }
+
+    public function test_workstation_exposes_active_clinic_practice_type(): void
+    {
+        $admin = $this->createUser('Super Admin');
+        ClinicSetting::create([
+            'clinic_name_en' => 'Dual Clinic',
+            'phone' => '01700000000',
+            'address' => 'Bogura',
+            'patient_no_series' => 'DC',
+            'patient_no_next' => 1,
+            'doctor_name' => '',
+            'doctor_credentials' => '',
+            'practice_type' => 'integrative_dual',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.prescription_options.edit'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('practiceType', 'integrative_dual')
             );
     }
 
@@ -180,5 +204,138 @@ class PrescriptionOptionsWorkstationTest extends TestCase
             ->assertJsonPath('message', 'Prescription configuration updated.')
             ->assertJsonPath('prescription_config.default_dose_unit', 'drops')
             ->assertJsonPath('prescription_config.dilution_instructions.0', '১০ বার ঝাঁকিয়ে খাবেন');
+    }
+
+    public function test_update_rejects_default_dose_unit_missing_from_dose_units(): void
+    {
+        $admin = $this->createUser('Super Admin');
+
+        $response = $this->actingAs($admin)->putJson(route('admin.prescription_options.update'), [
+            'timing_options' => [
+                ['key' => 'morning', 'label_en' => 'Morning', 'label_bn' => 'সকাল'],
+            ],
+            'dose_units' => [
+                ['key' => 'drops', 'label_en' => 'Drops', 'label_bn' => 'ফোটা'],
+            ],
+            'meal_relations' => [
+                ['key' => 'before', 'label_en' => 'Before meal', 'label_bn' => 'আগে'],
+            ],
+            'default_duration_days' => 7,
+            'default_dose_qty' => 5,
+            'default_dose_unit' => 'tablets',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['default_dose_unit']);
+    }
+
+    public function test_prescription_options_csv_and_json_export_and_template_contracts(): void
+    {
+        $admin = $this->createUser('Super Admin');
+
+        $csvResponse = $this->actingAs($admin)->get(route('admin.prescription_options.export', ['format' => 'csv']));
+        $csvResponse->assertOk();
+        $csvBody = $csvResponse->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csvBody);
+        $this->assertStringContainsString('SL,Category,Key,"Label En","Label Bn"', $csvBody);
+        $this->assertStringContainsString('1,timing_option,morning,Morning,সকাল', $csvBody);
+        $this->assertStringContainsString('dose_unit,drops,Drops,ফোটা', $csvBody);
+        $this->assertStringContainsString('baseline_default,default_dose_unit,drops,', $csvBody);
+
+        $jsonResponse = $this->actingAs($admin)->get(route('admin.prescription_options.export', ['format' => 'json']));
+        $jsonResponse->assertOk()
+            ->assertJsonStructure([
+                'timing_options',
+                'dose_units',
+                'meal_relations',
+                'dilution_instructions',
+                'duration_presets',
+                'default_duration_days',
+                'default_dose_qty',
+                'default_dose_unit',
+            ]);
+
+        $templateResponse = $this->actingAs($admin)->get(route('admin.prescription_options.import_template'));
+        $templateResponse->assertOk();
+        $templateBody = $templateResponse->streamedContent();
+        $this->assertStringNotContainsString('SL,', $templateBody);
+        $this->assertStringContainsString('Category,Key,"Label En","Label Bn"', $templateBody);
+    }
+
+    public function test_exported_csv_and_json_can_be_reimported_with_skip_and_update_strategies(): void
+    {
+        $admin = $this->createUser('Super Admin');
+
+        // Seed existing settings and export CSV with SL column
+        $csvResponse = $this->actingAs($admin)->get(route('admin.prescription_options.export', ['format' => 'csv']));
+        $csvBody = $csvResponse->streamedContent();
+
+        $appendedCsv = $csvBody."99,timing_option,late_night,Late Night,গভীর রাত\n999,dose_unit,drops,Drops Updated,আপডেট ফোটা\n";
+        $csvFile = UploadedFile::fake()->createWithContent('presets.csv', $appendedCsv);
+
+        // Skip strategy: inserts new 'late_night', leaves existing 'drops' label unchanged
+        $this->actingAs($admin)
+            ->post(route('admin.prescription_options.import'), [
+                'file' => $csvFile,
+                'duplicate_strategy' => 'skip',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $afterSkip = ClinicSetting::firstOrFail()->getPrescriptionConfig();
+        $this->assertTrue(collect($afterSkip['timing_options'])->contains('key', 'late_night'));
+        $this->assertSame('Drops', collect($afterSkip['dose_units'])->firstWhere('key', 'drops')['label_en']);
+
+        // Update strategy: updates existing 'drops' label cleanly without duplication
+        $csvFile2 = UploadedFile::fake()->createWithContent('presets_update.csv', $appendedCsv);
+        $this->actingAs($admin)
+            ->post(route('admin.prescription_options.import'), [
+                'file' => $csvFile2,
+                'duplicate_strategy' => 'update',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $afterUpdate = ClinicSetting::firstOrFail()->getPrescriptionConfig();
+        $this->assertSame('Drops Updated', collect($afterUpdate['dose_units'])->firstWhere('key', 'drops')['label_en']);
+
+        // Structured JSON import adds new instruction & duration cleanly
+        $jsonPayload = json_encode([
+            'timing_options' => [
+                ['key' => 'after_dinner', 'label_en' => 'After Dinner', 'label_bn' => 'রাতের খাবারের পর'],
+            ],
+            'duration_presets' => [45],
+        ], JSON_UNESCAPED_UNICODE);
+        $jsonFile = UploadedFile::fake()->createWithContent('presets.json', $jsonPayload);
+
+        $this->actingAs($admin)
+            ->post(route('admin.prescription_options.import'), [
+                'file' => $jsonFile,
+                'duplicate_strategy' => 'skip',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $afterJson = ClinicSetting::firstOrFail()->getPrescriptionConfig();
+        $this->assertTrue(collect($afterJson['timing_options'])->contains('key', 'after_dinner'));
+        $this->assertContains(45, $afterJson['duration_presets']);
+    }
+
+    public function test_unprivileged_and_view_only_users_cannot_export_or_import_without_permissions(): void
+    {
+        $receptionist = $this->createUser('Receptionist');
+        $this->actingAs($receptionist)
+            ->get(route('admin.prescription_options.export'))
+            ->assertForbidden();
+
+        $doctor = $this->createUser('Doctor'); // has prescription_options.view only
+        $this->actingAs($doctor)
+            ->get(route('admin.prescription_options.export'))
+            ->assertOk();
+
+        $csvFile = UploadedFile::fake()->createWithContent('preset.csv', "Category,Key,Label En,Label Bn\ntiming_option,dawn,Dawn,ভোর\n");
+        $this->actingAs($doctor)
+            ->post(route('admin.prescription_options.import'), ['file' => $csvFile])
+            ->assertForbidden();
     }
 }
