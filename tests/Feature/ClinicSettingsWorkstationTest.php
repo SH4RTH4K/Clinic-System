@@ -223,4 +223,97 @@ class ClinicSettingsWorkstationTest extends TestCase
         $setting = ClinicSetting::first();
         $this->assertEquals('always_open', $setting->visiting_hours_schedule['mode']);
     }
+
+    public function test_public_contact_page_renders_weekly_schedule_with_friday_closed_instead_of_sunday_fallback(): void
+    {
+        $setting = ClinicSetting::firstOrFail();
+        $setting->update([
+            'visiting_hours' => null,
+            'visiting_hours_schedule' => [
+                'mode' => 'selected_hours',
+                'days' => [
+                    'Saturday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Sunday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Monday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Tuesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Wednesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Thursday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Friday' => [],
+                ],
+            ],
+        ]);
+
+        $response = $this->get(route('contact'));
+        $response->assertOk();
+        $response->assertSee('9:00 AM');
+        $response->assertSee('9:00 PM');
+        $response->assertSee('Friday');
+        $response->assertSee('Closed');
+        $response->assertDontSee('Monday - Friday: 9:00 AM - 8:00 PM');
+        $response->assertDontSee('Sunday: Closed');
+
+        // Verify Bangla localization renders শুক্রবার and বন্ধ
+        $bnResponse = $this->withCookie('locale', 'bn')->get(route('contact'));
+        $bnResponse->assertOk();
+        $bnResponse->assertSee('শুক্রবার');
+        $bnResponse->assertSee('বন্ধ');
+    }
+
+    public function test_updating_selected_hours_normalizes_omitted_closed_days_from_formdata(): void
+    {
+        $admin = $this->createSuperAdmin();
+
+        // Simulate FormData omitting empty Friday: [] key
+        $response = $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'clinic_name_en' => 'JB Homeo Hall',
+            'phone' => '01771464664',
+            'address' => 'Sutrapur, Bogura',
+            'visiting_hours_schedule' => [
+                'mode' => 'selected_hours',
+                'days' => [
+                    'Saturday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Sunday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Monday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Tuesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Wednesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Thursday' => [['from' => '09:00', 'to' => '21:00']],
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('admin.settings.edit'));
+
+        $setting = ClinicSetting::firstOrFail();
+        $this->assertArrayHasKey('Friday', $setting->visiting_hours_schedule['days']);
+        $this->assertSame([], $setting->visiting_hours_schedule['days']['Friday']);
+    }
+
+    public function test_staff_appointment_intake_uses_structured_schedule_when_summary_text_is_empty(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $setting = ClinicSetting::firstOrFail();
+        $setting->update([
+            'visiting_hours' => null,
+            'visiting_hours_schedule' => [
+                'mode' => 'selected_hours',
+                'days' => [
+                    'Saturday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Sunday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Monday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Tuesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Wednesday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Thursday' => [['from' => '09:00', 'to' => '21:00']],
+                    'Friday' => [],
+                ],
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.appointment_requests.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/AppointmentRequests/Create')
+                ->where('clinicVisitingHours', "Saturday - Thursday: 9:00 AM - 9:00 PM\nFriday: Closed")
+            );
+    }
 }
