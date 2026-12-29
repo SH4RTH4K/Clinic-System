@@ -173,6 +173,10 @@ Route::post('/system/git-repository/database/migrate', [...])
 - **`UpdatePrescriptionOptionsRequest` & `ImportPrescriptionOptionsRequest`**: Validates preset keys (`distinct:strict`), durations (`1–365`), dose quantity (`0.1–100`), and `Rule::in` referential integrity ensuring `default_dose_unit` matches configured `dose_units.*.key`, alongside `.csv`/`.txt`/`.json` upload bounds (`2 MB`, `skip` / `update` duplicate strategy).
 - **`PrescriptionOptionController`**: Exposes `practiceType` in `edit()`, enforces granular permission checks (`prescription_options.create|update|delete`) via `permissionsForChanges()` on both `update()` and `import()`, streams UTF-8 BOM CSV (`SL` + `Category, Key, Label En, Label Bn` via `CsvDataTransferService::streamNumberedCsv()`), structured JSON exports, and non-`SL` sample templates (`prescription-options/import-template`), and merges tabular CSV/JSON or structured JSON cleanly into `clinic_settings.prescription_config`.
 
+### 5.9 Patient & Catalog Search Endpoint Limits & PII Projection
+- **`PatientController::search` (`/admin/patients/search`)**: Validates `q` (`required|string|min:2|max:100`) and optional `limit` (`nullable|integer|min:1|max:50`, defaulting to `50`) so broad prefix lookups (`017`, `a`) supply well over 10 scrollable patient matches to `Visits/Create`, `Visits/Edit`, `Billing/Create`, `Queue/Create`, and `AppointmentRequests/Create` while strictly omitting `known_allergies`, `address`, and `dob` from lightweight autocomplete JSON payloads.
+- **Dispensary & Clinical Catalog Autocomplete Limits**: `InvoiceController::searchBatches()`, `LabInvestigationController::search()`, `ManufacturerController::search()`, and `PharmaceuticalController::search()` consistently enforce `limit(50)` with deterministic ordering so interactive scrollable dropdowns never truncate below or near 10 results.
+
 ---
 
 ## 6. Performance & Scalability Targets

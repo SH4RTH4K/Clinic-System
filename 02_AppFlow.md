@@ -960,5 +960,19 @@ flowchart TD
     ValidateUpdate & ValidateImport --> PersistConfig["Persist validated clinic_settings.prescription_config"]
 ```
 
+---
+
+## 20. Searchable Select & >= 10-Item Scrollable Dropdown Flow (`[x] Done`)
+
+```mermaid
+flowchart TD
+    Trigger["Clinician / Staff opens or types in Searchable Input (Patient, Batch, Doctor, Remedy, Pharma, Lab, Manufacturer)"] --> Source{"Lookup Source"}
+    Source -- "Async Endpoint (/admin/patients/search, search-batches, lab, pharma, manufacturer)" --> BackendCap["Backend Query Limit: 50 Records (Patient search supports ?limit=1..50; PII fields excluded)"]
+    Source -- "In-Memory / SearchableCombobox Props" --> ClientCap["maxResults=150 Default (61 Labs Uncut; 345 Medicines Show 'Showing 150 of 345 Matches' Header)"]
+    BackendCap & ClientCap --> CardSurface["Parent Card Overflow Guard: Visits Section 1 & Rx Cards Use overflow-visible + rounded-t-xl"]
+    CardSurface --> ViewportList["Scrollable Listbox (role='listbox' + Match Count Header): ~10 Full Rows Visible Desktop/Tablet, <=62vh-68vh Mobile Touch Scroll, 0px Clipping"]
+    ViewportList --> Interaction["Mouse Click OR ArrowUp/ArrowDown/Enter/Escape Keyboard Selection"]
+```
+
 
 
