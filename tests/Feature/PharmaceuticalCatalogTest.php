@@ -266,4 +266,42 @@ class PharmaceuticalCatalogTest extends TestCase
             'batch_number' => 'PROGUT-BATCH-01',
         ]);
     }
+
+    public function test_pharmaceuticals_index_exposes_pagination_from_offset_and_csv_export_includes_sl(): void
+    {
+        for ($i = 1; $i <= 17; $i++) {
+            Pharmaceutical::create([
+                'brand_name' => sprintf('Brand-%02d', $i),
+                'generic_name' => 'Generic Formula',
+                'dosage_form' => 'Tablet',
+                'strength' => '500mg',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.pharmaceuticals.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('pharmaceuticals.from', 16)
+                ->where('pharmaceuticals.to', 17)
+                ->where('pharmaceuticals.total', 17)
+                ->has('pharmaceuticals.data', 2)
+            );
+
+        $exportResponse = $this->actingAs($this->superAdmin)
+            ->get(route('admin.pharmaceuticals.export'));
+
+        $exportResponse->assertOk();
+        $cleanCsv = ltrim($exportResponse->streamedContent(), "\xEF\xBB\xBF");
+        $lines = array_values(array_filter(preg_split('/\R/', trim($cleanCsv)) ?: []));
+
+        $this->assertSame('SL', str_getcsv($lines[0])[0]);
+        $this->assertSame('ID', str_getcsv($lines[0])[1]);
+        $this->assertSame('Brand Name', str_getcsv($lines[0])[2]);
+        $this->assertSame('1', str_getcsv($lines[1])[0]);
+        $this->assertSame('Brand-01', str_getcsv($lines[1])[2]);
+        $this->assertSame('2', str_getcsv($lines[2])[0]);
+        $this->assertSame('Brand-02', str_getcsv($lines[2])[2]);
+    }
 }

@@ -10,6 +10,7 @@ use Database\Seeders\MedicineSeeder;
 use Database\Seeders\SymptomMedicineMapSeeder;
 use Database\Seeders\SymptomSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -189,6 +190,12 @@ class MedicineWorkstationTest extends TestCase
             'form' => 'drops',
             'is_active' => true,
         ]);
+        Medicine::create([
+            'name' => 'Arnica Montana',
+            'potency' => '30C',
+            'form' => 'pills',
+            'is_active' => true,
+        ]);
 
         $response = $this->actingAs($this->authorizedUser)
             ->get(route('admin.medicines.export'));
@@ -198,9 +205,61 @@ class MedicineWorkstationTest extends TestCase
         $this->assertStringContainsString('homeopathic-medicines-catalog-', (string) $response->headers->get('content-disposition'));
 
         $content = $response->streamedContent();
-        $this->assertStringContainsString('Remedy Name', $content);
-        $this->assertStringContainsString('Lycopodium', $content);
-        $this->assertStringContainsString('1M', $content);
+        $cleanCsv = ltrim($content, "\xEF\xBB\xBF");
+        $lines = array_values(array_filter(preg_split('/\R/', trim($cleanCsv)) ?: []));
+
+        $this->assertSame('SL', str_getcsv($lines[0])[0]);
+        $this->assertSame('Remedy Name', str_getcsv($lines[0])[1]);
+        $this->assertSame('1', str_getcsv($lines[1])[0]);
+        $this->assertSame('Arnica Montana', str_getcsv($lines[1])[1]);
+        $this->assertSame('2', str_getcsv($lines[2])[0]);
+        $this->assertSame('Lycopodium', str_getcsv($lines[2])[1]);
+
+        $reimportCsv = implode("\n", [
+            'SL,Remedy Name,Potency,Form,Is Active',
+            '99,Pulsatilla,200C,drops,1',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('reimport-with-sl.csv', $reimportCsv);
+
+        $this->actingAs($this->authorizedUser)
+            ->post(route('admin.medicines.import'), [
+                'file' => $file,
+                'duplicate_strategy' => 'skip',
+            ])
+            ->assertRedirect(route('admin.medicines.index'));
+
+        $this->assertDatabaseHas('medicines', ['name' => 'Pulsatilla', 'potency' => '200C']);
+    }
+
+    public function test_medicines_index_exposes_continuous_pagination_from_offsets_for_serial_column(): void
+    {
+        for ($i = 1; $i <= 18; $i++) {
+            Medicine::create([
+                'name' => sprintf('Test Remedy %02d', $i),
+                'potency' => '30C',
+                'form' => 'drops',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->authorizedUser)
+            ->get(route('admin.medicines.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('medicines.from', 1)
+                ->where('medicines.to', 15)
+                ->where('medicines.total', 18)
+            );
+
+        $this->actingAs($this->authorizedUser)
+            ->get(route('admin.medicines.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('medicines.from', 16)
+                ->where('medicines.to', 18)
+                ->where('medicines.total', 18)
+                ->has('medicines.data', 3)
+            );
     }
 
     public function test_medicine_can_be_soft_deactivated(): void
