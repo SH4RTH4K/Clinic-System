@@ -11,6 +11,8 @@ export default function PrescriptionConfigModal({
     onClose = () => {},
     initialConfig = {},
     onConfigSaved = () => {},
+    onConfigChange = () => {},
+    hasUnsavedChanges = false,
     inline = false,
 }) {
     const can = usePermission();
@@ -18,6 +20,7 @@ export default function PrescriptionConfigModal({
     const canUpdate = can('prescription_options.update');
     const canDelete = can('prescription_options.delete');
     const canSave = canCreate || canUpdate || canDelete;
+    const canRenameKey = canCreate && canDelete;
 
     const defaultConfig = {
         timing_options: [
@@ -64,25 +67,32 @@ export default function PrescriptionConfigModal({
         default_dose_unit: 'drops',
     };
 
-    const [config, setConfig] = useState({
-        ...defaultConfig,
-        ...initialConfig,
+    const normalizeIncomingConfig = (incoming) => ({
+        timing_options: incoming?.timing_options || defaultConfig.timing_options,
+        dose_units: incoming?.dose_units || defaultConfig.dose_units,
+        meal_relations: incoming?.meal_relations || defaultConfig.meal_relations,
+        dilution_instructions: incoming?.dilution_instructions || defaultConfig.dilution_instructions,
+        duration_presets: incoming?.duration_presets || defaultConfig.duration_presets,
+        default_duration_days: incoming?.default_duration_days ?? defaultConfig.default_duration_days,
+        default_dose_qty: incoming?.default_dose_qty ?? defaultConfig.default_dose_qty,
+        default_dose_unit: incoming?.default_dose_unit || defaultConfig.default_dose_unit,
     });
+
+    const [config, setConfig] = useState(() => normalizeIncomingConfig(initialConfig));
 
     useEffect(() => {
         if (initialConfig && Object.keys(initialConfig).length > 0) {
-            setConfig({
-                timing_options: initialConfig.timing_options || defaultConfig.timing_options,
-                dose_units: initialConfig.dose_units || defaultConfig.dose_units,
-                meal_relations: initialConfig.meal_relations || defaultConfig.meal_relations,
-                dilution_instructions: initialConfig.dilution_instructions || defaultConfig.dilution_instructions,
-                duration_presets: initialConfig.duration_presets || defaultConfig.duration_presets,
-                default_duration_days: initialConfig.default_duration_days ?? defaultConfig.default_duration_days,
-                default_dose_qty: initialConfig.default_dose_qty ?? defaultConfig.default_dose_qty,
-                default_dose_unit: initialConfig.default_dose_unit || defaultConfig.default_dose_unit,
-            });
+            setConfig(normalizeIncomingConfig(initialConfig));
         }
     }, [initialConfig, isOpen]);
+
+    const updateConfigState = (updater) => {
+        setConfig((prev) => {
+            const next = typeof updater === 'function' ? updater(prev) : updater;
+            onConfigChange(next);
+            return next;
+        });
+    };
 
     const [activeTab, setActiveTab] = useState('timing'); // 'timing' | 'dose' | 'instructions' | 'duration'
     const [saving, setSaving] = useState(false);
@@ -90,7 +100,7 @@ export default function PrescriptionConfigModal({
     const [errorMsg, setErrorMsg] = useState('');
     const [pendingDelete, setPendingDelete] = useState(null);
 
-    // ── Search Parameter Filter Across All Tabs ────────────────────────────────
+    // ── Search Filter Across All Tabs ─────────────────────────────────────────
     const [presetSearch, setPresetSearch] = useState('');
     const query = presetSearch.toLowerCase().trim();
 
@@ -182,7 +192,7 @@ export default function PrescriptionConfigModal({
             'চিনির বড়িতে করে সেব্য (on medicated cane sugar globules)',
         ];
 
-        setConfig((prev) => {
+        updateConfigState((prev) => {
             const mergedTimings = [...prev.timing_options];
             homeoTimings.forEach((ht) => {
                 if (!mergedTimings.some((t) => t.key === ht.key)) mergedTimings.push(ht);
@@ -229,7 +239,7 @@ export default function PrescriptionConfigModal({
             { key: '30_min_before', label_en: '30 min before meal', label_bn: 'খাবারের ৩০ মিনিট পূর্বে' },
         ];
 
-        setConfig((prev) => {
+        updateConfigState((prev) => {
             const mergedUnits = [...prev.dose_units];
             allopathUnits.forEach((au) => {
                 if (!mergedUnits.some((u) => u.key === au.key)) mergedUnits.push(au);
@@ -250,9 +260,14 @@ export default function PrescriptionConfigModal({
 
     const resetToDefaults = () => {
         if (!canCreate && !canUpdate) return;
-        setConfig({ ...defaultConfig });
+        updateConfigState({ ...defaultConfig });
         setPresetSearch('');
         setErrorMsg('');
+    };
+
+    const discardStagedChanges = () => {
+        updateConfigState(normalizeIncomingConfig(initialConfig));
+        clearAllEdits();
     };
 
     // ── 1. Timing Options State & Handlers ─────────────────────────────────────
@@ -263,13 +278,16 @@ export default function PrescriptionConfigModal({
     const addTiming = (e) => {
         if (!canCreate) return;
         if (e && e.preventDefault) e.preventDefault();
-        if (!newTiming.key || !newTiming.label_en) return;
+        if (!newTiming.key.trim() || !newTiming.label_en.trim()) {
+            setErrorMsg('Timing Key and English Label are required.');
+            return;
+        }
         const normalizedKey = newTiming.key.toLowerCase().trim().replace(/\s+/g, '_');
         if (config.timing_options.some((t) => t.key === normalizedKey)) {
             setErrorMsg(`Timing key "${normalizedKey}" already exists.`);
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             timing_options: [
                 ...prev.timing_options,
@@ -286,7 +304,7 @@ export default function PrescriptionConfigModal({
             setErrorMsg('At least one timing option must remain.');
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             timing_options: prev.timing_options.filter((t) => t.key !== keyToRemove),
         }));
@@ -308,7 +326,9 @@ export default function PrescriptionConfigModal({
             setErrorMsg('Key and English label are required.');
             return;
         }
-        const normalizedKey = key.toLowerCase().trim().replace(/\s+/g, '_');
+        const normalizedKey = canRenameKey
+            ? key.toLowerCase().trim().replace(/\s+/g, '_')
+            : config.timing_options[editingTimingIndex]?.key;
         const existingIndex = config.timing_options.findIndex((t) => t.key === normalizedKey);
         if (existingIndex !== -1 && existingIndex !== editingTimingIndex) {
             setErrorMsg(`Timing key "${normalizedKey}" already exists.`);
@@ -320,7 +340,7 @@ export default function PrescriptionConfigModal({
             label_en: label_en.trim(),
             label_bn: (label_bn || '').trim(),
         };
-        setConfig((prev) => ({ ...prev, timing_options: updated }));
+        updateConfigState((prev) => ({ ...prev, timing_options: updated }));
         setEditingTimingIndex(null);
         setErrorMsg('');
     };
@@ -338,13 +358,16 @@ export default function PrescriptionConfigModal({
     const addMealRelation = (e) => {
         if (!canCreate) return;
         if (e && e.preventDefault) e.preventDefault();
-        if (!newMealRelation.key || !newMealRelation.label_en) return;
+        if (!newMealRelation.key.trim() || !newMealRelation.label_en.trim()) {
+            setErrorMsg('Meal relation Key and English Label are required.');
+            return;
+        }
         const normalizedKey = newMealRelation.key.toLowerCase().trim().replace(/\s+/g, '_');
         if ((config.meal_relations || []).some((m) => m.key === normalizedKey)) {
             setErrorMsg(`Meal relation key "${normalizedKey}" already exists.`);
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             meal_relations: [
                 ...(prev.meal_relations || []),
@@ -361,7 +384,7 @@ export default function PrescriptionConfigModal({
             setErrorMsg('At least one meal relation must remain.');
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             meal_relations: prev.meal_relations.filter((m) => m.key !== keyToRemove),
         }));
@@ -383,7 +406,9 @@ export default function PrescriptionConfigModal({
             setErrorMsg('Key and English label are required.');
             return;
         }
-        const normalizedKey = key.toLowerCase().trim().replace(/\s+/g, '_');
+        const normalizedKey = canRenameKey
+            ? key.toLowerCase().trim().replace(/\s+/g, '_')
+            : config.meal_relations[editingMealRelationIndex]?.key;
         const existingIndex = (config.meal_relations || []).findIndex((m) => m.key === normalizedKey);
         if (existingIndex !== -1 && existingIndex !== editingMealRelationIndex) {
             setErrorMsg(`Meal relation key "${normalizedKey}" already exists.`);
@@ -395,7 +420,7 @@ export default function PrescriptionConfigModal({
             label_en: label_en.trim(),
             label_bn: (label_bn || '').trim(),
         };
-        setConfig((prev) => ({ ...prev, meal_relations: updated }));
+        updateConfigState((prev) => ({ ...prev, meal_relations: updated }));
         setEditingMealRelationIndex(null);
         setErrorMsg('');
     };
@@ -413,13 +438,16 @@ export default function PrescriptionConfigModal({
     const addDoseUnit = (e) => {
         if (!canCreate) return;
         if (e && e.preventDefault) e.preventDefault();
-        if (!newDoseUnit.key || !newDoseUnit.label_en) return;
+        if (!newDoseUnit.key.trim() || !newDoseUnit.label_en.trim()) {
+            setErrorMsg('Dose unit Key and English Label are required.');
+            return;
+        }
         const normalizedKey = newDoseUnit.key.toLowerCase().trim().replace(/\s+/g, '_');
         if (config.dose_units.some((u) => u.key === normalizedKey)) {
             setErrorMsg(`Dose unit key "${normalizedKey}" already exists.`);
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             dose_units: [
                 ...prev.dose_units,
@@ -437,10 +465,10 @@ export default function PrescriptionConfigModal({
             return;
         }
         if (keyToRemove === config.default_dose_unit) {
-            setErrorMsg(`Cannot remove "${keyToRemove}" because it is currently selected as the Default Dose Unit. Please change the default under Tab 4 first.`);
+            setErrorMsg(`Cannot remove "${keyToRemove}" because it is currently selected as the Default Dose Unit. Change the default under Tab 4 first.`);
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             dose_units: prev.dose_units.filter((u) => u.key !== keyToRemove),
         }));
@@ -462,7 +490,9 @@ export default function PrescriptionConfigModal({
             setErrorMsg('Key and English label are required.');
             return;
         }
-        const normalizedKey = key.toLowerCase().trim().replace(/\s+/g, '_');
+        const normalizedKey = canRenameKey
+            ? key.toLowerCase().trim().replace(/\s+/g, '_')
+            : config.dose_units[editingDoseUnitIndex]?.key;
         const existingIndex = config.dose_units.findIndex((u) => u.key === normalizedKey);
         if (existingIndex !== -1 && existingIndex !== editingDoseUnitIndex) {
             setErrorMsg(`Dose unit key "${normalizedKey}" already exists.`);
@@ -476,13 +506,12 @@ export default function PrescriptionConfigModal({
             label_bn: (label_bn || '').trim(),
         };
 
-        // If the edited key was the default, update default_dose_unit as well
         let newDefault = config.default_dose_unit;
         if (oldKey === config.default_dose_unit && normalizedKey !== oldKey) {
             newDefault = normalizedKey;
         }
 
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             dose_units: updated,
             default_dose_unit: newDefault,
@@ -504,12 +533,15 @@ export default function PrescriptionConfigModal({
     const addInstruction = (e) => {
         if (!canCreate) return;
         if (e && e.preventDefault) e.preventDefault();
-        if (!newInstruction.trim()) return;
+        if (!newInstruction.trim()) {
+            setErrorMsg('Please enter instruction text before adding.');
+            return;
+        }
         if (config.dilution_instructions.includes(newInstruction.trim())) {
             setErrorMsg('Instruction already exists.');
             return;
         }
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             dilution_instructions: [...prev.dilution_instructions, newInstruction.trim()],
         }));
@@ -519,7 +551,7 @@ export default function PrescriptionConfigModal({
 
     const removeInstruction = (indexToRemove) => {
         if (!canDelete) return;
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             dilution_instructions: prev.dilution_instructions.filter((_, i) => i !== indexToRemove),
         }));
@@ -542,7 +574,7 @@ export default function PrescriptionConfigModal({
         }
         const updated = [...config.dilution_instructions];
         updated[editingInstructionIndex] = editingInstructionText.trim();
-        setConfig((prev) => ({ ...prev, dilution_instructions: updated }));
+        updateConfigState((prev) => ({ ...prev, dilution_instructions: updated }));
         setEditingInstructionIndex(null);
         setErrorMsg('');
     };
@@ -561,13 +593,16 @@ export default function PrescriptionConfigModal({
         if (!canCreate) return;
         if (e && e.preventDefault) e.preventDefault();
         const days = parseInt(newDuration, 10);
-        if (isNaN(days) || days < 1 || days > 365) return;
+        if (isNaN(days) || days < 1 || days > 365) {
+            setErrorMsg('Enter a duration between 1 and 365 days.');
+            return;
+        }
         if (config.duration_presets.includes(days)) {
             setErrorMsg(`Duration ${days} days is already in presets.`);
             return;
         }
         const updated = [...config.duration_presets, days].sort((a, b) => a - b);
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             duration_presets: updated,
         }));
@@ -577,7 +612,7 @@ export default function PrescriptionConfigModal({
 
     const removeDurationPreset = (daysToRemove) => {
         if (!canDelete) return;
-        setConfig((prev) => ({
+        updateConfigState((prev) => ({
             ...prev,
             duration_presets: prev.duration_presets.filter((d) => d !== daysToRemove),
         }));
@@ -632,7 +667,7 @@ export default function PrescriptionConfigModal({
         const updated = [...config.duration_presets];
         updated[editingDurationIndex] = days;
         updated.sort((a, b) => a - b);
-        setConfig((prev) => ({ ...prev, duration_presets: updated }));
+        updateConfigState((prev) => ({ ...prev, duration_presets: updated }));
         setEditingDurationIndex(null);
         setErrorMsg('');
     };
@@ -645,6 +680,27 @@ export default function PrescriptionConfigModal({
     // ── Save to Backend ──────────────────────────────────────────────────────
     const saveConfiguration = () => {
         if (!canSave) return;
+
+        const durDays = Number(config.default_duration_days);
+        if (!Number.isInteger(durDays) || durDays < 1 || durDays > 365) {
+            setErrorMsg('Default duration must be a whole number between 1 and 365 days.');
+            setActiveTab('duration');
+            return;
+        }
+
+        const doseQty = Number(config.default_dose_qty);
+        if (Number.isNaN(doseQty) || doseQty < 0.1 || doseQty > 100) {
+            setErrorMsg('Default dose quantity must be between 0.1 and 100.');
+            setActiveTab('duration');
+            return;
+        }
+
+        if (!(config.dose_units || []).some((u) => u.key === config.default_dose_unit)) {
+            setErrorMsg('Default dose unit must match one of the configured dose units in Tab 2.');
+            setActiveTab('duration');
+            return;
+        }
+
         setSaving(true);
         setErrorMsg('');
         setSavedNotice(false);
@@ -667,31 +723,35 @@ export default function PrescriptionConfigModal({
             })
             .catch((err) => {
                 setSaving(false);
-                const message = err.response?.data?.message || 'Failed to save configuration. Please try again.';
+                const validationErrors = err.response?.data?.errors;
+                const firstErr = validationErrors ? Object.values(validationErrors).flat()[0] : null;
+                const message = firstErr || err.response?.data?.message || 'Failed to save configuration. Please try again.';
                 setErrorMsg(message);
             });
     };
 
+    const doseTabMatches = filteredMealRelations.length + filteredDoseUnits.length;
+
     const content = (
         <div className="space-y-5">
             {/* Header info */}
-            <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="border-b border-gray-100 pb-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
-                    <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <h2 id="rx-config-heading" className="text-base font-bold text-gray-900 flex items-center gap-2">
                         <span>⚙️</span> Prescription Options &amp; Presets Configuration
-                    </h3>
-                    <p className="text-xs text-gray-500 mt-0.5">
+                    </h2>
+                    <p className="text-xs text-gray-600 mt-0.5">
                         Configure available timings, meal relations, dose units, dilution instructions, and duration presets.
                     </p>
                 </div>
 
                 {/* 1-Click Fast-Track Preset Packs Toolbar */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         onClick={applyHomeopathyPack}
                         disabled={!canCreate && !canUpdate}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition inline-flex items-center gap-1 shadow-2xs"
+                        className="min-h-[44px] lg:min-h-[32px] px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100 transition inline-flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
                         title="Load classical homeopathic dilution and succussion presets"
                     >
                         <span>🌿</span> Homeopathy Pack
@@ -700,7 +760,7 @@ export default function PrescriptionConfigModal({
                         type="button"
                         onClick={applyAllopathyPack}
                         disabled={!canCreate && !canUpdate}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 transition inline-flex items-center gap-1 shadow-2xs"
+                        className="min-h-[44px] lg:min-h-[32px] px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-50 text-blue-900 border border-blue-300 hover:bg-blue-100 transition inline-flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
                         title="Load general practice capsules, syrups, sachets, and meal rules"
                     >
                         <span>💊</span> Allopathy Pack
@@ -709,7 +769,7 @@ export default function PrescriptionConfigModal({
                         type="button"
                         onClick={resetToDefaults}
                         disabled={!canCreate && !canUpdate}
-                        className="px-2 py-1 text-xs font-medium rounded-md bg-gray-50 text-gray-600 border border-gray-200 hover:bg-gray-100 transition inline-flex items-center gap-1"
+                        className="min-h-[44px] lg:min-h-[32px] px-3 py-1.5 text-xs font-semibold rounded-md bg-gray-100 text-gray-800 border border-gray-300 hover:bg-gray-200 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         title="Reset all settings to initial safe defaults"
                     >
                         <span>🔄</span> Defaults
@@ -719,135 +779,168 @@ export default function PrescriptionConfigModal({
 
             {/* Error or Success notification */}
             {errorMsg && (
-                <div className="rounded-md bg-red-50 p-3 text-xs text-red-700 border border-red-200 flex items-center justify-between">
+                <div role="alert" className="rounded-md bg-red-50 p-3 text-xs text-red-800 border border-red-200 flex items-center justify-between gap-2">
                     <span>{errorMsg}</span>
-                    <button type="button" onClick={() => setErrorMsg('')} className="font-bold text-red-500 hover:text-red-700">✕</button>
+                    <button
+                        type="button"
+                        onClick={() => setErrorMsg('')}
+                        aria-label="Dismiss error message"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center font-bold text-red-700 hover:text-red-900 rounded cursor-pointer"
+                    >
+                        ✕
+                    </button>
                 </div>
             )}
             {savedNotice && (
-                <div className="rounded-md bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 border border-emerald-200 flex items-center gap-2">
+                <div role="status" className="rounded-md bg-emerald-50 p-3 text-xs font-semibold text-emerald-900 border border-emerald-200 flex items-center gap-2">
                     <span>✓</span> Configuration saved successfully!
                 </div>
             )}
 
             {/* Real-Time Preset Search Filter Bar */}
             <div className="relative">
+                <label htmlFor="preset-search" className="sr-only">
+                    Search prescription presets
+                </label>
                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                    <svg className="h-4 w-4 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
+                    <svg className="h-4 w-4 text-gray-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                         <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
                     </svg>
                 </div>
                 <input
+                    id="preset-search"
+                    name="preset_search"
                     type="text"
+                    aria-label="Search presets by English, Bengali, or key"
                     value={presetSearch}
                     onChange={(e) => setPresetSearch(e.target.value)}
-                    placeholder="Search presets by English, Bengali, or key (e.g. ঝাঁকি, drops, সকাল, 30_min)..."
-                    className="w-full pl-9 pr-10 py-2 border border-gray-300 rounded-lg text-xs focus:ring-teal-500 focus:border-teal-500 bg-white shadow-2xs"
+                    placeholder="Search EN, BN, key, or days..."
+                    className="w-full pl-9 pr-10 py-2.5 lg:py-2 border border-gray-300 rounded-lg text-xs focus:ring-teal-600 focus:border-teal-600 bg-white shadow-2xs"
                 />
                 {presetSearch && (
                     <button
                         type="button"
                         onClick={() => setPresetSearch('')}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 text-xs font-bold"
+                        aria-label="Clear preset search"
+                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-600 hover:text-gray-900 text-xs font-bold cursor-pointer"
                     >
                         ✕
                     </button>
                 )}
             </div>
 
-            {/* Navigation Tabs (Responsive grid, no horizontal scrollbar) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-gray-100 p-1.5 rounded-lg text-xs font-semibold">
+            {/* Navigation Tabs (2x2 below lg so 768px Tablet sidebar never squishes 4 cols; 4-col on lg+) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 bg-gray-100 p-1.5 rounded-lg text-xs font-semibold">
                 <button
                     type="button"
                     onClick={() => { setActiveTab('timing'); clearAllEdits(); }}
-                    className={`py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
+                    className={`min-h-[48px] py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
                         activeTab === 'timing'
-                            ? 'bg-white text-teal-800 font-bold shadow-xs'
-                            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            ? 'bg-white text-teal-900 font-bold shadow-xs'
+                            : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200/60'
                     }`}
                 >
-                    <span>1. Timing ({config.timing_options.length})</span>
-                    <span className="text-[10px] text-gray-500 font-normal">খাওয়ার সময়</span>
+                    <span>
+                        1. Timing ({config.timing_options.length})
+                        {query && <span className="ml-1 text-[10px] font-bold text-teal-800">[{filteredTimings.length}]</span>}
+                    </span>
+                    <span className="text-[11px] text-gray-600 font-normal">খাওয়ার সময়</span>
                 </button>
                 <button
                     type="button"
                     onClick={() => { setActiveTab('dose'); clearAllEdits(); }}
-                    className={`py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
+                    className={`min-h-[48px] py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
                         activeTab === 'dose'
-                            ? 'bg-white text-teal-800 font-bold shadow-xs'
-                            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            ? 'bg-white text-teal-900 font-bold shadow-xs'
+                            : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200/60'
                     }`}
                 >
-                    <span>2. Meal &amp; Dose ({(config.meal_relations?.length || 0) + config.dose_units.length})</span>
-                    <span className="text-[10px] text-gray-500 font-normal">খাবার সম্পর্ক ও ডোজ</span>
+                    <span>
+                        2. Meal &amp; Dose ({(config.meal_relations?.length || 0) + config.dose_units.length})
+                        {query && <span className="ml-1 text-[10px] font-bold text-teal-800">[{doseTabMatches}]</span>}
+                    </span>
+                    <span className="text-[11px] text-gray-600 font-normal">খাবার সম্পর্ক ও ডোজ</span>
                 </button>
                 <button
                     type="button"
                     onClick={() => { setActiveTab('instructions'); clearAllEdits(); }}
-                    className={`py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
+                    className={`min-h-[48px] py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
                         activeTab === 'instructions'
-                            ? 'bg-white text-teal-800 font-bold shadow-xs'
-                            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            ? 'bg-white text-teal-900 font-bold shadow-xs'
+                            : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200/60'
                     }`}
                 >
-                    <span>3. Instructions ({config.dilution_instructions.length})</span>
-                    <span className="text-[10px] text-gray-500 font-normal">সেবনবিধি ও ডিলিউশন</span>
+                    <span>
+                        3. Instructions ({config.dilution_instructions.length})
+                        {query && <span className="ml-1 text-[10px] font-bold text-teal-800">[{filteredInstructions.length}]</span>}
+                    </span>
+                    <span className="text-[11px] text-gray-600 font-normal">সেবনবিধি ও ডিলিউশন</span>
                 </button>
                 <button
                     type="button"
                     onClick={() => { setActiveTab('duration'); clearAllEdits(); }}
-                    className={`py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
+                    className={`min-h-[48px] py-2 px-2.5 rounded-md text-center transition cursor-pointer flex flex-col items-center justify-center ${
                         activeTab === 'duration'
-                            ? 'bg-white text-teal-800 font-bold shadow-xs'
-                            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            ? 'bg-white text-teal-900 font-bold shadow-xs'
+                            : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200/60'
                     }`}
                 >
-                    <span>4. Duration &amp; Defaults</span>
-                    <span className="text-[10px] text-gray-500 font-normal">মেয়াদ ও ডিফল্ট সেটিংস</span>
+                    <span>
+                        4. Duration &amp; Defaults
+                        {query && <span className="ml-1 text-[10px] font-bold text-teal-800">[{filteredDurations.length}]</span>}
+                    </span>
+                    <span className="text-[11px] text-gray-600 font-normal">মেয়াদ ও ডিফল্ট সেটিংস</span>
                 </button>
             </div>
 
             {/* ── Tab 1: Timing Options ──────────────────────────────────────── */}
             {activeTab === 'timing' && (
                 <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs text-gray-600">
-                        <p>These options appear as checkboxes for each prescribed medicine row. You can add, edit, or delete items.</p>
-                        {query && <span className="font-semibold text-teal-700">Matching {filteredTimings.length} of {config.timing_options.length}</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-700">
+                        <p>These options appear as checkboxes for each prescribed medicine row. Add, edit, or delete presets below.</p>
+                        {query && <span className="font-semibold text-teal-800">Matching {filteredTimings.length} of {config.timing_options.length}</span>}
                     </div>
 
                     <div className="divide-y divide-gray-100 border border-gray-200 rounded-md bg-white">
                         {filteredTimings.length === 0 ? (
-                            <div className="p-4 text-center text-xs text-gray-400">No timing options match &quot;{presetSearch}&quot;.</div>
+                            <div className="p-4 text-center text-xs text-gray-600">No timing options match &quot;{presetSearch}&quot;.</div>
                         ) : (
                             filteredTimings.map((t, idx) => {
                                 const originalIndex = config.timing_options.findIndex((item) => item.key === t.key);
+                                const slNumber = originalIndex + 1;
                                 return (
-                                    <div key={t.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/50">
+                                    <div key={t.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/60">
                                         {editingTimingIndex === originalIndex ? (
-                                            <div className="bg-teal-50/60 p-3 rounded-lg border border-teal-200 space-y-2">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                                                        Edit Timing Option #{originalIndex + 1}
+                                            <div className="bg-teal-50/70 p-3 rounded-lg border border-teal-200 space-y-2.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                                    <span className="text-[11px] font-bold text-teal-900 uppercase tracking-wider">
+                                                        Edit Timing Option #{slNumber}
                                                     </span>
-                                                    <span className="text-[10px] text-gray-500">Press Enter to save, Esc to cancel</span>
+                                                    <span className="text-[11px] text-gray-600">Press Enter to update, Esc to cancel</span>
                                                 </div>
-                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
                                                     <div>
-                                                        <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Key</label>
+                                                        <label htmlFor={`edit-timing-key-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Key</label>
                                                         <input
+                                                            id={`edit-timing-key-${originalIndex}`}
+                                                            name={`edit_timing_key_${originalIndex}`}
                                                             type="text"
                                                             value={editingTimingData.key}
+                                                            disabled={!canRenameKey}
+                                                            title={canRenameKey ? 'Renaming a key may affect draft prescriptions using the old key' : 'Renaming keys requires create and delete permissions'}
                                                             onChange={(e) => setEditingTimingData({ ...editingTimingData, key: e.target.value })}
                                                             onKeyDown={(e) => {
                                                                 if (e.key === 'Enter') { e.preventDefault(); saveEditingTiming(); }
                                                                 if (e.key === 'Escape') { e.preventDefault(); cancelEditingTiming(); }
                                                             }}
-                                                            className="w-full rounded text-xs border-gray-300 font-mono bg-white"
+                                                            className={`w-full rounded text-xs border-gray-300 font-mono ${canRenameKey ? 'bg-white' : 'bg-gray-100 text-gray-600 cursor-not-allowed'}`}
                                                         />
                                                     </div>
                                                     <div>
-                                                        <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">English Label</label>
+                                                        <label htmlFor={`edit-timing-en-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">English Label</label>
                                                         <input
+                                                            id={`edit-timing-en-${originalIndex}`}
+                                                            name={`edit_timing_en_${originalIndex}`}
                                                             type="text"
                                                             value={editingTimingData.label_en}
                                                             onChange={(e) => setEditingTimingData({ ...editingTimingData, label_en: e.target.value })}
@@ -859,8 +952,10 @@ export default function PrescriptionConfigModal({
                                                         />
                                                     </div>
                                                     <div>
-                                                        <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Bengali Label</label>
+                                                        <label htmlFor={`edit-timing-bn-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Bengali Label</label>
                                                         <input
+                                                            id={`edit-timing-bn-${originalIndex}`}
+                                                            name={`edit_timing_bn_${originalIndex}`}
                                                             type="text"
                                                             value={editingTimingData.label_bn}
                                                             onChange={(e) => setEditingTimingData({ ...editingTimingData, label_bn: e.target.value })}
@@ -876,14 +971,14 @@ export default function PrescriptionConfigModal({
                                                     <button
                                                         type="button"
                                                         onClick={cancelEditingTiming}
-                                                        className="px-2.5 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium cursor-pointer"
+                                                        className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 rounded text-xs font-medium cursor-pointer"
                                                     >
                                                         Cancel
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={saveEditingTiming}
-                                                        className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
+                                                        className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
                                                     >
                                                         <span>✓</span> Update
                                                     </button>
@@ -891,21 +986,24 @@ export default function PrescriptionConfigModal({
                                             </div>
                                         ) : (
                                             <div>
-                                                {/* Desktop View */}
-                                                <div className="hidden sm:flex items-center justify-between">
-                                                    <div className="flex items-center gap-3">
-                                                        <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-700 font-medium">
+                                                {/* Desktop View (lg+) */}
+                                                <div className="hidden lg:flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <span className="w-7 text-center font-mono tabular-nums text-[11px] font-bold text-gray-600 bg-gray-100 rounded px-1 py-0.5 shrink-0" title={`SL #${slNumber}`}>
+                                                            {slNumber}
+                                                        </span>
+                                                        <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-800 font-medium">
                                                             {t.key}
                                                         </span>
                                                         <span className="font-semibold text-gray-900">{t.label_en}</span>
-                                                        {t.label_bn && <span className="text-gray-600 font-bengali">({t.label_bn})</span>}
+                                                        {t.label_bn && <span className="text-gray-700 font-bengali">({t.label_bn})</span>}
                                                     </div>
-                                                    <div className="flex items-center gap-1">
+                                                    <div className="flex items-center gap-1 shrink-0">
                                                         <button
                                                             type="button"
                                                             onClick={() => startEditingTiming(originalIndex)}
                                                             disabled={!canUpdate}
-                                                            className="text-gray-500 hover:text-teal-700 font-medium px-2 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
+                                                            className="text-gray-700 hover:text-teal-800 font-medium px-2.5 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
                                                         >
                                                             <span>✏️</span> Edit
                                                         </button>
@@ -913,23 +1011,29 @@ export default function PrescriptionConfigModal({
                                                             type="button"
                                                             onClick={() => requestDelete('timing', t.key, t.label_en)}
                                                             disabled={!canDelete}
-                                                            className="text-gray-400 hover:text-red-600 font-bold px-2 py-1 rounded hover:bg-red-50 transition cursor-pointer"
+                                                            aria-label={`Delete ${t.label_en}`}
+                                                            className="text-gray-600 hover:text-red-700 font-bold px-2.5 py-1 rounded hover:bg-red-50 transition cursor-pointer"
                                                         >
                                                             ✕
                                                         </button>
                                                     </div>
                                                 </div>
 
-                                                {/* Mobile High-Density Touch Card */}
-                                                <div className="block sm:hidden space-y-2">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-700 font-medium">
-                                                            {t.key}
-                                                        </span>
-                                                        <span className="text-xs font-bold text-gray-900">{t.label_en}</span>
+                                                {/* Tablet & Mobile Touch Card (< lg) */}
+                                                <div className="block lg:hidden space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="font-mono tabular-nums text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded px-1.5 py-0.5">
+                                                                #{slNumber}
+                                                            </span>
+                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-800 font-medium">
+                                                                {t.key}
+                                                            </span>
+                                                        </div>
+                                                        <span className="text-xs font-bold text-gray-900 text-right">{t.label_en}</span>
                                                     </div>
                                                     {t.label_bn && (
-                                                        <div className="text-xs text-gray-600 font-bengali">
+                                                        <div className="text-xs text-gray-700 font-bengali">
                                                             {t.label_bn}
                                                         </div>
                                                     )}
@@ -938,7 +1042,7 @@ export default function PrescriptionConfigModal({
                                                             type="button"
                                                             onClick={() => startEditingTiming(originalIndex)}
                                                             disabled={!canUpdate}
-                                                            className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition"
+                                                            className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-900 bg-teal-50 border border-teal-300 rounded-lg hover:bg-teal-100 transition cursor-pointer"
                                                         >
                                                             Edit Option
                                                         </button>
@@ -946,7 +1050,7 @@ export default function PrescriptionConfigModal({
                                                             type="button"
                                                             onClick={() => requestDelete('timing', t.key, t.label_en)}
                                                             disabled={!canDelete}
-                                                            className="min-h-[44px] px-3 flex items-center justify-center text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition"
+                                                            className="min-h-[44px] px-4 flex items-center justify-center text-xs font-semibold text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition cursor-pointer"
                                                         >
                                                             Delete
                                                         </button>
@@ -960,40 +1064,55 @@ export default function PrescriptionConfigModal({
                         )}
                     </div>
 
-                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2">
-                        <span className="text-xs font-semibold text-gray-700 block">+ Add New Timing Option:</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <input
-                                type="text"
-                                placeholder="Key (e.g. bedtime, as_needed)"
-                                value={newTiming.key}
-                                onChange={(e) => setNewTiming({ ...newTiming, key: e.target.value })}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
-                                className="rounded text-xs border-gray-300"
-                            />
-                            <input
-                                type="text"
-                                placeholder="English Label (e.g. Bedtime)"
-                                value={newTiming.label_en}
-                                onChange={(e) => setNewTiming({ ...newTiming, label_en: e.target.value })}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
-                                className="rounded text-xs border-gray-300"
-                            />
-                            <input
-                                type="text"
-                                placeholder="Bengali Label (e.g. ঘুমানোর পূর্বে)"
-                                value={newTiming.label_bn}
-                                onChange={(e) => setNewTiming({ ...newTiming, label_bn: e.target.value })}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
-                                className="rounded text-xs border-gray-300"
-                            />
+                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2.5">
+                        <span className="text-xs font-semibold text-gray-800 block">+ Add New Timing Option:</span>
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+                            <div>
+                                <label htmlFor="new-timing-key" className="sr-only">New timing key</label>
+                                <input
+                                    id="new-timing-key"
+                                    name="new_timing_key"
+                                    type="text"
+                                    placeholder="Key (e.g. bedtime, as_needed)"
+                                    value={newTiming.key}
+                                    onChange={(e) => setNewTiming({ ...newTiming, key: e.target.value })}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
+                                    className="w-full rounded text-xs border-gray-300"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="new-timing-en" className="sr-only">New timing English label</label>
+                                <input
+                                    id="new-timing-en"
+                                    name="new_timing_en"
+                                    type="text"
+                                    placeholder="English Label (e.g. Bedtime)"
+                                    value={newTiming.label_en}
+                                    onChange={(e) => setNewTiming({ ...newTiming, label_en: e.target.value })}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
+                                    className="w-full rounded text-xs border-gray-300"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="new-timing-bn" className="sr-only">New timing Bengali label</label>
+                                <input
+                                    id="new-timing-bn"
+                                    name="new_timing_bn"
+                                    type="text"
+                                    placeholder="Bengali Label (e.g. ঘুমানোর পূর্বে)"
+                                    value={newTiming.label_bn}
+                                    onChange={(e) => setNewTiming({ ...newTiming, label_bn: e.target.value })}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTiming(); } }}
+                                    className="w-full rounded text-xs border-gray-300"
+                                />
+                            </div>
                         </div>
                         <div className="flex justify-end pt-1">
                             <button
                                 type="button"
                                 onClick={addTiming}
                                 disabled={!canCreate}
-                                className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold shadow-xs transition cursor-pointer"
+                                className="w-full lg:w-auto min-h-[44px] lg:min-h-[32px] px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-xs font-semibold shadow-xs transition cursor-pointer"
                             >
                                 + Add Timing
                             </button>
@@ -1007,51 +1126,57 @@ export default function PrescriptionConfigModal({
                 <div className="space-y-6">
                     {/* Part A: Meal Relations */}
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-1">
                             <div>
-                                <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                                <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
                                     Meal Relations (খাবার সম্পর্ক)
-                                </h4>
-                                <p className="text-[11px] text-gray-500">
+                                </h3>
+                                <p className="text-xs text-gray-600">
                                     Options like Before meal, After meal, With meal, 30 min before, etc.
                                 </p>
                             </div>
-                            {query && <span className="text-xs font-semibold text-teal-700">Matching {filteredMealRelations.length} of {config.meal_relations?.length || 0}</span>}
+                            {query && <span className="text-xs font-semibold text-teal-800">Matching {filteredMealRelations.length} of {config.meal_relations?.length || 0}</span>}
                         </div>
 
                         <div className="divide-y divide-gray-100 border border-gray-200 rounded-md bg-white">
                             {filteredMealRelations.length === 0 ? (
-                                <div className="p-3 text-center text-xs text-gray-400">No meal relations match &quot;{presetSearch}&quot;.</div>
+                                <div className="p-3 text-center text-xs text-gray-600">No meal relations match &quot;{presetSearch}&quot;.</div>
                             ) : (
                                 filteredMealRelations.map((m, idx) => {
                                     const originalIndex = (config.meal_relations || []).findIndex((item) => item.key === m.key);
+                                    const slNumber = originalIndex + 1;
                                     return (
-                                        <div key={m.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/50">
+                                        <div key={m.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/60">
                                             {editingMealRelationIndex === originalIndex ? (
-                                                <div className="bg-teal-50/60 p-3 rounded-lg border border-teal-200 space-y-2">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                                                            Edit Meal Relation #{originalIndex + 1}
+                                                <div className="bg-teal-50/70 p-3 rounded-lg border border-teal-200 space-y-2.5">
+                                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                                        <span className="text-[11px] font-bold text-teal-900 uppercase tracking-wider">
+                                                            Edit Meal Relation #{slNumber}
                                                         </span>
-                                                        <span className="text-[10px] text-gray-500">Press Enter to save, Esc to cancel</span>
+                                                        <span className="text-[11px] text-gray-600">Press Enter to update, Esc to cancel</span>
                                                     </div>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Key</label>
+                                                            <label htmlFor={`edit-meal-key-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Key</label>
                                                             <input
+                                                                id={`edit-meal-key-${originalIndex}`}
+                                                                name={`edit_meal_key_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingMealRelationData.key}
+                                                                disabled={!canRenameKey}
                                                                 onChange={(e) => setEditingMealRelationData({ ...editingMealRelationData, key: e.target.value })}
                                                                 onKeyDown={(e) => {
                                                                     if (e.key === 'Enter') { e.preventDefault(); saveEditingMealRelation(); }
                                                                     if (e.key === 'Escape') { e.preventDefault(); cancelEditingMealRelation(); }
                                                                 }}
-                                                                className="w-full rounded text-xs border-gray-300 font-mono bg-white"
+                                                                className={`w-full rounded text-xs border-gray-300 font-mono ${canRenameKey ? 'bg-white' : 'bg-gray-100 text-gray-600 cursor-not-allowed'}`}
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">English Label</label>
+                                                            <label htmlFor={`edit-meal-en-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">English Label</label>
                                                             <input
+                                                                id={`edit-meal-en-${originalIndex}`}
+                                                                name={`edit_meal_en_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingMealRelationData.label_en}
                                                                 onChange={(e) => setEditingMealRelationData({ ...editingMealRelationData, label_en: e.target.value })}
@@ -1063,8 +1188,10 @@ export default function PrescriptionConfigModal({
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Bengali Label</label>
+                                                            <label htmlFor={`edit-meal-bn-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Bengali Label</label>
                                                             <input
+                                                                id={`edit-meal-bn-${originalIndex}`}
+                                                                name={`edit_meal_bn_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingMealRelationData.label_bn}
                                                                 onChange={(e) => setEditingMealRelationData({ ...editingMealRelationData, label_bn: e.target.value })}
@@ -1080,14 +1207,14 @@ export default function PrescriptionConfigModal({
                                                         <button
                                                             type="button"
                                                             onClick={cancelEditingMealRelation}
-                                                            className="px-2.5 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium cursor-pointer"
+                                                            className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 rounded text-xs font-medium cursor-pointer"
                                                         >
                                                             Cancel
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={saveEditingMealRelation}
-                                                            className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
+                                                            className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
                                                         >
                                                             <span>✓</span> Update
                                                         </button>
@@ -1095,21 +1222,24 @@ export default function PrescriptionConfigModal({
                                                 </div>
                                             ) : (
                                                 <div>
-                                                    {/* Desktop View */}
-                                                    <div className="hidden sm:flex items-center justify-between">
-                                                        <div className="flex items-center gap-3">
-                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-700 font-medium">
+                                                    {/* Desktop View (lg+) */}
+                                                    <div className="hidden lg:flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <span className="w-7 text-center font-mono tabular-nums text-[11px] font-bold text-gray-600 bg-gray-100 rounded px-1 py-0.5 shrink-0" title={`SL #${slNumber}`}>
+                                                                {slNumber}
+                                                            </span>
+                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-800 font-medium">
                                                                 {m.key}
                                                             </span>
                                                             <span className="font-semibold text-gray-900">{m.label_en}</span>
-                                                            {m.label_bn && <span className="text-gray-600 font-bengali">({m.label_bn})</span>}
+                                                            {m.label_bn && <span className="text-gray-700 font-bengali">({m.label_bn})</span>}
                                                         </div>
-                                                        <div className="flex items-center gap-1">
+                                                        <div className="flex items-center gap-1 shrink-0">
                                                             <button
                                                                 type="button"
                                                                 onClick={() => startEditingMealRelation(originalIndex)}
                                                                 disabled={!canUpdate}
-                                                                className="text-gray-500 hover:text-teal-700 font-medium px-2 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
+                                                                className="text-gray-700 hover:text-teal-800 font-medium px-2.5 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
                                                             >
                                                                 <span>✏️</span> Edit
                                                             </button>
@@ -1117,23 +1247,29 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => requestDelete('mealRelation', m.key, m.label_en)}
                                                                 disabled={!canDelete}
-                                                                className="text-gray-400 hover:text-red-600 font-bold px-2 py-1 rounded hover:bg-red-50 transition cursor-pointer"
+                                                                aria-label={`Delete ${m.label_en}`}
+                                                                className="text-gray-600 hover:text-red-700 font-bold px-2.5 py-1 rounded hover:bg-red-50 transition cursor-pointer"
                                                             >
                                                                 ✕
                                                             </button>
                                                         </div>
                                                     </div>
 
-                                                    {/* Mobile High-Density Touch Card */}
-                                                    <div className="block sm:hidden space-y-2">
-                                                        <div className="flex items-center justify-between">
-                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-700 font-medium">
-                                                                {m.key}
-                                                            </span>
-                                                            <span className="text-xs font-bold text-gray-900">{m.label_en}</span>
+                                                    {/* Tablet & Mobile Touch Card (< lg) */}
+                                                    <div className="block lg:hidden space-y-2">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-mono tabular-nums text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded px-1.5 py-0.5">
+                                                                    #{slNumber}
+                                                                </span>
+                                                                <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-800 font-medium">
+                                                                    {m.key}
+                                                                </span>
+                                                            </div>
+                                                            <span className="text-xs font-bold text-gray-900 text-right">{m.label_en}</span>
                                                         </div>
                                                         {m.label_bn && (
-                                                            <div className="text-xs text-gray-600 font-bengali">
+                                                            <div className="text-xs text-gray-700 font-bengali">
                                                                 {m.label_bn}
                                                             </div>
                                                         )}
@@ -1142,7 +1278,7 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => startEditingMealRelation(originalIndex)}
                                                                 disabled={!canUpdate}
-                                                                className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition"
+                                                                className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-900 bg-teal-50 border border-teal-300 rounded-lg hover:bg-teal-100 transition cursor-pointer"
                                                             >
                                                                 Edit Relation
                                                             </button>
@@ -1150,7 +1286,7 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => requestDelete('mealRelation', m.key, m.label_en)}
                                                                 disabled={!canDelete}
-                                                                className="min-h-[44px] px-3 flex items-center justify-center text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition"
+                                                                className="min-h-[44px] px-4 flex items-center justify-center text-xs font-semibold text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition cursor-pointer"
                                                             >
                                                                 Delete
                                                             </button>
@@ -1164,40 +1300,55 @@ export default function PrescriptionConfigModal({
                             )}
                         </div>
 
-                        <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-200 space-y-2">
-                            <span className="text-[11px] font-semibold text-gray-700 block">+ Add New Meal Relation:</span>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                    type="text"
-                                    placeholder="Key (e.g. 30_min_before)"
-                                    value={newMealRelation.key}
-                                    onChange={(e) => setNewMealRelation({ ...newMealRelation, key: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="English (e.g. 30 min before meal)"
-                                    value={newMealRelation.label_en}
-                                    onChange={(e) => setNewMealRelation({ ...newMealRelation, label_en: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Bengali (e.g. খাবারের ৩০ মিনিট পূর্বে)"
-                                    value={newMealRelation.label_bn}
-                                    onChange={(e) => setNewMealRelation({ ...newMealRelation, label_bn: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
+                        <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2.5">
+                            <span className="text-xs font-semibold text-gray-800 block">+ Add New Meal Relation:</span>
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+                                <div>
+                                    <label htmlFor="new-meal-key" className="sr-only">New meal relation key</label>
+                                    <input
+                                        id="new-meal-key"
+                                        name="new_meal_key"
+                                        type="text"
+                                        placeholder="Key (e.g. 30_min_before)"
+                                        value={newMealRelation.key}
+                                        onChange={(e) => setNewMealRelation({ ...newMealRelation, key: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="new-meal-en" className="sr-only">New meal relation English label</label>
+                                    <input
+                                        id="new-meal-en"
+                                        name="new_meal_en"
+                                        type="text"
+                                        placeholder="English (e.g. 30 min before meal)"
+                                        value={newMealRelation.label_en}
+                                        onChange={(e) => setNewMealRelation({ ...newMealRelation, label_en: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="new-meal-bn" className="sr-only">New meal relation Bengali label</label>
+                                    <input
+                                        id="new-meal-bn"
+                                        name="new_meal_bn"
+                                        type="text"
+                                        placeholder="Bengali (e.g. খাবারের ৩০ মিনিট পূর্বে)"
+                                        value={newMealRelation.label_bn}
+                                        onChange={(e) => setNewMealRelation({ ...newMealRelation, label_bn: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMealRelation(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
                             </div>
                             <div className="flex justify-end pt-1">
                                 <button
                                     type="button"
                                     onClick={addMealRelation}
                                     disabled={!canCreate}
-                                    className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold shadow-xs transition cursor-pointer"
+                                    className="w-full lg:w-auto min-h-[44px] lg:min-h-[32px] px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-xs font-semibold shadow-xs transition cursor-pointer"
                                 >
                                     + Add Relation
                                 </button>
@@ -1207,52 +1358,58 @@ export default function PrescriptionConfigModal({
 
                     {/* Part B: Dose Units */}
                     <div className="space-y-3 pt-3 border-t border-gray-200">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-1">
                             <div>
-                                <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                                <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
                                     Dose Units (ডোজ ইউনিট)
-                                </h4>
-                                <p className="text-[11px] text-gray-500">
+                                </h3>
+                                <p className="text-xs text-gray-600">
                                     Units like Drops, Pills, Tablets, Capsules, Sachets, Spoon, etc.
                                 </p>
                             </div>
-                            {query && <span className="text-xs font-semibold text-teal-700">Matching {filteredDoseUnits.length} of {config.dose_units.length}</span>}
+                            {query && <span className="text-xs font-semibold text-teal-800">Matching {filteredDoseUnits.length} of {config.dose_units.length}</span>}
                         </div>
 
                         <div className="divide-y divide-gray-100 border border-gray-200 rounded-md bg-white">
                             {filteredDoseUnits.length === 0 ? (
-                                <div className="p-3 text-center text-xs text-gray-400">No dose units match &quot;{presetSearch}&quot;.</div>
+                                <div className="p-3 text-center text-xs text-gray-600">No dose units match &quot;{presetSearch}&quot;.</div>
                             ) : (
                                 filteredDoseUnits.map((u, idx) => {
                                     const originalIndex = config.dose_units.findIndex((item) => item.key === u.key);
+                                    const slNumber = originalIndex + 1;
                                     const isDefaultUnit = u.key === config.default_dose_unit;
                                     return (
-                                        <div key={u.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/50">
+                                        <div key={u.key || idx} className="p-2.5 text-xs transition hover:bg-gray-50/60">
                                             {editingDoseUnitIndex === originalIndex ? (
-                                                <div className="bg-teal-50/60 p-3 rounded-lg border border-teal-200 space-y-2">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                                                            Edit Dose Unit #{originalIndex + 1}
+                                                <div className="bg-teal-50/70 p-3 rounded-lg border border-teal-200 space-y-2.5">
+                                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                                        <span className="text-[11px] font-bold text-teal-900 uppercase tracking-wider">
+                                                            Edit Dose Unit #{slNumber}
                                                         </span>
-                                                        <span className="text-[10px] text-gray-500">Press Enter to save, Esc to cancel</span>
+                                                        <span className="text-[11px] text-gray-600">Press Enter to update, Esc to cancel</span>
                                                     </div>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Key</label>
+                                                            <label htmlFor={`edit-unit-key-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Key</label>
                                                             <input
+                                                                id={`edit-unit-key-${originalIndex}`}
+                                                                name={`edit_unit_key_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingDoseUnitData.key}
+                                                                disabled={!canRenameKey}
                                                                 onChange={(e) => setEditingDoseUnitData({ ...editingDoseUnitData, key: e.target.value })}
                                                                 onKeyDown={(e) => {
                                                                     if (e.key === 'Enter') { e.preventDefault(); saveEditingDoseUnit(); }
                                                                     if (e.key === 'Escape') { e.preventDefault(); cancelEditingDoseUnit(); }
                                                                 }}
-                                                                className="w-full rounded text-xs border-gray-300 font-mono bg-white"
+                                                                className={`w-full rounded text-xs border-gray-300 font-mono ${canRenameKey ? 'bg-white' : 'bg-gray-100 text-gray-600 cursor-not-allowed'}`}
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">English Label</label>
+                                                            <label htmlFor={`edit-unit-en-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">English Label</label>
                                                             <input
+                                                                id={`edit-unit-en-${originalIndex}`}
+                                                                name={`edit_unit_en_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingDoseUnitData.label_en}
                                                                 onChange={(e) => setEditingDoseUnitData({ ...editingDoseUnitData, label_en: e.target.value })}
@@ -1264,8 +1421,10 @@ export default function PrescriptionConfigModal({
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">Bengali Label</label>
+                                                            <label htmlFor={`edit-unit-bn-${originalIndex}`} className="block text-[11px] font-semibold text-gray-700 mb-0.5">Bengali Label</label>
                                                             <input
+                                                                id={`edit-unit-bn-${originalIndex}`}
+                                                                name={`edit_unit_bn_${originalIndex}`}
                                                                 type="text"
                                                                 value={editingDoseUnitData.label_bn}
                                                                 onChange={(e) => setEditingDoseUnitData({ ...editingDoseUnitData, label_bn: e.target.value })}
@@ -1281,14 +1440,14 @@ export default function PrescriptionConfigModal({
                                                         <button
                                                             type="button"
                                                             onClick={cancelEditingDoseUnit}
-                                                            className="px-2.5 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium cursor-pointer"
+                                                            className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 rounded text-xs font-medium cursor-pointer"
                                                         >
                                                             Cancel
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={saveEditingDoseUnit}
-                                                            className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
+                                                            className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
                                                         >
                                                             <span>✓</span> Update
                                                         </button>
@@ -1296,26 +1455,29 @@ export default function PrescriptionConfigModal({
                                                 </div>
                                             ) : (
                                                 <div>
-                                                    {/* Desktop View */}
-                                                    <div className="hidden sm:flex items-center justify-between">
-                                                        <div className="flex items-center gap-3">
-                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-700 font-medium">
+                                                    {/* Desktop View (lg+) */}
+                                                    <div className="hidden lg:flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <span className="w-7 text-center font-mono tabular-nums text-[11px] font-bold text-gray-600 bg-gray-100 rounded px-1 py-0.5 shrink-0" title={`SL #${slNumber}`}>
+                                                                {slNumber}
+                                                            </span>
+                                                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-800 font-medium">
                                                                 {u.key}
                                                             </span>
                                                             <span className="font-semibold text-gray-900">{u.label_en}</span>
-                                                            {u.label_bn && <span className="text-gray-600 font-bengali">({u.label_bn})</span>}
+                                                            {u.label_bn && <span className="text-gray-700 font-bengali">({u.label_bn})</span>}
                                                             {isDefaultUnit && (
-                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                                                                     Default Unit
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <div className="flex items-center gap-1">
+                                                        <div className="flex items-center gap-1 shrink-0">
                                                             <button
                                                                 type="button"
                                                                 onClick={() => startEditingDoseUnit(originalIndex)}
                                                                 disabled={!canUpdate}
-                                                                className="text-gray-500 hover:text-teal-700 font-medium px-2 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
+                                                                className="text-gray-700 hover:text-teal-800 font-medium px-2.5 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
                                                             >
                                                                 <span>✏️</span> Edit
                                                             </button>
@@ -1323,7 +1485,8 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => requestDelete('doseUnit', u.key, u.label_en)}
                                                                 disabled={!canDelete}
-                                                                className="text-gray-400 hover:text-red-600 font-bold px-2 py-1 rounded hover:bg-red-50 transition cursor-pointer"
+                                                                aria-label={`Delete ${u.label_en}`}
+                                                                className="text-gray-600 hover:text-red-700 font-bold px-2.5 py-1 rounded hover:bg-red-50 transition cursor-pointer"
                                                                 title={isDefaultUnit ? 'Cannot delete default unit' : 'Delete unit'}
                                                             >
                                                                 ✕
@@ -1331,23 +1494,26 @@ export default function PrescriptionConfigModal({
                                                         </div>
                                                     </div>
 
-                                                    {/* Mobile High-Density Touch Card */}
-                                                    <div className="block sm:hidden space-y-2">
-                                                        <div className="flex items-center justify-between">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-700 font-medium">
+                                                    {/* Tablet & Mobile Touch Card (< lg) */}
+                                                    <div className="block lg:hidden space-y-2">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span className="font-mono tabular-nums text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded px-1.5 py-0.5">
+                                                                    #{slNumber}
+                                                                </span>
+                                                                <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-800 font-medium">
                                                                     {u.key}
                                                                 </span>
                                                                 {isDefaultUnit && (
-                                                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                                                                         Default
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <span className="text-xs font-bold text-gray-900">{u.label_en}</span>
+                                                            <span className="text-xs font-bold text-gray-900 text-right">{u.label_en}</span>
                                                         </div>
                                                         {u.label_bn && (
-                                                            <div className="text-xs text-gray-600 font-bengali">
+                                                            <div className="text-xs text-gray-700 font-bengali">
                                                                 {u.label_bn}
                                                             </div>
                                                         )}
@@ -1356,7 +1522,7 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => startEditingDoseUnit(originalIndex)}
                                                                 disabled={!canUpdate}
-                                                                className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition"
+                                                                className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-900 bg-teal-50 border border-teal-300 rounded-lg hover:bg-teal-100 transition cursor-pointer"
                                                             >
                                                                 Edit Unit
                                                             </button>
@@ -1364,7 +1530,7 @@ export default function PrescriptionConfigModal({
                                                                 type="button"
                                                                 onClick={() => requestDelete('doseUnit', u.key, u.label_en)}
                                                                 disabled={!canDelete}
-                                                                className="min-h-[44px] px-3 flex items-center justify-center text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition"
+                                                                className="min-h-[44px] px-4 flex items-center justify-center text-xs font-semibold text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition cursor-pointer"
                                                             >
                                                                 Delete
                                                             </button>
@@ -1378,40 +1544,55 @@ export default function PrescriptionConfigModal({
                             )}
                         </div>
 
-                        <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-200 space-y-2">
-                            <span className="text-[11px] font-semibold text-gray-700 block">+ Add New Dose Unit:</span>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                    type="text"
-                                    placeholder="Key (e.g. capsules, sachets, puffs)"
-                                    value={newDoseUnit.key}
-                                    onChange={(e) => setNewDoseUnit({ ...newDoseUnit, key: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="English (e.g. Capsules)"
-                                    value={newDoseUnit.label_en}
-                                    onChange={(e) => setNewDoseUnit({ ...newDoseUnit, label_en: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Bengali (e.g. ক্যাপসুল)"
-                                    value={newDoseUnit.label_bn}
-                                    onChange={(e) => setNewDoseUnit({ ...newDoseUnit, label_bn: e.target.value })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
-                                    className="rounded text-xs border-gray-300"
-                                />
+                        <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2.5">
+                            <span className="text-xs font-semibold text-gray-800 block">+ Add New Dose Unit:</span>
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+                                <div>
+                                    <label htmlFor="new-unit-key" className="sr-only">New dose unit key</label>
+                                    <input
+                                        id="new-unit-key"
+                                        name="new_unit_key"
+                                        type="text"
+                                        placeholder="Key (e.g. capsules, sachets, puffs)"
+                                        value={newDoseUnit.key}
+                                        onChange={(e) => setNewDoseUnit({ ...newDoseUnit, key: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="new-unit-en" className="sr-only">New dose unit English label</label>
+                                    <input
+                                        id="new-unit-en"
+                                        name="new_unit_en"
+                                        type="text"
+                                        placeholder="English (e.g. Capsules)"
+                                        value={newDoseUnit.label_en}
+                                        onChange={(e) => setNewDoseUnit({ ...newDoseUnit, label_en: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="new-unit-bn" className="sr-only">New dose unit Bengali label</label>
+                                    <input
+                                        id="new-unit-bn"
+                                        name="new_unit_bn"
+                                        type="text"
+                                        placeholder="Bengali (e.g. ক্যাপসুল)"
+                                        value={newDoseUnit.label_bn}
+                                        onChange={(e) => setNewDoseUnit({ ...newDoseUnit, label_bn: e.target.value })}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDoseUnit(); } }}
+                                        className="w-full rounded text-xs border-gray-300"
+                                    />
+                                </div>
                             </div>
                             <div className="flex justify-end pt-1">
                                 <button
                                     type="button"
                                     onClick={addDoseUnit}
                                     disabled={!canCreate}
-                                    className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold shadow-xs transition cursor-pointer"
+                                    className="w-full lg:w-auto min-h-[44px] lg:min-h-[32px] px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-xs font-semibold shadow-xs transition cursor-pointer"
                                 >
                                     + Add Unit
                                 </button>
@@ -1424,28 +1605,31 @@ export default function PrescriptionConfigModal({
             {/* ── Tab 3: Instructions / Dilution ─────────────────────────────── */}
             {activeTab === 'instructions' && (
                 <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs text-gray-600">
-                        <p>Predefined dilution and succussion instructions. Doctors click these to quickly auto-fill prescription lines.</p>
-                        {query && <span className="font-semibold text-teal-700">Matching {filteredInstructions.length} of {config.dilution_instructions.length}</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-700">
+                        <p>Predefined dilution and succussion instructions (include Bengali phrasing for Bengali Rx lines). Doctors click these to quickly auto-fill prescription rows.</p>
+                        {query && <span className="font-semibold text-teal-800">Matching {filteredInstructions.length} of {config.dilution_instructions.length}</span>}
                     </div>
 
                     <div className="divide-y divide-gray-100 border border-gray-200 rounded-md bg-white">
                         {filteredInstructions.length === 0 ? (
-                            <div className="p-3 text-center text-xs text-gray-400">No instructions match &quot;{presetSearch}&quot;.</div>
+                            <div className="p-3 text-center text-xs text-gray-600">No instructions match &quot;{presetSearch}&quot;.</div>
                         ) : (
                             filteredInstructions.map((inst, idx) => {
                                 const originalIndex = config.dilution_instructions.findIndex((item) => item === inst);
+                                const slNumber = originalIndex + 1;
                                 return (
-                                    <div key={idx} className="p-2.5 text-xs transition hover:bg-gray-50/50">
+                                    <div key={idx} className="p-2.5 text-xs transition hover:bg-gray-50/60">
                                         {editingInstructionIndex === originalIndex ? (
-                                            <div className="bg-teal-50/60 p-3 rounded-lg border border-teal-200 space-y-2">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider">
-                                                        Edit Instruction Template #{originalIndex + 1}
-                                                    </span>
-                                                    <span className="text-[10px] text-gray-500">Press Enter to save, Esc to cancel</span>
+                                            <div className="bg-teal-50/70 p-3 rounded-lg border border-teal-200 space-y-2.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                                    <label htmlFor={`edit-instruction-${originalIndex}`} className="text-[11px] font-bold text-teal-900 uppercase tracking-wider">
+                                                        Edit Instruction Template #{slNumber}
+                                                    </label>
+                                                    <span className="text-[11px] text-gray-600">Press Enter to update, Esc to cancel</span>
                                                 </div>
                                                 <input
+                                                    id={`edit-instruction-${originalIndex}`}
+                                                    name={`edit_instruction_${originalIndex}`}
                                                     type="text"
                                                     value={editingInstructionText}
                                                     onChange={(e) => setEditingInstructionText(e.target.value)}
@@ -1459,14 +1643,14 @@ export default function PrescriptionConfigModal({
                                                     <button
                                                         type="button"
                                                         onClick={cancelEditingInstruction}
-                                                        className="px-2.5 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium cursor-pointer"
+                                                        className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 rounded text-xs font-medium cursor-pointer"
                                                     >
                                                         Cancel
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={saveEditingInstruction}
-                                                        className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
+                                                        className="min-h-[44px] lg:min-h-[30px] px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
                                                     >
                                                         <span>✓</span> Update
                                                     </button>
@@ -1474,15 +1658,20 @@ export default function PrescriptionConfigModal({
                                             </div>
                                         ) : (
                                             <div>
-                                                {/* Desktop View */}
-                                                <div className="hidden sm:flex items-center justify-between">
-                                                    <span className="text-gray-900 font-medium leading-relaxed">{inst}</span>
-                                                    <div className="flex items-center gap-1">
+                                                {/* Desktop View (lg+) */}
+                                                <div className="hidden lg:flex items-center justify-between gap-3">
+                                                    <div className="flex items-start gap-2.5 min-w-0">
+                                                        <span className="w-7 text-center font-mono tabular-nums text-[11px] font-bold text-gray-600 bg-gray-100 rounded px-1 py-0.5 shrink-0" title={`SL #${slNumber}`}>
+                                                            {slNumber}
+                                                        </span>
+                                                        <span className="text-gray-900 font-medium leading-relaxed break-words">{inst}</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-1 shrink-0">
                                                         <button
                                                             type="button"
                                                             onClick={() => startEditingInstruction(originalIndex)}
                                                             disabled={!canUpdate}
-                                                            className="text-gray-500 hover:text-teal-700 font-medium px-2 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
+                                                            className="text-gray-700 hover:text-teal-800 font-medium px-2.5 py-1 rounded hover:bg-gray-100 transition cursor-pointer flex items-center gap-1"
                                                         >
                                                             <span>✏️</span> Edit
                                                         </button>
@@ -1490,24 +1679,30 @@ export default function PrescriptionConfigModal({
                                                             type="button"
                                                             onClick={() => requestDelete('instruction', originalIndex, inst)}
                                                             disabled={!canDelete}
-                                                            className="text-gray-400 hover:text-red-600 font-bold px-2 py-1 rounded hover:bg-red-50 transition cursor-pointer"
+                                                            aria-label={`Delete instruction ${slNumber}`}
+                                                            className="text-gray-600 hover:text-red-700 font-bold px-2.5 py-1 rounded hover:bg-red-50 transition cursor-pointer"
                                                         >
                                                             ✕
                                                         </button>
                                                     </div>
                                                 </div>
 
-                                                {/* Mobile Touch Card */}
-                                                <div className="block sm:hidden space-y-2">
-                                                    <div className="text-xs font-medium text-gray-900 leading-relaxed">
-                                                        {inst}
+                                                {/* Tablet & Mobile Touch Card (< lg) */}
+                                                <div className="block lg:hidden space-y-2">
+                                                    <div className="flex items-start gap-2">
+                                                        <span className="font-mono tabular-nums text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded px-1.5 py-0.5 shrink-0">
+                                                            #{slNumber}
+                                                        </span>
+                                                        <div className="text-xs font-medium text-gray-900 leading-relaxed break-words">
+                                                            {inst}
+                                                        </div>
                                                     </div>
                                                     <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
                                                         <button
                                                             type="button"
                                                             onClick={() => startEditingInstruction(originalIndex)}
                                                             disabled={!canUpdate}
-                                                            className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition"
+                                                            className="flex-1 min-h-[44px] flex items-center justify-center text-xs font-semibold text-teal-900 bg-teal-50 border border-teal-300 rounded-lg hover:bg-teal-100 transition cursor-pointer"
                                                         >
                                                             Edit Template
                                                         </button>
@@ -1515,7 +1710,7 @@ export default function PrescriptionConfigModal({
                                                             type="button"
                                                             onClick={() => requestDelete('instruction', originalIndex, inst)}
                                                             disabled={!canDelete}
-                                                            className="min-h-[44px] px-3 flex items-center justify-center text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition"
+                                                            className="min-h-[44px] px-4 flex items-center justify-center text-xs font-semibold text-red-800 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition cursor-pointer"
                                                         >
                                                             Delete
                                                         </button>
@@ -1529,8 +1724,11 @@ export default function PrescriptionConfigModal({
                         )}
                     </div>
 
-                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 flex flex-col sm:flex-row gap-2">
+                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 flex flex-col lg:flex-row gap-2">
+                        <label htmlFor="new-instruction-text" className="sr-only">New dilution instruction phrase</label>
                         <input
+                            id="new-instruction-text"
+                            name="new_instruction_text"
                             type="text"
                             placeholder="Add reusable instruction phrase (e.g. ১০ ঝাঁকিসহ আধা কাপ পানিতে মিশিয়ে)..."
                             value={newInstruction}
@@ -1542,7 +1740,7 @@ export default function PrescriptionConfigModal({
                             type="button"
                             onClick={addInstruction}
                             disabled={!canCreate}
-                            className="px-3 py-2 sm:py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer min-h-[44px] sm:min-h-0 flex items-center justify-center"
+                            className="min-h-[44px] lg:min-h-[34px] px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer flex items-center justify-center"
                         >
                             + Add Template
                         </button>
@@ -1554,23 +1752,31 @@ export default function PrescriptionConfigModal({
             {activeTab === 'duration' && (
                 <div className="space-y-5">
                     <div>
-                        <div className="flex items-center justify-between">
-                            <label className="block text-xs font-bold text-gray-700 mb-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="block text-xs font-bold text-gray-800 mb-1">
                                 Quick Duration Presets (Days)
-                            </label>
-                            {query && <span className="text-xs font-semibold text-teal-700">Matching {filteredDurations.length} of {config.duration_presets.length}</span>}
+                            </span>
+                            {query && <span className="text-xs font-semibold text-teal-800">Matching {filteredDurations.length} of {config.duration_presets.length}</span>}
                         </div>
-                        <p className="text-xs text-gray-500 mb-2">
-                            Quick-click day chips available on each medicine row. Click pencil to edit days.
+                        <p className="text-xs text-gray-600 mb-2">
+                            Quick-click day chips available on each medicine row (valid range: 1–365 days).
                         </p>
-                        <div className="flex flex-wrap gap-2 items-center">
+
+                        {/* Desktop Pill Strip (lg+) with >= 24x24px WCAG icon buttons + #SL */}
+                        <div className="hidden lg:flex flex-wrap gap-2 items-center">
                             {filteredDurations.map((d, idx) => {
                                 const originalIndex = config.duration_presets.findIndex((item) => item === d);
+                                const slNumber = originalIndex + 1;
                                 return (
                                     <div key={idx}>
                                         {editingDurationIndex === originalIndex ? (
                                             <div className="inline-flex items-center gap-1.5 p-1 bg-teal-50 rounded border border-teal-300 text-xs shadow-xs">
+                                                <label htmlFor={`edit-duration-${originalIndex}`} className="sr-only">
+                                                    Duration days
+                                                </label>
                                                 <input
+                                                    id={`edit-duration-${originalIndex}`}
+                                                    name={`edit_duration_${originalIndex}`}
                                                     type="number"
                                                     min="1"
                                                     max="365"
@@ -1580,34 +1786,38 @@ export default function PrescriptionConfigModal({
                                                         if (e.key === 'Enter') { e.preventDefault(); saveEditingDuration(); }
                                                         if (e.key === 'Escape') { e.preventDefault(); cancelEditingDuration(); }
                                                     }}
-                                                    className="w-14 rounded text-xs border-gray-300 text-center py-0.5 px-1 bg-white font-mono"
+                                                    className="w-16 rounded text-xs border-gray-300 text-center py-0.5 px-1 bg-white font-mono"
                                                     autoFocus
                                                 />
-                                                <span className="text-gray-600 font-medium">days</span>
+                                                <span className="text-gray-700 font-medium">days</span>
                                                 <button
                                                     type="button"
                                                     onClick={saveEditingDuration}
                                                     disabled={!canUpdate}
-                                                    className="text-teal-700 hover:text-teal-800 font-bold px-1.5 py-0.5 rounded hover:bg-teal-100 cursor-pointer"
+                                                    aria-label="Save duration days"
+                                                    className="min-w-[28px] min-h-[28px] text-teal-800 hover:text-teal-950 font-bold rounded hover:bg-teal-100 cursor-pointer flex items-center justify-center"
                                                 >
                                                     ✓
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={cancelEditingDuration}
-                                                    className="text-gray-500 hover:text-gray-700 font-bold px-1.5 py-0.5 rounded hover:bg-gray-200 cursor-pointer"
+                                                    aria-label="Cancel duration edit"
+                                                    className="min-w-[28px] min-h-[28px] text-gray-700 hover:text-gray-900 font-bold rounded hover:bg-gray-200 cursor-pointer flex items-center justify-center"
                                                 >
                                                     ✕
                                                 </button>
                                             </div>
                                         ) : (
-                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold border border-gray-200 hover:border-gray-300 transition">
+                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 text-gray-900 text-xs font-semibold border border-gray-300 hover:border-gray-400 transition">
+                                                <span className="font-mono text-[10px] text-gray-600">#{slNumber}</span>
                                                 <span className="font-mono">{d} days</span>
                                                 <button
                                                     type="button"
                                                     onClick={() => startEditingDuration(originalIndex)}
                                                     disabled={!canUpdate}
-                                                    className="text-gray-400 hover:text-teal-600 transition cursor-pointer"
+                                                    aria-label={`Edit ${d} days preset`}
+                                                    className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded text-gray-700 hover:text-teal-800 hover:bg-white transition cursor-pointer"
                                                 >
                                                     ✏️
                                                 </button>
@@ -1615,7 +1825,8 @@ export default function PrescriptionConfigModal({
                                                     type="button"
                                                     onClick={() => requestDelete('duration', d, `${d} days`)}
                                                     disabled={!canDelete}
-                                                    className="text-gray-400 hover:text-red-600 font-bold ml-0.5 cursor-pointer"
+                                                    aria-label={`Delete ${d} days preset`}
+                                                    className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded text-gray-700 hover:text-red-700 hover:bg-red-50 font-bold cursor-pointer"
                                                 >
                                                     ×
                                                 </button>
@@ -1625,11 +1836,91 @@ export default function PrescriptionConfigModal({
                                 );
                             })}
                         </div>
+
+                        {/* Tablet & Mobile Touch Cards (< lg) with 44px+ buttons & #SL */}
+                        <div className="block lg:hidden divide-y divide-gray-100 border border-gray-200 rounded-lg bg-white">
+                            {filteredDurations.length === 0 ? (
+                                <div className="p-3 text-center text-xs text-gray-600">No duration presets match &quot;{presetSearch}&quot;.</div>
+                            ) : (
+                                filteredDurations.map((d, idx) => {
+                                    const originalIndex = config.duration_presets.findIndex((item) => item === d);
+                                    const slNumber = originalIndex + 1;
+                                    return (
+                                        <div key={idx} className="p-2.5 text-xs">
+                                            {editingDurationIndex === originalIndex ? (
+                                                <div className="bg-teal-50/70 p-2.5 rounded-lg border border-teal-200 space-y-2">
+                                                    <label htmlFor={`edit-duration-mobile-${originalIndex}`} className="block text-[11px] font-bold text-teal-900">
+                                                        Edit Preset #{slNumber} (1–365 days)
+                                                    </label>
+                                                    <input
+                                                        id={`edit-duration-mobile-${originalIndex}`}
+                                                        name={`edit_duration_mobile_${originalIndex}`}
+                                                        type="number"
+                                                        min="1"
+                                                        max="365"
+                                                        value={editingDurationDays}
+                                                        onChange={(e) => setEditingDurationDays(e.target.value)}
+                                                        className="w-full rounded text-xs border-gray-300 text-center font-mono bg-white"
+                                                    />
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={cancelEditingDuration}
+                                                            className="flex-1 min-h-[44px] rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-800 cursor-pointer"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={saveEditingDuration}
+                                                            className="flex-1 min-h-[44px] rounded-lg bg-teal-700 text-xs font-semibold text-white cursor-pointer"
+                                                        >
+                                                            ✓ Update
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-mono tabular-nums text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded px-1.5 py-0.5">
+                                                            #{slNumber}
+                                                        </span>
+                                                        <span className="font-mono font-bold text-gray-900">{d} days</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => startEditingDuration(originalIndex)}
+                                                            disabled={!canUpdate}
+                                                            className="min-h-[44px] px-3 rounded-lg bg-teal-50 border border-teal-300 text-xs font-semibold text-teal-900 cursor-pointer"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => requestDelete('duration', d, `${d} days`)}
+                                                            disabled={!canDelete}
+                                                            className="min-h-[44px] px-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800 cursor-pointer"
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
                     </div>
 
-                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-                        <span className="text-xs font-semibold text-gray-700 shrink-0">+ Add Duration Days:</span>
+                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 flex flex-col lg:flex-row gap-2 items-stretch lg:items-center">
+                        <label htmlFor="new-duration-days" className="text-xs font-semibold text-gray-800 shrink-0">
+                            + Add Duration Days (1–365):
+                        </label>
                         <input
+                            id="new-duration-days"
+                            name="new_duration_days"
                             type="number"
                             min="1"
                             max="365"
@@ -1637,52 +1928,78 @@ export default function PrescriptionConfigModal({
                             value={newDuration}
                             onChange={(e) => setNewDuration(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDurationPreset(); } }}
-                            className="w-full sm:w-28 rounded text-xs border-gray-300 text-center font-mono"
+                            className="w-full lg:w-28 rounded text-xs border-gray-300 text-center font-mono"
                         />
                         <button
                             type="button"
                             onClick={addDurationPreset}
                             disabled={!canCreate}
-                            className="px-3 py-2 sm:py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-semibold shadow-xs transition cursor-pointer min-h-[44px] sm:min-h-0 flex items-center justify-center"
+                            className="min-h-[44px] lg:min-h-[34px] px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer flex items-center justify-center"
                         >
                             + Add Preset
                         </button>
                     </div>
 
                     {/* Baseline Defaults */}
-                    <div className="border-t border-gray-100 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="border-t border-gray-200 pt-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Default Duration (Days)</label>
+                            <label htmlFor="default-duration-days" className="block text-xs font-semibold text-gray-800 mb-1">
+                                Default Duration (Days)
+                            </label>
                             <input
+                                id="default-duration-days"
+                                name="default_duration_days"
                                 type="number"
                                 min="1"
                                 max="365"
                                 value={config.default_duration_days}
                                 disabled={!canUpdate}
-                                onChange={(e) => setConfig({ ...config, default_duration_days: parseInt(e.target.value, 10) || 7 })}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    updateConfigState({
+                                        ...config,
+                                        default_duration_days: raw === '' ? '' : parseInt(raw, 10),
+                                    });
+                                }}
                                 className="w-full rounded text-xs border-gray-300 text-center font-mono"
                             />
+                            <p className="mt-1 text-[11px] text-gray-600">Allowed: 1 to 365 whole days</p>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Default Dose Quantity</label>
+                            <label htmlFor="default-dose-qty" className="block text-xs font-semibold text-gray-800 mb-1">
+                                Default Dose Quantity
+                            </label>
                             <input
+                                id="default-dose-qty"
+                                name="default_dose_qty"
                                 type="number"
-                                step="0.5"
+                                step="0.1"
                                 min="0.1"
                                 max="100"
                                 value={config.default_dose_qty}
                                 disabled={!canUpdate}
-                                onChange={(e) => setConfig({ ...config, default_dose_qty: parseFloat(e.target.value) || 5 })}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    updateConfigState({
+                                        ...config,
+                                        default_dose_qty: raw === '' ? '' : parseFloat(raw),
+                                    });
+                                }}
                                 className="w-full rounded text-xs border-gray-300 text-center font-mono"
                             />
+                            <p className="mt-1 text-[11px] text-gray-600">Allowed: 0.1 to 100 (decimals in 0.1 steps)</p>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Default Dose Unit</label>
+                            <label htmlFor="default-dose-unit" className="block text-xs font-semibold text-gray-800 mb-1">
+                                Default Dose Unit
+                            </label>
                             <select
+                                id="default-dose-unit"
+                                name="default_dose_unit"
                                 value={config.default_dose_unit}
                                 disabled={!canUpdate}
-                                onChange={(e) => setConfig({ ...config, default_dose_unit: e.target.value })}
-                                className="w-full rounded text-xs border-gray-300"
+                                onChange={(e) => updateConfigState({ ...config, default_dose_unit: e.target.value })}
+                                className="w-full rounded text-xs border-gray-300 pr-8"
                             >
                                 {config.dose_units.map((u) => (
                                     <option key={u.key} value={u.key}>
@@ -1690,22 +2007,58 @@ export default function PrescriptionConfigModal({
                                     </option>
                                 ))}
                             </select>
+                            <p className="mt-1 text-[11px] text-gray-600">Pre-selected when adding new Rx items</p>
                         </div>
                     </div>
                 </div>
             )}
 
             {/* Footer Buttons */}
-            <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
-                {!inline && (
-                    <SecondaryButton onClick={onClose} disabled={saving}>
-                        Cancel
-                    </SecondaryButton>
-                )}
-                <PrimaryButton onClick={saveConfiguration} disabled={!canSave || saving} className="bg-teal-600 hover:bg-teal-700">
-                    {saving ? 'Saving Changes...' : 'Save Configuration'}
-                </PrimaryButton>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-gray-100">
+                <div>
+                    {hasUnsavedChanges && (
+                        <button
+                            type="button"
+                            onClick={discardStagedChanges}
+                            className="min-h-[44px] lg:min-h-[34px] px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
+                        >
+                            Discard Changes
+                        </button>
+                    )}
+                </div>
+                <div className="flex items-center gap-2 ml-auto">
+                    {!inline && (
+                        <SecondaryButton onClick={onClose} disabled={saving} className="min-h-[44px] sm:min-h-0">
+                            Cancel
+                        </SecondaryButton>
+                    )}
+                    <PrimaryButton
+                        onClick={saveConfiguration}
+                        disabled={!canSave || saving}
+                        className="min-h-[44px] lg:min-h-[36px] bg-teal-700 hover:bg-teal-800 focus:bg-teal-800"
+                    >
+                        {saving ? 'Saving Changes...' : 'Save Configuration'}
+                    </PrimaryButton>
+                </div>
             </div>
+
+            {/* Sticky Mobile Action Bar for Inline Workstation (< md) */}
+            {inline && canSave && (
+                <div className="fixed bottom-0 inset-x-0 z-30 border-t border-gray-200 bg-white/95 backdrop-blur-sm px-4 py-2.5 flex items-center justify-between gap-2 md:hidden shadow-lg">
+                    <div className="text-xs font-semibold text-gray-800 truncate">
+                        {hasUnsavedChanges ? '⚠️ Unsaved edits staged' : 'Ready to save presets'}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={saveConfiguration}
+                        disabled={saving}
+                        className="min-h-[44px] px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold uppercase tracking-wider shadow-xs cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                        {saving ? 'Saving...' : 'Save Configuration'}
+                    </button>
+                </div>
+            )}
+
             <ConfirmDialog
                 isOpen={Boolean(pendingDelete)}
                 title="Delete prescription option?"

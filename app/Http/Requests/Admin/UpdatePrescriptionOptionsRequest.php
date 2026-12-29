@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\ClinicSetting;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdatePrescriptionOptionsRequest extends FormRequest
 {
@@ -29,6 +31,22 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $submittedUnits = $this->input('dose_units');
+        $doseUnitsSource = is_array($submittedUnits)
+            ? $submittedUnits
+            : (ClinicSetting::first()?->getPrescriptionConfig()['dose_units'] ?? ClinicSetting::defaultPrescriptionConfig()['dose_units']);
+
+        $allowedDoseUnitKeys = collect($doseUnitsSource)
+            ->pluck('key')
+            ->filter(fn (mixed $key): bool => is_string($key) && trim($key) !== '')
+            ->values()
+            ->all();
+
+        $defaultDoseUnitRules = ['nullable', 'string', 'max:50'];
+        if ($allowedDoseUnitKeys !== []) {
+            $defaultDoseUnitRules[] = Rule::in($allowedDoseUnitKeys);
+        }
+
         return [
             'timing_options' => ['nullable', 'array'],
             'timing_options.*.key' => ['required', 'string', 'max:50', 'distinct:strict'],
@@ -48,7 +66,17 @@ class UpdatePrescriptionOptionsRequest extends FormRequest
             'duration_presets.*' => ['required', 'integer', 'min:1', 'max:365', 'distinct:strict'],
             'default_duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'default_dose_qty' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
-            'default_dose_unit' => ['nullable', 'string', 'max:50'],
+            'default_dose_unit' => $defaultDoseUnitRules,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'default_dose_unit.in' => 'The default dose unit must match one of the configured dose unit keys.',
         ];
     }
 }

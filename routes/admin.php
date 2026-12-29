@@ -301,6 +301,12 @@ Route::middleware(['auth', 'role_or_permission:Super Admin|general_settings.dele
 // Prescription options
 Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.view'])
     ->get('prescription-options', [PrescriptionOptionController::class, 'edit'])->name('prescription_options.edit');
+Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.view'])
+    ->get('prescription-options/export', [PrescriptionOptionController::class, 'export'])->name('prescription_options.export');
+Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.view'])
+    ->get('prescription-options/import-template', [PrescriptionOptionController::class, 'downloadTemplate'])->name('prescription_options.import_template');
+Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.create|prescription_options.update'])
+    ->post('prescription-options/import', [PrescriptionOptionController::class, 'import'])->name('prescription_options.import');
 Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.create|prescription_options.update|prescription_options.delete'])
     ->put('prescription-options', [PrescriptionOptionController::class, 'update'])->name('prescription_options.update');
 Route::middleware(['auth', 'role_or_permission:Super Admin|prescription_options.create|prescription_options.update|prescription_options.delete'])
