@@ -232,9 +232,10 @@ class PharmaceuticalController extends Controller
             }
         }
 
-        $drugs = $query->orderBy('brand_name')->get();
+        $drugs = $query->orderBy('brand_name')->get()->values();
 
-        $rows = $drugs->map(fn (Pharmaceutical $drug): array => [
+        $rows = $drugs->map(fn (Pharmaceutical $drug, int $index): array => [
+            $index + 1,
             $drug->id,
             $drug->brand_name,
             $drug->generic_name,
@@ -249,6 +250,7 @@ class PharmaceuticalController extends Controller
         return $csvTransfer->streamCsv(
             'pharmaceuticals-catalog-'.now()->format('Y-m-d').'.csv',
             [
+                'SL',
                 'ID',
                 'Brand Name',
                 'Generic Name',

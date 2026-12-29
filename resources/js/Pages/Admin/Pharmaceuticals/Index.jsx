@@ -31,6 +31,9 @@ const DOSAGE_FORM_ICONS = {
 
 export default function Index({ pharmaceuticals, filters = {}, availableDosageForms = [], kpis = {} }) {
     const can = usePermission();
+    const safePharmaceuticals = pharmaceuticals && typeof pharmaceuticals === 'object' ? pharmaceuticals : { data: [], links: [] };
+    const safeData = Array.isArray(safePharmaceuticals.data) ? safePharmaceuticals.data : [];
+    const rowNumberStart = Number(safePharmaceuticals.from) > 0 ? Number(safePharmaceuticals.from) : 1;
     const canCreate = can('pharmaceuticals.create');
     const canUpdate = can('pharmaceuticals.update');
     const canDelete = can('pharmaceuticals.delete');
@@ -313,13 +316,15 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
 
                 {/* Filter and Search Bar */}
                 <div className="bg-white p-4 rounded-xl shadow-2xs border border-gray-200 space-y-4">
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex flex-col lg:flex-row gap-3">
                         <div className="relative flex-1">
                             <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
                                 🔍
                             </span>
                             <input
+                                id="pharmaceuticals-search"
                                 type="text"
+                                aria-label="Search pharmaceuticals by brand name, generic name, strength, or manufacturer"
                                 placeholder="Search by brand name, generic name, strength (e.g. 500mg), or manufacturer..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -329,6 +334,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                 <button
                                     type="button"
                                     onClick={() => setSearchTerm('')}
+                                    aria-label="Clear search"
                                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
                                     title="Clear search"
                                 >
@@ -337,8 +343,9 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                             )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                             <select
+                                id="pharmaceuticals-status-filter"
                                 value={selectedStatus}
                                 onChange={(e) => handleStatusSelect(e.target.value)}
                                 className="text-xs rounded-lg border-gray-300 text-gray-700 focus:border-primary-500 focus:ring-primary-500"
@@ -350,6 +357,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                             </select>
 
                             <select
+                                id="pharmaceuticals-stock-filter"
                                 value={selectedStock}
                                 onChange={(e) => handleStockSelect(e.target.value)}
                                 className="text-xs rounded-lg border-gray-300 text-gray-700 focus:border-primary-500 focus:ring-primary-500"
@@ -361,6 +369,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                             </select>
 
                             <select
+                                id="pharmaceuticals-per-page"
                                 value={perPage}
                                 onChange={handlePerPageChange}
                                 className="text-xs rounded-lg border-gray-300 text-gray-700 focus:border-primary-500 focus:ring-primary-500"
@@ -425,15 +434,19 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
 
                 {/* Mobile View: High-Density Touch Cards (< 768px) */}
                 <div className="block md:hidden space-y-3">
-                    {pharmaceuticals.data && pharmaceuticals.data.length > 0 ? (
-                        pharmaceuticals.data.map((p) => {
+                    {safeData.length > 0 ? (
+                        safeData.map((p, index) => {
                             const icon = DOSAGE_FORM_ICONS[p.dosage_form] || '💊';
                             const stock = Number(p.total_stock || 0);
+                            const serialNo = rowNumberStart + index;
                             return (
                                 <div key={p.id} className="bg-white rounded-xl p-4 shadow-2xs border border-gray-200 space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
-                                            <div className="font-bold text-gray-900 text-base flex items-center gap-2">
+                                            <div className="font-bold text-gray-900 text-base flex items-center gap-2 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{serialNo}
+                                                </span>
                                                 <span>{p.brand_name}</span>
                                                 <span className="text-xs font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">
                                                     {p.strength}
@@ -458,7 +471,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                         )}
                                     </div>
 
-                                    <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                                    <div className="space-y-2.5 pt-2 border-t border-gray-100">
                                         <div>
                                             {stock > 0 ? (
                                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -477,7 +490,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                             {canViewInventory && (
                                                 <Link
                                                     href={route('admin.inventory.index', { search: p.brand_name })}
-                                                    className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-md border border-emerald-200"
+                                                    className="flex-1 inline-flex items-center justify-center min-h-[44px] px-2.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition"
                                                 >
                                                     Batches
                                                 </Link>
@@ -485,7 +498,7 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                             {canUpdate && (
                                                 <Link
                                                     href={route('admin.pharmaceuticals.edit', p.id)}
-                                                    className="px-2.5 py-1 text-xs font-semibold text-primary-700 bg-primary-50 rounded-md border border-primary-200"
+                                                    className="flex-1 inline-flex items-center justify-center min-h-[44px] px-2.5 text-xs font-bold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg border border-primary-200 transition"
                                                 >
                                                     Edit
                                                 </Link>
@@ -494,9 +507,10 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeleteTarget(p)}
-                                                    className="px-2.5 py-1 text-xs font-semibold text-red-700 bg-red-50 rounded-md border border-red-200"
+                                                    className="min-h-[44px] px-3 inline-flex items-center justify-center text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition"
+                                                    aria-label="Deactivate drug"
                                                 >
-                                                    Deactivate
+                                                    🗑️
                                                 </button>
                                             )}
                                         </div>
@@ -515,15 +529,23 @@ export default function Index({ pharmaceuticals, filters = {}, availableDosageFo
                 <div className="hidden md:block bg-white rounded-xl shadow-2xs border border-gray-200 overflow-hidden">
                     <DataTable
                         columns={columns}
-                        data={pharmaceuticals.data || []}
+                        data={safeData}
+                        showRowNumbers
+                        rowNumberStart={rowNumberStart}
                         emptyMessage="No pharmaceutical drugs found matching your filter criteria."
                     />
                 </div>
 
                 {/* Pagination */}
-                {pharmaceuticals.links && pharmaceuticals.links.length > 3 && (
-                    <div className="bg-white rounded-xl shadow-2xs border border-gray-200 p-4">
-                        <Pagination links={pharmaceuticals.links} />
+                {(Number(safePharmaceuticals.total) > 0 || (safePharmaceuticals.links && safePharmaceuticals.links.length > 3)) && (
+                    <div className="bg-white rounded-xl shadow-2xs border border-gray-200 px-4 pb-4">
+                        <Pagination
+                            links={safePharmaceuticals.links}
+                            from={safePharmaceuticals.from}
+                            to={safePharmaceuticals.to}
+                            total={safePharmaceuticals.total}
+                            itemLabel="drugs"
+                        />
                     </div>
                 )}
 

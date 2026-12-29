@@ -77,10 +77,10 @@ class MedicineImportExportService
             }
         }
 
-        $medicines = $query->orderBy('name')->get();
+        $medicines = $query->orderBy('name')->get()->values();
         $hasRadar = Medicine::hasRadarColumns();
 
-        $rowHeader = ['Remedy Name'];
+        $rowHeader = ['SL', 'Remedy Name'];
         if ($hasRadar) {
             array_push($rowHeader, 'Abbreviation', 'Common Name', 'Kingdom', 'Family', 'Miasm', 'Thermal State');
         }
@@ -91,8 +91,8 @@ class MedicineImportExportService
         array_push($rowHeader, 'Is Active', 'Stock Qty', 'Physical Batch Stock (Ref)');
 
         $rows = [];
-        foreach ($medicines as $m) {
-            $row = [$m->name];
+        foreach ($medicines as $index => $m) {
+            $row = [$index + 1, $m->name];
             if ($hasRadar) {
                 array_push(
                     $row,

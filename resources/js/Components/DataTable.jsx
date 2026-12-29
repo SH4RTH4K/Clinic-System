@@ -9,6 +9,9 @@ export default function DataTable({
     emptyMessage = 'No records found.',
     className = '',
     tableClassName = '',
+    showRowNumbers = false,
+    rowNumberStart = null,
+    rowNumberHeader = 'SL',
 }) {
     // Normalize data: support raw arrays, Laravel paginators ({ data: [...] }), or fallback to []
     const rows = Array.isArray(data)
@@ -16,6 +19,22 @@ export default function DataTable({
         : Array.isArray(data?.data)
             ? data.data
             : [];
+
+    const effectiveRowNumberStart = Number(
+        rowNumberStart ?? (!Array.isArray(data) && Number(data?.from) > 0 ? data.from : 1)
+    );
+
+    const displayColumns = showRowNumbers
+        ? [
+              {
+                  key: '__sl',
+                  header: rowNumberHeader,
+                  className: 'w-14 whitespace-nowrap font-mono text-xs font-semibold text-gray-500 tabular-nums',
+                  cell: (_item, rowIndex) => effectiveRowNumberStart + rowIndex,
+              },
+              ...columns,
+          ]
+        : columns;
 
     const previousLoading = useRef(isLoading);
     const [announcement, setAnnouncement] = useState(() => {
@@ -81,7 +100,7 @@ export default function DataTable({
                 <table className={`min-w-full divide-y divide-gray-200 text-left text-sm ${tableClassName || 'min-w-[650px]'}`}>
                     <thead className="bg-gray-50/75">
                         <tr>
-                            {columns.map((col, index) => (
+                            {displayColumns.map((col, index) => (
                                 <th
                                     key={getColumnKey(col, index)}
                                     scope="col"
@@ -98,7 +117,7 @@ export default function DataTable({
                         {isLoading ? (
                             <tr>
                                 <td
-                                    colSpan={columns.length}
+                                    colSpan={displayColumns.length}
                                     className="px-4 py-12 text-center text-sm text-ink-muted"
                                 >
                                     <div className="flex items-center justify-center gap-2">
@@ -127,14 +146,14 @@ export default function DataTable({
                             </tr>
                         ) : hasError ? (
                             <tr>
-                                <td colSpan={columns.length} className="px-4 py-12 text-center text-sm font-medium text-red-800">
+                                <td colSpan={displayColumns.length} className="px-4 py-12 text-center text-sm font-medium text-red-800">
                                     Unable to load records. Please try again.
                                 </td>
                             </tr>
                         ) : rows.length === 0 ? (
                             <tr>
                                 <td
-                                    colSpan={columns.length}
+                                    colSpan={displayColumns.length}
                                     className="px-4 py-12 text-center text-sm text-ink-muted"
                                 >
                                     <div className="mx-auto flex max-w-xs flex-col items-center">
@@ -162,7 +181,7 @@ export default function DataTable({
                                     key={keyExtractor(item, rowIndex)}
                                     className="transition hover:bg-gray-50/60"
                                 >
-                                    {columns.map((col, colIndex) => (
+                                    {displayColumns.map((col, colIndex) => (
                                         <td
                                             key={getColumnKey(col, colIndex)}
                                             className={`px-4 py-3.5 text-ink ${col.className ?? ''}`}

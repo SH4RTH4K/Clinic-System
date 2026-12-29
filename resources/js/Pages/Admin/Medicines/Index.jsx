@@ -26,6 +26,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
     const safeFilters = (filters && typeof filters === 'object' && !Array.isArray(filters)) ? filters : {};
     const safeMedicines = medicines && typeof medicines === 'object' ? medicines : { data: [], links: [] };
     const safeData = Array.isArray(safeMedicines.data) ? safeMedicines.data : [];
+    const rowNumberStart = Number(safeMedicines.from) > 0 ? Number(safeMedicines.from) : 1;
 
     const canCreate = can('medicines.create');
     const canUpdate = can('medicines.update');
@@ -415,9 +416,11 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                         <div className="relative w-full lg:max-w-md">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
                             <input
+                                id="medicines-search"
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
+                                aria-label="Search medicines by name, abbreviation, common name, or keynote"
                                 placeholder="Search by name, abbr (acon.), common name, keynote..."
                                 className="w-full rounded-lg border-gray-300 pl-9 pr-9 text-xs sm:text-sm shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             />
@@ -425,6 +428,7 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                                 <button
                                     type="button"
                                     onClick={() => { setSearchTerm(''); applyFilters({ search: '' }); }}
+                                    aria-label="Clear search"
                                     className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-gray-400 hover:text-gray-600 font-bold"
                                 >
                                     ✕
@@ -434,8 +438,10 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
 
                         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                             <select
+                                id="medicines-kingdom-filter"
                                 value={selectedKingdom}
                                 onChange={(e) => handleKingdomSelect(e.target.value)}
+                                aria-label="Filter by kingdom"
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             >
                                 <option value="all">All Kingdoms</option>
@@ -445,8 +451,10 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             </select>
 
                             <select
+                                id="medicines-thermal-filter"
                                 value={selectedThermal}
                                 onChange={(e) => handleThermalSelect(e.target.value)}
+                                aria-label="Filter by thermal state"
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             >
                                 <option value="all">All Thermals</option>
@@ -456,8 +464,10 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             </select>
 
                             <select
+                                id="medicines-stock-filter"
                                 value={selectedStock}
                                 onChange={(e) => handleStockSelect(e.target.value)}
+                                aria-label="Filter by stock status"
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             >
                                 <option value="all">All Stock Status</option>
@@ -466,8 +476,10 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             </select>
 
                             <select
+                                id="medicines-status-filter"
                                 value={selectedStatus}
                                 onChange={(e) => handleStatusSelect(e.target.value)}
+                                aria-label="Filter by active status"
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             >
                                 <option value="all">All Status</option>
@@ -476,8 +488,10 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             </select>
 
                             <select
+                                id="medicines-per-page"
                                 value={perPage}
                                 onChange={handlePerPageChange}
+                                aria-label="Rows per page"
                                 className="rounded-lg border-gray-300 py-1.5 pl-2.5 pr-8 text-xs font-semibold shadow-2xs focus:border-primary-500 focus:ring-primary-500"
                             >
                                 <option value="10">10 / page</option>
@@ -611,6 +625,8 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                     <DataTable
                         columns={columns}
                         data={safeData}
+                        showRowNumbers
+                        rowNumberStart={rowNumberStart}
                         emptyMessage="No homeopathic medicines found matching your filters."
                     />
                 </div>
@@ -624,16 +640,20 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                             <p className="text-xs text-gray-500 mt-1">Try adjusting your search or scale filters.</p>
                         </div>
                     ) : (
-                        safeData.map((m) => {
+                        safeData.map((m, index) => {
                             const scaleInfo = getPotencyScaleBadge(m.potency);
                             const icon = FORM_ICONS[m.form] || '🧪';
                             const stock = Number(m.total_stock || 0);
+                            const serialNo = rowNumberStart + index;
 
                             return (
                                 <div key={m.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-2xs space-y-3">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-mono text-[11px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                    #{serialNo}
+                                                </span>
                                                 <h3 className="font-bold text-gray-900 text-sm">{m.name}</h3>
                                                 {m.abbreviation && (
                                                     <span className="font-mono text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
@@ -684,9 +704,9 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                                         <button
                                             type="button"
                                             onClick={() => setKeynoteModal(m)}
-                                            className="w-full text-left text-xs text-teal-800 bg-teal-50/70 p-2 rounded border border-teal-100 line-clamp-2"
+                                            className="w-full text-left text-xs text-teal-800 bg-teal-50/70 p-2 rounded border border-teal-100"
                                         >
-                                            📖 {m.keynotes}
+                                            <span className="line-clamp-2">📖 {m.keynotes}</span>
                                         </button>
                                     )}
 
@@ -724,7 +744,13 @@ export default function Index({ medicines, filters = {}, availableForms = [], av
                     )}
                 </div>
 
-                <Pagination links={safeMedicines.links} />
+                <Pagination
+                    links={safeMedicines.links}
+                    from={safeMedicines.from}
+                    to={safeMedicines.to}
+                    total={safeMedicines.total}
+                    itemLabel="remedies"
+                />
 
                 {/* Keynote Quick-Inspect Modal */}
                 {keynoteModal && (
