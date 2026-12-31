@@ -345,3 +345,13 @@ Integrated into consultation builders (`Visits/Create.jsx`, `Visits/Edit.jsx` vi
   - Clinicians on `Visits/Show`, `PreviousTreatmentHistoryPanel`, and `ClinicalHistoryDrawer` always see true remedy names + potencies alongside a `🏷️ Patient Print: ...` amber badge when concealed, while `Repeat Last Rx` carries disclosure flags into new drafts.
   - `Visits/Show` adds `#visit-show-print-homeo-mode` (`Print: Auto Policy` / `Hide Homeo Names` / `Mention All Remedies`) driving both `Print Official PDF` and `Pre-Printed Pad Mode` (`?homeo_visibility=...`).
   - `Public/DigitalPrescription.jsx` renders sanitized smart titles, optional subtitles, or `dosage_only` headlines cleanly without exposing hidden remedy metadata or potencies.
+
+---
+
+## 20. Round-Figure Dose Stepper & Allopathy Column-2 Parity (`[x] Implemented`)
+
+- **`RxDoseQuantityControl.jsx` & `prescriptionDose.js`**:
+  - Replaces legacy fractional browser spinners (`step="0.5"`, `step="0.1"`, `.no-number-spinners`) across Homeopathic Rx rows (`Visits/Create`, `Visits/Edit`), **Pharmaceutical / Allopathic Rx rows** (added directly inside Column 2 `Meal Relation & Dose`), `RepertoryReferenceReview`, `PrescriptionOptions/Edit` (`#sim-dose-qty`), and `PrescriptionConfigModal` (`#default-dose-qty`).
+  - Explicit **`−` / `+` buttons** and intercepted **`ArrowUp` / `ArrowDown` key handlers** (plus `onWheel` blur protection) step cleanly in whole integers (`1–100`; fractions snap cleanly to the nearest integer in direction pressed, e.g., `13.5 ↑ 14`, `13.5 ↓ 13`), while `step="any"` + `inputMode="decimal"` still allows manual `0.1–100` entry when clinically required for syrups/solutions.
+  - Generous `w-16 sm:w-14` (`48px`+ inner text room), trimmed `<select>` chevron padding (`pl-2 pr-7`), and `min-h-[44px] min-w-[44px]` Mobile touch targets prevent both numeric clipping (previously slicing `13.5` to `13.`) and unit label truncation across `1440×900`, `768×1024`, and `375×812`.
+  - `formatDoseQtyValue()` strips SQL `.00` trailing zeroes across `Visits/Edit`, `Visits/Show`, `ClinicalHistoryDrawer`, `PreviousTreatmentHistoryPanel`, and `Repeat Last Rx` drafts.
