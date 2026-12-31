@@ -1,6 +1,7 @@
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import PrimaryButton from '@/Components/PrimaryButton';
+import RxDoseQuantityControl from '@/Components/RxDoseQuantityControl';
 import SecondaryButton from '@/Components/SecondaryButton';
 import usePermission from '@/Components/usePermission';
 import {
@@ -2199,25 +2200,32 @@ export default function PrescriptionConfigModal({
                             <label htmlFor="default-dose-qty" className="block text-xs font-semibold text-gray-800 mb-1">
                                 Default Dose Quantity
                             </label>
-                            <input
+                            <RxDoseQuantityControl
                                 id="default-dose-qty"
                                 name="default_dose_qty"
-                                type="number"
-                                step="0.1"
-                                min="0.1"
-                                max="100"
+                                ariaLabel="Default Dose Quantity"
                                 value={config.default_dose_qty}
                                 disabled={!canUpdate}
-                                onChange={(e) => {
-                                    const raw = e.target.value;
+                                showUnitSelect={false}
+                                fullWidth={true}
+                                defaultStepFallback={5}
+                                placeholder="5"
+                                onChange={(raw) => {
+                                    const nextValue =
+                                        raw === ''
+                                            ? ''
+                                            : raw.endsWith('.') || /\.\d*0$/.test(raw) || Number.isNaN(Number(raw))
+                                              ? raw
+                                              : parseFloat(raw);
                                     updateConfigState({
                                         ...config,
-                                        default_dose_qty: raw === '' ? '' : parseFloat(raw),
+                                        default_dose_qty: nextValue,
                                     });
                                 }}
-                                className="w-full rounded text-xs border-gray-300 text-center font-mono"
                             />
-                            <p className="mt-1 text-[11px] text-gray-600">Allowed: 0.1 to 100 (decimals in 0.1 steps)</p>
+                            <p className="mt-1 text-[11px] text-gray-600">
+                                Arrows &amp; −/+ step in round figures (1–100); decimals 0.1–100 may be typed manually.
+                            </p>
                         </div>
                         <div>
                             <label htmlFor="default-dose-unit" className="block text-xs font-semibold text-gray-800 mb-1">

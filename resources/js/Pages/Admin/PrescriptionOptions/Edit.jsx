@@ -2,7 +2,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CatalogImportModal from '@/Components/CatalogImportModal';
 import PageHeader from '@/Components/PageHeader';
 import PrescriptionConfigModal from '@/Components/PrescriptionConfigModal';
+import RxDoseQuantityControl from '@/Components/RxDoseQuantityControl';
 import usePermission from '@/Components/usePermission';
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { HOMEO_PRINT_MODES, resolveFormulaDisplayTitle } from '@/Utils/prescriptionDisclosure';
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -80,7 +82,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
     const [simMedicine, setSimMedicine] = useState(
         SAMPLE_DRUG_BY_MODE[practiceType] || 'Arnica Montana 200CH',
     );
-    const [simDoseQty, setSimDoseQty] = useState(currentConfig.default_dose_qty ?? 5);
+    const [simDoseQty, setSimDoseQty] = useState(formatDoseQtyValue(currentConfig.default_dose_qty ?? 5, '5'));
     const [simDoseUnit, setSimDoseUnit] = useState(
         practiceType === 'general_practice' && currentConfig.dose_units?.some((u) => u.key === 'tablets')
             ? 'tablets'
@@ -146,7 +148,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
             }
         } else {
             setSimMedicine('Arnica Montana 200CH');
-            setSimDoseQty(currentConfig.default_dose_qty ?? 5);
+            setSimDoseQty(formatDoseQtyValue(currentConfig.default_dose_qty ?? 5, '5'));
             setSimDoseUnit(currentConfig.default_dose_unit || currentConfig.dose_units?.[0]?.key || 'drops');
             setSimMeal(currentConfig.meal_relations?.[0]?.key || 'before');
         }
@@ -334,16 +336,16 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                             <label htmlFor="sim-dose-qty" className="block text-[11px] font-bold text-gray-700 mb-1">
                                 Dose Qty
                             </label>
-                            <input
+                            <RxDoseQuantityControl
                                 id="sim-dose-qty"
                                 name="sim_dose_qty"
-                                type="number"
+                                ariaLabel="Simulator Dose Qty"
                                 value={simDoseQty}
-                                onChange={(e) => setSimDoseQty(e.target.value)}
-                                className="w-full text-xs rounded-md border-gray-300 py-1.5 px-2.5 bg-white text-center font-mono"
-                                min="0.1"
-                                max="100"
-                                step="0.1"
+                                onChange={(val) => setSimDoseQty(val)}
+                                showUnitSelect={false}
+                                fullWidth={true}
+                                defaultStepFallback={simPreviewMode === 'general_practice' ? 1 : Number(currentConfig.default_dose_qty) || 5}
+                                placeholder="5"
                             />
                         </div>
                         <div>
@@ -506,7 +508,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                     </>
                                 )}
                                 <span className={simIsMasked && simFormulaTitles.titleOmitted ? 'font-bold text-emerald-950' : ''}>
-                                    {simDoseQty} {activeUnitObj.label_bn || activeUnitObj.label_en}
+                                    {formatDoseQtyValue(simDoseQty, '1')} {activeUnitObj.label_bn || activeUnitObj.label_en}
                                 </span>
                                 {', '}
                                 <span className="text-teal-900 font-semibold">{activeTimingObj.label_bn || activeTimingObj.label_en}</span>
@@ -542,7 +544,7 @@ export default function Edit({ config = {}, kpis = {}, practiceType = 'homeopath
                                     </>
                                 )}
                                 <span className={simIsMasked && simFormulaTitles.titleOmitted ? 'font-bold text-gray-900' : ''}>
-                                    {simDoseQty} {activeUnitObj.label_en}
+                                    {formatDoseQtyValue(simDoseQty, '1')} {activeUnitObj.label_en}
                                 </span>
                                 {', '}
                                 <span>{activeTimingObj.label_en}</span>

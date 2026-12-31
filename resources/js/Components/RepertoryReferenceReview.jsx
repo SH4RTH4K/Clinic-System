@@ -1,6 +1,8 @@
 import HomeopathicRemedySelector from '@/Components/HomeopathicRemedySelector';
 import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import RxDoseQuantityControl from '@/Components/RxDoseQuantityControl';
 import RxFormulaDisclosureControl from '@/Components/RxFormulaDisclosureControl';
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
 import { defaultSecretFormulaForConfig } from '@/Utils/prescriptionDisclosure';
 import { useEffect, useMemo, useState } from 'react';
@@ -88,7 +90,7 @@ export default function RepertoryReferenceReview({
     ).slice(0, 255);
 
     const [medicineId, setMedicineId] = useState(String(suggestion?.medicine_id ?? ''));
-    const [doseQty, setDoseQty] = useState(config?.default_dose_qty ?? 5);
+    const [doseQty, setDoseQty] = useState(formatDoseQtyValue(config?.default_dose_qty ?? 5, '5'));
     const [doseUnit, setDoseUnit] = useState(config?.default_dose_unit || doseUnits[0].key);
     const initialDuration = resolveDefaultDurationProps(config, 7);
     const [timing, setTiming] = useState(initialTiming);
@@ -354,33 +356,26 @@ export default function RepertoryReferenceReview({
                     {/* Dose Quantity, Unit & Duration */}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
-                            <label className="block text-xs sm:text-sm font-bold text-slate-800">
+                            <label htmlFor="review-dose-qty" className="block text-xs sm:text-sm font-bold text-slate-800">
                                 Dose quantity &amp; unit (মাত্রা ও একক) <span className="text-red-500">*</span>
                             </label>
-                            <div className="grid grid-cols-[96px_1fr] gap-2">
-                                <input
-                                    type="number"
-                                    min="0.1"
-                                    max="100"
-                                    step="any"
-                                    value={doseQty}
-                                    onChange={(event) => updateAndResetVerification(setDoseQty)(event.target.value)}
-                                    className={`w-full rounded-lg text-sm font-bold text-center ${
-                                        isDoseValid ? 'border-slate-300' : 'border-red-400 bg-red-50/40'
-                                    }`}
-                                />
-                                <select
-                                    value={doseUnit}
-                                    onChange={(event) => updateAndResetVerification(setDoseUnit)(event.target.value)}
-                                    className="w-full rounded-lg border-slate-300 text-xs sm:text-sm font-medium"
-                                >
-                                    {doseUnits.map((unit) => (
-                                        <option key={unit.key} value={unit.key}>
-                                            {unit.label_en || unit.key}{unit.label_bn ? ` (${unit.label_bn})` : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <RxDoseQuantityControl
+                                id="review-dose-qty"
+                                name="review_dose_qty"
+                                unitId="review-dose-unit"
+                                unitName="review_dose_unit"
+                                ariaLabel="Review dose quantity"
+                                unitAriaLabel="Review dose unit"
+                                value={doseQty}
+                                onChange={(val) => updateAndResetVerification(setDoseQty)(val)}
+                                doseUnit={doseUnit}
+                                onDoseUnitChange={(val) => updateAndResetVerification(setDoseUnit)(val)}
+                                doseUnits={doseUnits}
+                                defaultStepFallback={Number(formatDoseQtyValue(config?.default_dose_qty ?? 5, '5')) || 5}
+                                placeholder="5"
+                                hasError={!isDoseValid}
+                                className="bg-slate-50 border-slate-200"
+                            />
                             <p className="text-[11px] text-slate-500">
                                 Shown from clinic defaults; clinician must verify or change it (0.1–100).
                             </p>

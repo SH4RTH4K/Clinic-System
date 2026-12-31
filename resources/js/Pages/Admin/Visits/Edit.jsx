@@ -11,12 +11,14 @@ import PhysicalGeneralsCard from '@/Components/PhysicalGeneralsCard';
 import DiagnosticInvestigationsSection from '@/Components/DiagnosticInvestigationsSection';
 import TreatingDoctorSelector from '@/Components/TreatingDoctorSelector';
 import PrescriptionDurationControl from '@/Components/PrescriptionDurationControl';
+import RxDoseQuantityControl from '@/Components/RxDoseQuantityControl';
 import RxFormulaDisclosureControl from '@/Components/RxFormulaDisclosureControl';
 import PreviousTreatmentHistoryPanel from '@/Components/PreviousTreatmentHistoryPanel';
 import ClinicalHistoryDrawer from '@/Components/ClinicalHistoryDrawer';
 import usePermission from '@/Components/usePermission';
 import { calculateAgeFromDob, calculateDobFromAge, formatAgeSummary } from '@/Utils/ageHelpers';
 import { filterRepeatableItemsByPracticeType, mapPrescriptionItemsForDraft } from '@/Utils/clinicalHistoryHelpers';
+import { formatDoseQtyValue, resolveDefaultPharmaDoseUnit } from '@/Utils/prescriptionDose';
 import { resolveDefaultDurationProps } from '@/Utils/prescriptionDuration';
 import { defaultSecretFormulaForConfig, isPharmaceuticalItem, shouldMaskHomeopathicItem } from '@/Utils/prescriptionDisclosure';
 import { Head, useForm, Link } from '@inertiajs/react';
@@ -121,6 +123,10 @@ export default function Edit({
             const isSecret = !isPharma && Boolean(pi.is_secret_formula ?? pi.prescription_snapshot?.is_secret_formula);
             return {
                 ...pi,
+                dose_qty: formatDoseQtyValue(
+                    pi.dose_qty,
+                    isPharma ? '1' : formatDoseQtyValue(prescriptionConfig?.default_dose_qty ?? 5, '5'),
+                ),
                 is_secret_formula: isSecret,
                 formula_label: isSecret ? (pi.formula_label ?? pi.prescription_snapshot?.formula_label ?? '') : '',
             };
@@ -405,7 +411,7 @@ export default function Edit({
                 medicine_id,
                 timing: reviewedDetails?.timing ?? defaultTiming,
                 before_after: reviewedDetails?.before_after ?? 'after',
-                dose_qty: reviewedDetails?.dose_qty ?? defaultDoseQty,
+                dose_qty: formatDoseQtyValue(reviewedDetails?.dose_qty ?? defaultDoseQty, '5'),
                 dose_unit: reviewedDetails?.dose_unit ?? defaultDoseUnit,
                 dilution_note: reviewedDetails?.dilution_note ?? (Array.isArray(config?.dilution_instructions) ? (config.dilution_instructions[0] ?? '') : 'with half a cup of water'),
                 duration_days: nextDurationDays,
@@ -435,7 +441,7 @@ export default function Edit({
                 timing: defaultTiming,
                 before_after: 'after',
                 dose_qty: 1,
-                dose_unit: 'piece',
+                dose_unit: resolveDefaultPharmaDoseUnit(pharma?.dosage_form || 'Tablet', config?.dose_units || [], 'piece'),
                 dilution_note: '',
                 duration_days: defaultDuration.duration_days,
                 duration_mode: defaultDuration.duration_mode,
@@ -481,7 +487,16 @@ export default function Edit({
 
     const updatePrescriptionRowFields = (idx, fields) => {
         const items = [...data.prescription_items];
-        items[idx] = { ...items[idx], ...fields };
+        const nextRow = { ...items[idx], ...fields };
+        if (
+            isPharmaceuticalItem(nextRow) &&
+            fields?.pharmaceutical_id &&
+            fields?.dosage_form &&
+            fields?.dose_unit === undefined
+        ) {
+            nextRow.dose_unit = resolveDefaultPharmaDoseUnit(fields.dosage_form, doseUnits, nextRow.dose_unit || 'piece');
+        }
+        items[idx] = nextRow;
         setData('prescription_items', items);
     };
 
@@ -1272,10 +1287,10 @@ export default function Edit({
                                                         </div>
                                                     </div>
 
-                                                    {/* Column 2: Meal Relation */}
-                                                    <div className="space-y-1.5">
+                                                    {/* Column 2: Meal Relation & Dose */}
+                                                    <div className="space-y-2">
                                                         <span className="block font-bold text-gray-800 uppercase tracking-wider text-[11px]">
-                                                            Meal Relation
+                                                            Meal Relation &amp; Dose
                                                         </span>
                                                         <div className="grid grid-cols-2 gap-1">
                                                             {mealRelations.map((rel) => {
@@ -1296,6 +1311,28 @@ export default function Edit({
                                                                 );
                                                             })}
                                                         </div>
+                                                        <div className="pt-1">
+                                                            <RxDoseQuantityControl
+                                                                id={`rx-dose-qty-${idx}`}
+                                                                name={`prescription_items[${idx}][dose_qty]`}
+                                                                unitId={`rx-dose-unit-${idx}`}
+                                                                unitName={`prescription_items[${idx}][dose_unit]`}
+                                                                prefixLabel="Dose:"
+                                                                value={item.dose_qty}
+                                                                onChange={(val) => updatePrescriptionRow(idx, 'dose_qty', val)}
+                                                                doseUnit={item.dose_unit}
+                                                                onDoseUnitChange={(val) => updatePrescriptionRow(idx, 'dose_unit', val)}
+                                                                doseUnits={doseUnits}
+                                                                defaultStepFallback={1}
+                                                                placeholder="1"
+                                                                hasError={Boolean(errors[`prescription_items.${idx}.dose_qty`])}
+                                                            />
+                                                        </div>
+                                                        {errors[`prescription_items.${idx}.dose_qty`] && (
+                                                            <p className="text-xs text-red-600 font-semibold mt-1">
+                                                                {errors[`prescription_items.${idx}.dose_qty`]}
+                                                            </p>
+                                                        )}
                                                     </div>
 
                                                     {/* Column 3: Generic / Note */}
@@ -1458,34 +1495,22 @@ export default function Edit({
                                                     })}
                                                 </div>
 
-                                                <div className="flex items-center gap-1.5 pt-1">
-                                                    <div className="flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-200 flex-1">
-                                                        <span className="text-[11px] font-semibold text-gray-500 pl-1">Dose:</span>
-                                                        <input
-                                                            type="number"
-                                                            step="0.5"
-                                                            min="0.1"
-                                                            value={item.dose_qty}
-                                                            onChange={(e) =>
-                                                                updatePrescriptionRow(idx, 'dose_qty', e.target.value)
-                                                            }
-                                                            className="w-14 rounded-md border-gray-300 text-xs font-bold text-center py-1 bg-white"
-                                                            placeholder="5"
-                                                        />
-                                                        <select
-                                                            value={item.dose_unit}
-                                                            onChange={(e) =>
-                                                                updatePrescriptionRow(idx, 'dose_unit', e.target.value)
-                                                            }
-                                                            className="flex-1 rounded-md border-gray-300 text-xs py-1 bg-white font-medium"
-                                                        >
-                                                            {doseUnits.map((u) => (
-                                                                <option key={u.key} value={u.key}>
-                                                                    {u.label_en} {u.label_bn && `(${u.label_bn})`}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
+                                                <div className="pt-1">
+                                                    <RxDoseQuantityControl
+                                                        id={`rx-dose-qty-${idx}`}
+                                                        name={`prescription_items[${idx}][dose_qty]`}
+                                                        unitId={`rx-dose-unit-${idx}`}
+                                                        unitName={`prescription_items[${idx}][dose_unit]`}
+                                                        prefixLabel="Dose:"
+                                                        value={item.dose_qty}
+                                                        onChange={(val) => updatePrescriptionRow(idx, 'dose_qty', val)}
+                                                        doseUnit={item.dose_unit}
+                                                        onDoseUnitChange={(val) => updatePrescriptionRow(idx, 'dose_unit', val)}
+                                                        doseUnits={doseUnits}
+                                                        defaultStepFallback={Number(prescriptionConfig?.default_dose_qty) || 5}
+                                                        placeholder={formatDoseQtyValue(prescriptionConfig?.default_dose_qty ?? 5, '5')}
+                                                        hasError={Boolean(errors[`prescription_items.${idx}.dose_qty`])}
+                                                    />
                                                 </div>
                                                 {errors[`prescription_items.${idx}.dose_qty`] && (
                                                     <p className="text-xs text-red-600 font-semibold mt-1">

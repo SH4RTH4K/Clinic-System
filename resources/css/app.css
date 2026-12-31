@@ -29,6 +29,19 @@
     scrollbar-color: #cbd5e1 transparent;
 }
 
+@layer utilities {
+    .no-number-spinners::-webkit-outer-spin-button,
+    .no-number-spinners::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .no-number-spinners {
+        -moz-appearance: textfield;
+        appearance: textfield;
+    }
+}
+
 @media print {
     .no-print {
         display: none !important;

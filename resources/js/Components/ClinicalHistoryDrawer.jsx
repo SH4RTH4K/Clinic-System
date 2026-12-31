@@ -8,6 +8,7 @@ import {
     isItemRepeatable,
     resolveDilutionInstruction,
 } from '@/Utils/clinicalHistoryHelpers';
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
 export default function ClinicalHistoryDrawer({
@@ -275,7 +276,7 @@ export default function ClinicalHistoryDrawer({
                                                                     {!isPharma && potency ? ` (${potency})` : ''}
                                                                     {!isPharma && Boolean(pi.is_secret_formula) ? ` [🏷️ Printed as: ${pi.formula_label || 'Chamber Code'}]` : ''}
                                                                     {isPharma && (pi.strength || pi.dosage_form) ? ` (${[pi.strength, pi.dosage_form].filter(Boolean).join(' · ')})` : ''}
-                                                                    {pi.dose_qty ? ` — ${pi.dose_qty} ${formatDoseUnitLabel(pi.dose_unit || '', config)}` : ''}
+                                                                    {pi.dose_qty ? ` — ${formatDoseQtyValue(pi.dose_qty, '')} ${formatDoseUnitLabel(pi.dose_unit || '', config)}` : ''}
                                                                     {timingLabel ? ` · ${timingLabel}` : ''}
                                                                     {mealLabel ? ` · ${mealLabel}` : ''}
                                                                     {pi.dilution_note ? ` · ${resolveDilutionInstruction(pi.dilution_note, config)}` : ''}

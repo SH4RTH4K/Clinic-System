@@ -1,3 +1,4 @@
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { getContinueDurationLabels, isContinueDuration } from '@/Utils/prescriptionDuration';
 
 export function getDefaultTimingKeys(config = {}) {
@@ -190,7 +191,7 @@ export function mapPrescriptionItemsForDraft(items = [], { practiceType = 'homeo
             dosage_form: isPharma ? (item.dosage_form || item.pharmaceutical?.dosage_form || 'Tablet') : '',
             timing: Array.isArray(item.timing) && item.timing.length > 0 ? item.timing : defaultTiming,
             before_after: item.before_after || 'after',
-            dose_qty: item.dose_qty || (isPharma ? 1 : 5),
+            dose_qty: formatDoseQtyValue(item.dose_qty, isPharma ? '1' : '5'),
             dose_unit: item.dose_unit || (isPharma ? 'piece' : 'drops'),
             dilution_note: item.dilution_note || '',
             duration_days: continueMode ? null : (item.duration_days || (isPharma ? 5 : 7)),

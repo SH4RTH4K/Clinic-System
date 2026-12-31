@@ -8,6 +8,7 @@ import {
     isItemRepeatable,
     resolveDilutionInstruction,
 } from '@/Utils/clinicalHistoryHelpers';
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 
 export default function PreviousTreatmentHistoryPanel({
@@ -461,7 +462,7 @@ export default function PreviousTreatmentHistoryPanel({
                                                     <div className="text-[11px] text-gray-700 flex flex-wrap gap-x-2 gap-y-0.5">
                                                         {pi.dose_qty && (
                                                             <span>
-                                                                Dose: <strong>{pi.dose_qty} {formatDoseUnitLabel(pi.dose_unit || '', config)}</strong>
+                                                                Dose: <strong>{formatDoseQtyValue(pi.dose_qty, '')} {formatDoseUnitLabel(pi.dose_unit || '', config)}</strong>
                                                             </span>
                                                         )}
                                                         {timingLabel && (

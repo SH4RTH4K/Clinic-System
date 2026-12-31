@@ -11,6 +11,7 @@ import {
     formatTimingLabels,
     resolveDilutionInstruction,
 } from '@/Utils/clinicalHistoryHelpers';
+import { formatDoseQtyValue } from '@/Utils/prescriptionDose';
 import { formatDurationDisplay } from '@/Utils/prescriptionDuration';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
@@ -36,7 +37,7 @@ const getPrescriptionDetails = (item, prescriptionConfig = null) => {
             formulation: generic ? `(${generic})` : '',
             authorizer: snapshot.authorizer || null,
             timing: directions.timing || item.timing || [],
-            doseQty: directions.dose_qty ?? item.dose_qty,
+            doseQty: formatDoseQtyValue(directions.dose_qty ?? item.dose_qty, ''),
             doseUnit: directions.dose_unit || item.dose_unit,
             beforeAfter: directions.before_after || item.before_after,
             instruction: resolveDilutionInstruction(directions.dilution_note ?? item.dilution_note, prescriptionConfig || {}),
@@ -52,7 +53,7 @@ const getPrescriptionDetails = (item, prescriptionConfig = null) => {
         formulation: snapshot.formulation || item.medicine?.form || '',
         authorizer: snapshot.authorizer || null,
         timing: directions.timing || item.timing || [],
-        doseQty: directions.dose_qty ?? item.dose_qty,
+        doseQty: formatDoseQtyValue(directions.dose_qty ?? item.dose_qty, ''),
         doseUnit: directions.dose_unit || item.dose_unit,
         beforeAfter: directions.before_after || item.before_after,
         instruction: resolveDilutionInstruction(directions.dilution_note ?? item.dilution_note, prescriptionConfig || {}),
