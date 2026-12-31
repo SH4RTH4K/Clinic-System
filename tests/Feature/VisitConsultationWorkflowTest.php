@@ -818,4 +818,215 @@ class VisitConsultationWorkflowTest extends TestCase
         $this->assertNull($revertedItem->duration_days);
         $this->assertSame('Continue', $revertedItem->duration_label);
     }
+
+    public function test_round_and_decimal_dose_quantities_persist_for_homeopathy_and_pharmaceuticals_and_render_cleanly(): void
+    {
+        ClinicSetting::updateOrCreate([], [
+            'practice_type' => 'integrative_dual',
+        ]);
+
+        $admin = $this->userWithRole('Super Admin');
+        $doctor = $this->createDoctorWithUser($admin);
+        $patient = Patient::create([
+            'patient_no' => 114,
+            'patient_series' => 'A',
+            'name' => 'Dose Stepper Patient',
+            'gender' => 'male',
+            'age_years' => 30,
+        ]);
+        $medicine = Medicine::create([
+            'name' => 'Selenium Metallicum',
+            'potency' => '30C',
+            'form' => 'drops',
+        ]);
+        $tablet = Pharmaceutical::create([
+            'brand_name' => 'Napa Extra',
+            'generic_name' => 'Paracetamol + Caffeine',
+            'strength' => '500mg',
+            'dosage_form' => 'Tablet',
+            'is_active' => true,
+        ]);
+        $syrup = Pharmaceutical::create([
+            'brand_name' => 'Azithro Syrup',
+            'generic_name' => 'Azithromycin',
+            'strength' => '200mg/5ml',
+            'dosage_form' => 'Syrup',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.visits.store'), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Fever and exhaustion',
+            'status' => 'draft',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 13,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 7,
+                    'duration_mode' => 'days',
+                ],
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $tablet->id,
+                    'brand_name' => 'Napa Extra',
+                    'generic_name' => 'Paracetamol + Caffeine',
+                    'strength' => '500mg',
+                    'dosage_form' => 'Tablet',
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'after',
+                    'dose_qty' => 2,
+                    'dose_unit' => 'tablets',
+                    'duration_days' => 5,
+                    'duration_mode' => 'days',
+                ],
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $syrup->id,
+                    'brand_name' => 'Azithro Syrup',
+                    'generic_name' => 'Azithromycin',
+                    'strength' => '200mg/5ml',
+                    'dosage_form' => 'Syrup',
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 2.5,
+                    'dose_unit' => 'spoon',
+                    'duration_days' => 5,
+                    'duration_mode' => 'days',
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $visit = Visit::latest('id')->firstOrFail();
+
+        $this->actingAs($admin)->put(route('admin.visits.update', $visit->id), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'chief_complaint' => 'Fever and exhaustion',
+            'status' => 'draft',
+            'prescription_items' => [
+                [
+                    'item_type' => 'remedy',
+                    'medicine_id' => $medicine->id,
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 14,
+                    'dose_unit' => 'drops',
+                    'duration_days' => 7,
+                    'duration_mode' => 'days',
+                ],
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $tablet->id,
+                    'brand_name' => 'Napa Extra',
+                    'generic_name' => 'Paracetamol + Caffeine',
+                    'strength' => '500mg',
+                    'dosage_form' => 'Tablet',
+                    'timing' => ['morning', 'night'],
+                    'before_after' => 'after',
+                    'dose_qty' => 3,
+                    'dose_unit' => 'tablets',
+                    'duration_days' => 5,
+                    'duration_mode' => 'days',
+                ],
+                [
+                    'item_type' => 'pharmaceutical',
+                    'pharmaceutical_id' => $syrup->id,
+                    'brand_name' => 'Azithro Syrup',
+                    'generic_name' => 'Azithromycin',
+                    'strength' => '200mg/5ml',
+                    'dosage_form' => 'Syrup',
+                    'timing' => ['morning'],
+                    'before_after' => 'after',
+                    'dose_qty' => 2.5,
+                    'dose_unit' => 'spoon',
+                    'duration_days' => 5,
+                    'duration_mode' => 'days',
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $visit->refresh()->load(['patient', 'doctor', 'prescriptionItems.medicine', 'prescriptionItems.pharmaceutical', 'adviceItems', 'foodRestrictions']);
+        $this->assertCount(3, $visit->prescriptionItems);
+        $this->assertSame(14.0, (float) $visit->prescriptionItems[0]->dose_qty);
+        $this->assertSame('drops', $visit->prescriptionItems[0]->dose_unit);
+        $this->assertSame(3.0, (float) $visit->prescriptionItems[1]->dose_qty);
+        $this->assertSame('tablets', $visit->prescriptionItems[1]->dose_unit);
+        $this->assertSame(2.5, (float) $visit->prescriptionItems[2]->dose_qty);
+        $this->assertSame('spoon', $visit->prescriptionItems[2]->dose_unit);
+
+        $this->actingAs($admin)
+            ->get(route('admin.visits.edit', $visit->id))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('visit.prescription_items', 3)
+                ->where('visit.prescription_items.0.dose_unit', 'drops')
+                ->where('visit.prescription_items.1.dose_unit', 'tablets')
+                ->where('visit.prescription_items.2.dose_unit', 'spoon')
+            );
+
+        $settings = ClinicSetting::first();
+        $pdfHtml = view('pdf.prescription', [
+            'visit' => $visit,
+            'settings' => $settings,
+            'practiceType' => 'integrative_dual',
+            'prescriptionConfig' => $settings?->getPrescriptionConfig() ?? ClinicSetting::defaultPrescriptionConfig(),
+            'isPrePrinted' => false,
+            'logoBase64' => null,
+            'qrCodeSvg' => null,
+        ])->render();
+
+        $this->assertStringContainsString('14', $pdfHtml);
+        $this->assertStringContainsString('3 ট্যাবলেট', $pdfHtml);
+        $this->assertStringContainsString('2.5 চামচ', $pdfHtml);
+        $this->assertStringNotContainsString('14.00', $pdfHtml);
+        $this->assertStringNotContainsString('3.00', $pdfHtml);
+    }
+
+    public function test_dose_qty_out_of_bounds_fails_validation_on_consultation_store(): void
+    {
+        $admin = $this->userWithRole('Super Admin');
+        $doctor = $this->createDoctorWithUser($admin);
+        $patient = Patient::create([
+            'patient_no' => 115,
+            'patient_series' => 'A',
+            'name' => 'Dose Bounds Patient',
+            'gender' => 'female',
+            'age_years' => 27,
+        ]);
+        $medicine = Medicine::create([
+            'name' => 'Arnica Montana',
+            'potency' => '200CH',
+            'form' => 'drops',
+        ]);
+
+        foreach ([0.05, 101] as $invalidDose) {
+            $this->actingAs($admin)->post(route('admin.visits.store'), [
+                'patient_id' => $patient->id,
+                'doctor_id' => $doctor->id,
+                'visit_date' => now()->toDateString(),
+                'chief_complaint' => 'Validation check',
+                'prescription_items' => [
+                    [
+                        'item_type' => 'remedy',
+                        'medicine_id' => $medicine->id,
+                        'timing' => ['morning'],
+                        'before_after' => 'after',
+                        'dose_qty' => $invalidDose,
+                        'dose_unit' => 'drops',
+                        'duration_days' => 7,
+                        'duration_mode' => 'days',
+                    ],
+                ],
+            ])->assertSessionHasErrors('prescription_items.0.dose_qty');
+        }
+
+        $this->assertDatabaseCount('visits', 0);
+    }
 }
